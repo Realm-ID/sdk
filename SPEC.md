@@ -5,8 +5,8 @@
 
 > ⚠️ **UNRELEASED, 2026-11-28 — passkeys (WebAuthn) as a sign-in and a second factor (go `0.80.0` · ts
 > `0.67.0` · java `0.64.0` · web `0.15.0` · web-react `0.7.0` · web-bff-realmid `0.10.0` · web-admin `0.31.0`;
-> issuer ADR-126 v2, swagger `0.71.0`; rulings in root `plans/2026-11-28-passkeys.md`).** Specified ahead of
-> code. **Reconciled 2026-11-28 against ADR-126 v2 and swagger `0.71.0`** (both unreleased; the swagger is
+> issuer ADR-126 as of its 2026-11-28 fix pass, swagger `0.71.0`; rulings in root `plans/2026-11-28-passkeys.md`).** Specified ahead of
+> code. **Reconciled 2026-11-28 against ADR-126 (as of its 2026-11-28 fix pass) and swagger `0.71.0`** (both unreleased; the swagger is
 > authoritative for the wire): every former `[W]` in §16 is confirmed or corrected, and the one that names a
 > BFF route rather than an issuer one is re-marked `[B]` (§16.8). None of these tags exists; this note is
 > deleted in the commit that releases them. All of it is additive.
@@ -682,16 +682,27 @@ all three languages, names per language as for the device codes; no typed error)
 | `last_machine_credential` | 409 | API-key and workload-binding revoke | The credential is the one that minted this request's bearer AND the realm's last active one. Mint the replacement first. |
 
 **Passkey codes (issuer ADR-126, spec `0.71.0`; §16; ADDED 2026-11-28, NOT BUILT, UNRELEASED).** The
-names and statuses below are the ADR-126 v2 § Error codes table, checked against swagger `0.71.0` on
-2026-11-28. **Extra fields are SIBLINGS of `code` inside the wire's `error` object** (`error.tenant_id`,
+names and statuses below are the ADR-126 § Error codes table (as of its 2026-11-28 fix pass), checked
+against swagger `0.71.0` on 2026-11-28. **Extra fields are SIBLINGS of `code` inside the wire's `error` object** (`error.tenant_id`,
 `error.orphan_count`; swagger `components.schemas.Error`: there is no `details` object on the wire); the
 SDKs surface them in `RealmError.details`, as every envelope sibling is (§3, `details?`). The SERVER codes are registered in all three taxonomies, gated by
 `scripts/taxonomy-parity.py` (Go `ErrCode<Stem>`, ts `"<code>"`, java `ErrorCode.<STEM>`); they are new
 on the wire, so registering them moves nothing off `details.server_code`. Typed errors (R86) for exactly
 two: `passkey_second_factor_only` (partners must branch on it, §16.12) and `passkey_already_registered`
 (the browser SDK also raises it locally) — Go `ErrPasskeySecondFactorOnly` / `ErrPasskeyAlreadyRegistered`,
-ts `PasskeySecondFactorOnlyError` / `PasskeyAlreadyRegisteredError`, java `…Exception`. Ships with go
-`0.80.0`, ts `0.67.0`, java `0.64.0`.
+ts `PasskeySecondFactorOnlyError` / `PasskeyAlreadyRegisteredError`, java
+`PasskeySecondFactorOnlyException` / `PasskeyAlreadyRegisteredException`. Ships with go `0.80.0`, ts
+`0.67.0`, java `0.64.0`.
+
+**Registered names, pinned** (the parity regex `ErrCode[A-Za-z]+` admits letters only, so no digits; Go
+keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePasskeyRPIDUnset`,
+`ErrCodePasskeyRPIDNotProven`, `ErrCodePasskeyRPIDOrphans`, `ErrCodePasskeyCeremonyInvalid`,
+`ErrCodePasskeyVerificationFailed`, `ErrCodePasskeyNeedsFreshSignIn`, `ErrCodePasskeyAlreadyRegistered`,
+`ErrCodePasskeyNotForServiceAccounts`, `ErrCodePasskeyAttestationRequired`,
+`ErrCodePasskeyAuthenticatorNotAllowed`, `ErrCodePasskeyMetadataUnavailable`,
+`ErrCodePasskeyRelatedOriginNotProven`, `ErrCodePasskeyNotFound`, `ErrCodePasskeySecondFactorOnly`,
+`ErrCodeLastMFAFactor`. java `ErrorCode.<CODE IN UPPER_SNAKE>` (`ErrorCode.PASSKEYS_DISABLED`,
+`ErrorCode.PASSKEY_RP_ID_UNSET`, … `ErrorCode.LAST_MFA_FACTOR`). ts the code string itself.
 
 | Code | HTTP | Where | Meaning |
 | --- | --- | --- | --- |
@@ -701,13 +712,13 @@ ts `PasskeySecondFactorOnlyError` / `PasskeyAlreadyRegisteredError`, java `…Ex
 | `passkey_rp_id_orphans` | 409 | realm config PATCH | Changing a non-empty RP ID would orphan `details.orphan_count` active passkeys (wire `error.orphan_count`); re-send with `?confirm_orphans=N` (§16.10). |
 | `passkey_ceremony_invalid` | 400 | login, MFA verify, register finish | The ceremony is unknown, expired, already used, or for another purpose. Start a new one; never retry the same credential. |
 | `passkey_verification_failed` | 400 | register finish, enrol-scoped MFA verify | The attestation object is malformed, the origin or relying party does not match, or user verification was missing. |
-| `passkey_needs_fresh_sign_in` | 409 | register begin, enrol begin, `DELETE /auth/passkeys/{id}` | No MFA to step up with and no sign-in in the last 5 minutes (F2, owner-confirmed 2026-11-28), or a session that is not a person's own single-tuple sign-in (a device, API-key, workload or rollout-window session, ADR-126 D1.5). On DELETE it is answered only for an UNUSABLE passkey (orphaned, switch off, seed revoked, anchor suspended) when the person has no OTHER usable MFA factor and signed in more than 5 minutes ago (ADR-126 D4, N11; swagger `DELETE /auth/passkeys/{id}` `409`). Sign in again; never an enrolment screen. |
+| `passkey_needs_fresh_sign_in` | 409 | register begin, enrol begin, register finish, enrol-scoped MFA verify, `DELETE /auth/passkeys/{id}` | No MFA to step up with and no sign-in in the last 5 minutes (F2, owner-confirmed 2026-11-28), or a session that is not a person's own single-tuple sign-in (a device, API-key, workload or rollout-window session, ADR-126 D1.5). On register finish and the enrol-scoped verify: the sign-in the passkey would be made from (its seed) is no longer active on the row since begin (ADR-126 D1.5); nothing is stored and no recovery codes are returned. On DELETE it is answered only for an UNUSABLE passkey (orphaned, switch off, seed revoked, anchor suspended) when the person has no OTHER usable MFA factor and signed in more than 5 minutes ago (ADR-126 D4; swagger `DELETE /auth/passkeys/{id}` `409`). Sign in again; never an enrolment screen. |
 | `passkey_already_registered` | 409 (also local) | register finish, enrol-scoped MFA verify; browser `InvalidStateError` | This passkey is already registered. Server: the credential id already exists in the REALM (`UNIQUE (realm_id, credential_id)`, ADR-126 error table), which may be under ANOTHER account, so copy must not say "your account". Local: `excludeCredentials` matched one of the caller's own passkeys. One code for both (§16.7). |
 | `passkey_not_for_service_accounts` | 403 | every passkey route on a `kind=service` row | Passkeys are for people only. |
 | `passkey_attestation_required` | 422 | register finish, enrol-scoped MFA verify | The realm requires attestation and this registration had none, or it did not verify (Q5). |
 | `passkey_authenticator_not_allowed` | 422 | register finish, enrol-scoped MFA verify | The authenticator's model is not on the realm's allow-list. |
 | `passkey_metadata_unavailable` | 503 | register finish, enrol-scoped MFA verify | Attestation is required and the issuer holds no FIDO metadata yet; it fails closed (decision 5). Retryable. |
-| `passkey_related_origin_not_proven` | 400 | related-origins PUT | An origin is not `https://`, is not a proven candidate, is on the RP ID's own site, or would exceed 5 registrable labels (the message names which). |
+| `passkey_related_origin_not_proven` | 400 | related-origins PUT | An origin is not `https://`, its host does not EQUAL a proven candidate host (a subdomain of a candidate is refused), its host is the RP ID or under it, or it would exceed 5 registrable labels (the message names which; ADR-126 D7). |
 | `passkey_not_found` | 404 | `PATCH` / `DELETE /auth/passkeys/{id}` | The id is not one of the caller's own passkeys (ADR-126 D1.9); never `403`. |
 | `passkey_second_factor_only` | 403 | `POST /auth/token` mint or refresh from a passkey session; device approval from one | The org named in `details.tenant_id` (wire `error.tenant_id`) is a domain-SSO org for passkeys, so a passkey cannot open it alone (R7, §16.12). Sign in with the org's own account. NEVER answered by the login itself (§16.12). |
 | `last_mfa_factor` | 409 | `DELETE /auth/passkeys/{id}` | It is the person's last MFA factor and MFA is required for them (realm `enforced` or the org's `required_for_all`). Add another factor first. New: no issuer code sends it today. |
@@ -6811,19 +6822,19 @@ only CSS custom properties.
 
 ## 16. Passkeys (WebAuthn) — client calls, middleware routes, `PasskeyHandlers`, browser ceremony, step-up, admin settings (ADDED 2026-11-28, NOT BUILT, UNRELEASED)
 
-**Contract:** issuer ADR-126 v2 (`issuer/docs/adr/126-passkeys.md`, revised 2026-11-28) and issuer swagger
-`0.71.0`, both unreleased. **The swagger is authoritative for every path, field, status and code below.**
-This block was **reconciled against both on 2026-11-28** (and again after a doc review the same day): every
-wire claim that was once unconfirmed is now confirmed or corrected. Where ADR-126 and the swagger disagree
-with each other, this block follows the ADR's decision and names the swagger line as an open issuer item
-(§16.16). Rulings: root `plans/2026-11-28-passkeys.md` (owner rulings R1-R7, Q1-Q5, F1-F4; planning
+**Contract:** issuer ADR-126 (`issuer/docs/adr/126-passkeys.md`, as of its 2026-11-28 fix pass) and issuer
+swagger `0.71.0`, both unreleased. **The swagger is authoritative for every path, field, status and code
+below.** This block was **reconciled against both on 2026-11-28** (and again after each doc review the same
+day): every wire claim that was once unconfirmed is now confirmed or corrected. Where ADR-126 and the
+swagger disagree with each other, this block follows the ADR's decision and names the swagger line as an
+open issuer item (§16.16; none is open today). Rulings: root `plans/2026-11-28-passkeys.md` (owner rulings R1-R7, Q1-Q5, F1-F4; planning
 decisions 1-10) and ADR-126's PROVISIONAL narrowings (N-F3, N-R7, N-MFA, N-REC; owner away, open as ADR O-4
 to O-7) plus O-8 (recovery-code redeem deletes passkeys, §16.1).
 
 **Markers, the same meaning here and in `ui/docs/passkeys-screens.md`:** `[V]` = read in source (SDK source
-here) on 2026-11-28; `[W]` = checked against the issuer wire (swagger `0.71.0` / ADR-126 v2) on
-2026-11-28; unmarked wire claims in §16.2 and §16.10 are `[W]`; `[P]` = an issuer change ruled on
-2026-11-28 and being written into ADR-126 / the swagger at the same time, NOT in swagger `0.71.0` as read;
+here) on 2026-11-28; `[W]` = checked against the issuer wire (swagger `0.71.0` / ADR-126 as of its
+2026-11-28 fix pass) on 2026-11-28; unmarked wire claims in §16.2 and §16.10 are `[W]`; `[P]` = an issuer
+change ruled but not yet in ADR-126 / the swagger (none remains in this block today);
 `[B]` = a BFF route or shape, which the issuer swagger does not describe; `[I]` = inferred, not checked.
 
 **Version targets** (no tag, no publish in this work; tags only after the issuer swagger is frozen): go
@@ -6850,9 +6861,10 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   way first, then registers a passkey. A client never offers "create an account with a passkey".
 - **A passkey sign-in where the authenticator verified the user counts as MFA** (F1): the login answer
   carries no `mfa_required` gate for it. The window is the realm's `mfa_session_ttl_seconds` when it is
-  in `[60, 86400]` and 900 s when it is unset or `≤ 0`, never "the whole session" (ADR-126 D4). A value
-  of 1-59 or above 86400 is not defined by the ADR (open issuer item, §16.16); the SDK computes no
-  window and needs none, because the issuer decides. The SDK still runs the
+  in `[60, 86400]` and 900 s when it is unset or `≤ 0`, never "the whole session" (ADR-126 D4). No other
+  value can be stored: the config PATCH refuses values outside 60..86400 (`400 invalid_config_value`,
+  `issuer/internal/httpapi/tenants.go:891-893` [W]). The SDK computes no window and needs none, because
+  the issuer decides. The SDK still runs the
   ordinary login tail, so an `mfa_required` that does arrive (a later mint after the window) is handled
   as for any other grant.
 - **A passkey never turns MFA on** (ADR-126 N-MFA, PROVISIONAL). Adding one changes no membership's
@@ -6879,7 +6891,7 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   in every organization you belong to"; say "your passkey signs you in where the sign-in you made it from
   does". (The `Passkey` object does not name its seed method, so a client cannot name it either.) A person
   who wants one for another sign-in method registers a second passkey from that sign-in.
-- **What deletes a passkey besides its owner's `DELETE`** (ADR-126 D10, second review N4; each audited
+- **What deletes a passkey besides its owner's `DELETE`** (ADR-126 D10 and D4; each audited
   `passkey.admin_revoke` with a `reason` and noticed `passkey_removed`). These change the behaviour of
   EXISTING SDK calls once a realm has passkeys, so partner copy beside them must say so:
 
@@ -6891,9 +6903,9 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   | password CHANGE, `PUT /me/password` (a first set deletes nothing) | the password-seeded ones, `reason=password_change` | the existing rule (other sessions) |
   | change at sign-in, `POST /auth/login` with `new_password` (§4.1.8) | the password-seeded ones, `reason=password_change` | the existing rule |
   | admin password set, `PUT /tenants/{tid}/users/{uid}/credentials` with a `password` (`tenants.users.setCredentials`, §6.3) | the password-seeded ones, `reason=password_set_by_admin` | the existing rule |
-  | recovery-code redeem, `POST /auth/mfa/recovery` | as ADR-126 O-8 defines it [P: PROVISIONAL, being added to ADR-126 on 2026-11-28; the exact set is the ADR's, not this table's] | the existing rule |
+  | recovery-code redeem, `POST /auth/mfa/recovery` | every passkey reaching the row, REALM-WIDE, orphans included, `reason=recovery_redeem` (PROVISIONAL, ADR-126 O-8) [W] | the redeem itself succeeds and its session stays satisfied (the deletion runs after the redeem's own mint); a deleted passkey's sessions, the redeeming one included if it is a passkey session, stop at their next mint |
 
-  "Password-seeded" = registered from a password sign-in of that row (ADR-126 D1.5, N3). The SDK
+  "Password-seeded" = registered from a password sign-in of that row (ADR-126 D1.5). The SDK
   deletes nothing itself and keeps no passkey state, so no SDK code changes for these; the change is
   documentation and partner copy.
 
@@ -6925,7 +6937,7 @@ and lives `min(realm challenge TTL, 300 s)`; `expires_at` lets a client restart 
 issuer handler when it is written, never from this table.
 
 **Step-up (F2) is the ISSUER's gate.** Register begin: a person with MFA (a confirmed TOTP, an OTP MFA
-method on the row, or a usable passkey; ADR-126 D4 N6, swagger enrol begin `412`) gets the ADR-096
+method on the row, or a usable passkey; ADR-126 D4, swagger enrol begin `412`) gets the ADR-096
 `412 mfa_required` envelope (operation `passkey.register`, §3.2) and the client answers it as any
 step-up (for an OTP-only person the `412`'s `methods` is `["otp"]`); a person WITHOUT MFA who has not
 signed in within the last **5 minutes** (owner-confirmed 2026-11-28) gets `409
@@ -6933,7 +6945,7 @@ passkey_needs_fresh_sign_in`, whose remedy is to sign in again, never an enrolme
 begin applies the same rule, `412` and `409` both. **Remove:** `412 mfa_required` as for any step-up;
 BUT for an UNUSABLE passkey (orphaned, switch off, seed revoked, anchor suspended) when the person has no
 OTHER usable factor (TOTP, OTP MFA, another usable passkey), the issuer uses the 5-minute rule instead and
-answers `409 passkey_needs_fresh_sign_in` when the sign-in is older (ADR-126 D4, N11): such a passkey
+answers `409 passkey_needs_fresh_sign_in` when the sign-in is older (ADR-126 D4): such a passkey
 cannot answer a step-up, and a `412` would force a TOTP enrolment just to delete a dead credential.
 
 **Recovery codes (F4), shown once:** `recovery_codes` on the `201` of `register/finish`, or on the
@@ -6954,7 +6966,7 @@ They are not retrievable again. A person who already had TOTP gets none.
 | `Me.Passkeys.Rename(ctx, PasskeyRenameRequest{MeAuth; ID, Name string}) (*Passkey, error)` | `me.passkeys.rename(id, name)` | `...rename(...)` | `PATCH /auth/passkeys/{id}` |
 | `Me.Passkeys.Delete(ctx, PasskeyDeleteRequest{MeAuth; ID string}) error` | `me.passkeys.remove(id)` | `...delete(...)` | `DELETE /auth/passkeys/{id}` |
 | `Auth.MFAEnrollPasskeyOptions(ctx, MFAEnrollPasskeyRequest{RefreshToken, UserToken string}) (*PasskeyCeremony, error)` | `auth.mfaEnrollPasskeyOptions({refreshToken, userToken?})` | `auth().mfaEnrollPasskeyOptions(...)` | `POST /auth/mfa/enroll/passkey/begin` |
-| `MFAVerifyResult` gains `RecoveryCodes []string` and `PasskeyReenrolSuggested bool` | `recoveryCodes?`, `passkeyReenrolSuggested?` | same | `/auth/mfa/verify` answer |
+| `Session` (what `Auth.MFAVerify` and `Auth.PasskeyLogin` return; there is no `MFAVerifyResult` type) gains `RecoveryCodes []string` (`json:"recovery_codes,omitempty"`) and `PasskeyReenrolSuggested bool` (`json:"passkey_reenrol_suggested,omitempty"`); each `Session.Tenants[i]` gains `PasskeySecondFactorOnly bool` | `LoginResponse` (what `auth.mfaVerify` and `auth.passkeyLogin` return) gains `recoveryCodes?: string[]`, `passkeyReenrolSuggested?: boolean`; each tenant gains `passkeySecondFactorOnly?: boolean` | `Session` gains `recoveryCodes()` (`List<String>`, empty when absent), `passkeyReenrolSuggested()` (`boolean`); each tenant gains `passkeySecondFactorOnly()` | `/auth/mfa/verify` and `/auth/login` answers |
 | `Tenants.Users.RevokePasskeys(ctx, tenantID, userID string) (*PasskeyRevokeResult, error)`; `PasskeyRevokeResult{Revoked, SessionsRevoked int}` | `tenants.users.revokePasskeys(tenantId, userId)` → `{revoked, sessionsRevoked}` | `tenants().users().revokePasskeys(...)` | `POST /tenants/{tid}/users/{uid}/passkeys/revoke` |
 
 - `PasskeyCeremony{CeremonyID string; PublicKey json.RawMessage; ExpiresAt time.Time; MFAChallengeToken string}` —
@@ -6973,8 +6985,35 @@ They are not retrievable again. A person who already had TOTP gets none.
   token alone passes only in the first-login "must enrol" state; §3.1 typed error), `409
   passkey_rp_id_unset` | `passkey_needs_fresh_sign_in`, `412 mfa_required` (the row already has MFA, F2),
   `429` (public-auth limiter). **Verify errors** are the register-finish ones: `400
-  passkey_ceremony_invalid` | `passkey_verification_failed` (bad attestation), `409
-  passkey_already_registered`, `422` / `503` attestation codes.
+  passkey_ceremony_invalid` | `passkey_verification_failed` (bad attestation, not counted as an MFA
+  miss), `409 passkey_already_registered` | `passkey_needs_fresh_sign_in` (the verify re-checks the seed
+  on the challenged row exactly as register/finish does: nothing is stored, MFA is not confirmed, no
+  `recovery_codes`; ADR-126 D1.5, swagger `/auth/mfa/verify` `409` [W]), `422` / `503` attestation codes.
+- **Names, pinned (ts and java, beside the Go names in the table).** ts results are camelCase
+  interfaces: `PasskeyCeremony {ceremonyId: string; publicKey: unknown; expiresAt: string;
+  mfaChallengeToken?: string}`, `Passkey` (§16.11, `recoveryCodes?` on the register-finish answer),
+  `PasskeyRevokeResult {revoked: number; sessionsRevoked: number}`; requests `{ceremonyId, credential,
+  tenantId?, onBehalfOfIp?}`, `{challengeToken}`, `{refreshToken, userToken?}`; `MfaVerifyRequest` gains
+  `method?`, `ceremonyId?`, `credential?`. java types live in `dev.realmid.sdk.passkeys`
+  (`PasskeyCeremony`, `Passkey`, `PasskeyRevokeResult`, and the request types), accessors without `get`:
+  `ceremonyId()`, `publicKey()` (`JsonNode`), `expiresAt()` (`Instant`), `mfaChallengeToken()`
+  (`null` when absent), `revoked()`, `sessionsRevoked()`. java signatures:
+
+  ```java
+  PasskeyCeremony auth().passkeyLoginOptions(PasskeyLoginOptionsRequest req)   // PasskeyLoginOptionsRequest.of().withTenantId(..).withOnBehalfOfIp(..)
+  Session         auth().passkeyLogin(PasskeyLoginRequest req)                 // PasskeyLoginRequest.of(ceremonyId, JsonNode credential).withTenantId(..)
+  PasskeyCeremony auth().mfaPasskeyOptions(MFAPasskeyOptionsRequest req)       // MFAPasskeyOptionsRequest.of(challengeToken)
+  PasskeyCeremony auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest req)  // MFAEnrollPasskeyRequest.of(refreshToken).withUserToken(..)
+  Session         auth().mfaVerify(MFAVerifyRequest req)                       // MFAVerifyRequest.of(challengeToken, null).withMethod("passkey").withCeremonyId(..).withCredential(JsonNode)
+  PasskeyCeremony me().passkeys().registerOptions(MeAuth auth)
+  Passkey         me().passkeys().registerFinish(PasskeyRegisterRequest req, MeAuth auth)  // PasskeyRegisterRequest.of(ceremonyId, credential).withName(..)
+  List<Passkey>   me().passkeys().list(MeAuth auth)
+  Passkey         me().passkeys().rename(String id, String name, MeAuth auth)
+  void            me().passkeys().delete(String id, MeAuth auth)
+  PasskeyRevokeResult tenants().users().revokePasskeys(String tenantId, String userId)
+  ```
+
+  `AuthenticatorList.passkeys()` (java) / `Passkeys()` (Go) returns the passkey entries of the list.
 - **`Me.Passkeys.Delete` errors:** `404 passkey_not_found`, `409 last_mfa_factor`, `409
   passkey_needs_fresh_sign_in` (§16.2 Remove), and the `412` step-up, which `withStepUpRetry` (web) or the
   caller answers.
@@ -7010,7 +7049,8 @@ They are not retrievable again. A person who already had TOTP gets none.
 - **Two new routes, `PasskeyLoginOptionsPath` and `MFAPasskeyOptionsPath`, are OPT-IN with NO default.**
   This reuses the `RecoveryPath` precedent (owner ruling 2026-10-02, `go/middleware.go:125-129` [V]): a
   partner that does not use passkeys gets no route it never asked for, and an anonymous ceremony-minting
-  route is exactly such a route. Empty = route off. The browser SDK's defaults `/passkey/login/options` and
+  route is exactly such a route. Empty = route off. ts options `passkeyLoginOptionsPath` /
+  `mfaPasskeyOptionsPath`; java `MiddlewareConfig` builder methods of the same names. The browser SDK's defaults `/passkey/login/options` and
   `/mfa/passkey/options` (§16.7) are the paths a partner SHOULD configure. Both routes forward
   `X-On-Behalf-Of-IP` from `ClientIP` (the issuer rate-limits both ceremony starts per IP through the
   public-auth limiter, swagger `login/begin` and `mfa/passkey/begin`; ADR-126 D3), and both are
@@ -7188,8 +7228,8 @@ touches `navigator.credentials`:
 `MfaEnrollPasskeyResult` = the canonical MFA-verify answer plus `recoveryCodes?: string[]` (present when
 this passkey became the first second factor, F4). It does NOT write the session itself: the caller adopts
 the answer exactly as it adopts the TOTP enrol verify today (the console's `MfaEnroll` `onComplete`).
-[I: whether the BFF's verify answer for an enrol-scoped token is the same shape the console's
-`MfaVerifyResponse` decodes today is for the builder to confirm against `api/internal/handlers`.] Refuses
+On RealmID's BFF the enrol-scoped verify answers the same `{data: {status, session_token, …}}` login
+shape as a TOTP verify, plus `recovery_codes` and `passkey_reenrol_suggested` (§16.8) [B]. Refuses
 locally with `passkey_unsupported` and no network call when `passkeySupport().webauthn` is false.
 
 **`StepUpAnswer` (additive; `core/src/stepup.ts`).** Today `StepUpPrompt` resolves `string | null`
@@ -7220,6 +7260,28 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   it is empty. **This body is built field by field** (`bff-realmid/src/index.ts:300` [V]): a missing line
   silently drops the credential, the same trap `new_password` hit. A test asserts each field reaches the wire.
 - The `login` adapter adds `ceremony_id` and `credential`.
+- **RealmID BFF wire, the two session-minting routes [B]** (the BFF's own shape, `api/internal/handlers`;
+  not the issuer's):
+  - `POST /login` body: `{"method": "passkey", "ceremony_id": "…", "credential": {…}, "tenant_id"?: "…"}`.
+    The BFF field is `method`, never `grant_type`; the BFF sends `grant_type: "passkey"` to the issuer.
+    `credential` reaches the issuer unchanged. `method: "passkey"` without both `ceremony_id` and
+    `credential` is refused `400` locally and the issuer is not called.
+  - `POST /auth/mfa/verify` body: `{"mfa_challenge_token": "…", "method": "passkey", "ceremony_id": "…",
+    "credential": {…}}`, no `code` (an empty `code` is dropped). A step-up answered this way rotates the
+    caller's session record (a new `session_token`, the old one evicted), as a TOTP step-up does.
+  - **Success** is GoFr's envelope `{"data": {"status": "ok", "session_token": "…", "expires_at": …,
+    "realm_id": "…", "user": {…}, "tenants": [ … each with `passkey_second_factor_only` when set … ],
+    "recovery_codes"?: […], "passkey_reenrol_suggested"?: true}}`. **The refresh token NEVER reaches the
+    browser**: the BFF keeps the issuer's refresh token in its session record, keyed by `session_token`,
+    and no answer carries `refresh_token` or `access_token`.
+  - **The MFA gate** travels as the ERROR envelope, not inside `data`: `412 {"error": {"code":
+    "mfa_required", "message": "…", "mfa_challenge_token": "…", "tenant_id": "…", "methods": [ … ]}}`
+    (the challenge token is a sibling of `code`, as the issuer sends it). For first-login enrolment
+    (`mfa_registration_required`) the same error object also carries a pending `session_token`, which the
+    SPA bears on `/auth/mfa/enroll/passkey/options`.
+  - The three typed `…/options` routes answer `{"data": {"ceremony_id", "public_key", "expires_at",
+    "mfa_challenge_token"?}}` in issuer snake_case (`public_key` byte for byte); the enrol one never
+    carries a refresh token. The `web-bff-realmid` adapters below re-case them.
 - `realmidBffEndpoints` adds one path per §16.7 key. RealmID's BFF does NOT mount `PasskeyHandlers`; the
   management calls ride its `/api/` passthrough, which forwards the issuer's own paths with the platform
   token and the session's `X-User-Token`, so every path below is the ISSUER's route under `/api` and the
@@ -7275,23 +7337,31 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
     `confirm_lockout` is in §3.1). A count that changed since is refused again with the new number. The
     swagger defines no "could not count" value here (corrected 2026-11-28: the earlier `-1` reading is
     withdrawn; the count is taken under the realm-row lock). Setting a first RP ID orphans nothing.
+  - **Emptying the RP ID** is allowed (no candidate check) and is an RP ID change like any other: with
+    passkeys registered it answers the same `409 passkey_rp_id_orphans` until re-sent with
+    `?confirm_orphans=N`. To pause passkeys without orphaning anything, set `enabled: false` instead.
   - **Attestation** (Q5): `"none"` (default, any authenticator) or `"required"`, optionally with an AAGUID
-    allow-list. A policy change never touches existing credentials.
+    allow-list. **The list applies only when attestation is `required`; under `none` it is stored but
+    ignored** (an unattested AAGUID is self-reported and proves nothing), so a console must not present it
+    as active under `none`. A policy change never touches existing credentials.
 - **Related origins, the READ:** `platforms.relatedOrigins(id)` (`GET
   /platforms/{id}/passkeys/related-origins` → `RelatedOriginsResponse`, the same auth as the PUT: platform
-  owner or `platform:config`) [P: the GET is being added to ADR-126 and the swagger on 2026-11-28; swagger
-  `0.71.0` as read lists only the PUT and the check]. It returns the SAVED list, each origin's current
+  owner or `platform:config`) [W]. It returns the SAVED list, each origin's current
   status, and `well_known_json`, with NO side effect: it fetches nothing from the partner's site, unlike
   `checkRelatedOrigins`. This is what a settings screen loads on open; it must never call the check on
-  load (an audited outbound fetch). An unset RP ID answers as the PUT does (`409 passkey_rp_id_unset`)
-  [I: the GET's error set is the issuer's to state].
+  load (an audited outbound fetch). **An unset RP ID still answers `200`, with `origins: []` and
+  `well_known_json` absent or null, never `409`** [W] (there is no `https://<rp_id>/` to host a file at);
+  a console then asks the owner to set a passkey domain first. So the decoded `wellKnownJson` is optional.
+  The PUT and the check keep `409 passkey_rp_id_unset`.
 - **Related origins (the domain-move bridge):** `platforms.setRelatedOrigins(id, origins)` (`PUT
   /platforms/{id}/passkeys/related-origins`) returns each origin with its status `pending | served |
   not_served` and `well_known_json`, the exact `{"origins": [...]}` the partner hosts at
   `https://<rp_id>/.well-known/webauthn`; `platforms.checkRelatedOrigins(id)` (`POST …/related-origins/check`)
   asks the ISSUER to fetch that file (server-side: a browser fetch to the partner's domain is blocked by
-  CORS). Only `served` origins are accepted. Each origin must be `https://`, on another proven candidate,
-  not on the RP ID's own site, and within 5 distinct registrable labels (`400
+  CORS). Only `served` origins are accepted. Each origin must be `https://` with no path, its host must
+  EQUAL a proven candidate host (not a subdomain of one: with only `example.com` mapped,
+  `https://app.example.com` is refused), its host must not be the RP ID nor under it, and the list stays
+  within 5 distinct registrable labels (`400
   passkey_related_origin_not_proven`, corrected from `related_origin_not_proven`). Each `RelatedOrigin` is
   `{origin, status, checked_at?, failure?}`. Browser support is partial (ADR-126 D7: Chromium 128+, Safari
   18+ per web.dev only, not Firefox), so on a related origin a client offers the passkey sign-in ONLY when
@@ -7425,13 +7495,8 @@ Swagger `0.71.0` already fixed the items an earlier draft listed here (the R7 pr
 device-approve `403 passkey_second_factor_only`, the TOTP list timestamps as int64, the enrol begin's
 `412`, and the `429` on all three begin routes); they are folded into §16.2-§16.12 and not repeated. The
 Go placement of `RevokePasskeys` is checked (`TenantsClient.Users *UsersClient`, `go/tenants.go:180`
-[V]). Still open:
-
-1. **`mfa_session_ttl_seconds` outside both ranges** (§16.1). ADR-126 D4 defines the F1 window for a value
-   in `[60, 86400]` and for unset or `≤ 0` only; a value of 1-59 or above 86400 is undefined (clamped, or
-   900 s?). The SDK is unaffected (the issuer decides); partner docs must not state either until the ADR
-   does.
-2. **[P] The ruled 2026-11-28 additions** this block already assumes: `GET
-   /platforms/{id}/passkeys/related-origins` (§16.10), `400 passkey_verification_failed` on the
-   enrol-scoped `/auth/mfa/verify` (§16.3), and ADR-126 O-8 (recovery-code redeem deletes passkeys, §16.1).
-   Re-read the swagger once they land and drop the `[P]` marks.
+[V]). **Nothing is open today.** The two items the previous draft listed are closed: the F1 window has
+no undefined value (the config PATCH stores only 60..86400, §16.1), and the ruled additions (the
+related-origins GET, §16.10; the enrol-scoped verify's `400 passkey_verification_failed` and `409
+passkey_needs_fresh_sign_in`, §16.3; ADR-126 O-8, §16.1) are in ADR-126 and swagger `0.71.0` and marked
+`[W]`. A new disagreement found later is listed here.
