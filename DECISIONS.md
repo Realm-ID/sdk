@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-194 entries total — 139 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+195 entries total — 140 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-11-28 — Passkeys spec ahead of code (ADR-126)](#2026-11-28--passkeys-spec-ahead-of-code-adr-126)
 - [2026-11-23 — Token exchange sends platform_id; masked ContactVerification fields; web 0.14.0 mfa.recover](#2026-11-23--token-exchange-sends-platform_id-masked-contactverification-fields-web-0140-mfarecover)
 - [2026-11-20 — Middlewares relay the issuer's Retry-After](#2026-11-20--middlewares-relay-the-issuers-retry-after)
 - [2026-11-20 — Verifier: concurrent callers share one in-flight JWKS fetch](#2026-11-20--verifier-concurrent-callers-share-one-in-flight-jwks-fetch)
@@ -206,6 +207,14 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-11-28 — Passkeys spec ahead of code (ADR-126)
+
+**What:** a passkey spec block written ahead of the code, checked against the issuer's ADR-126 and swagger 0.71.0 and reviewed against the source.
+
+**Why:** the owner asked for passkeys as both sign-in and MFA, in the console and in partner apps through the SDK (root plan `plans/2026-11-28-passkeys.md`). The issuer's swagger is authoritative, and this block was checked against it. A passkey reaches only the rows that hold its seed tuple (ADR-126 D1.3). Where a domain-SSO org makes it second-factor-only, it answers `403 passkey_second_factor_only` (R7, provisional extensions O-5). Markers: [V] read in source, [W] checked against the wire, [P] issuer change ruled but pending, [B] a BFF route, [I] inferred.
+
+**Provisional:** ADR-126 O-4 to O-8 and the console's §9 UX defaults are drafts taken while the owner is away. They gate the release.
 
 ## 2026-11-23 — Token exchange sends platform_id; masked ContactVerification fields; web 0.14.0 mfa.recover
 
