@@ -31,6 +31,17 @@ test("SPEC16_3_revoke_passkeys: tenants.users.revokePasskeys POSTs the revoke pa
   assert.deepEqual(out, { revoked: 2, sessionsRevoked: 3 });
 });
 
+// W2b row G (owner UX Q7, ADR-126 D5, SPEC §16.10): the approved-authenticators picker's model list.
+test("SPEC16_10_authenticator_models: platforms.passkeyAuthenticatorModels GETs the models route and decodes {listVersion, models}", async () => {
+  const { http, reqs } = spy({ list_version: "2026-11-01", models: [{ aaguid: "00000000-0000-0000-0000-000000000001", name: "iCloud Keychain" }, { aaguid: "00000000-0000-0000-0000-000000000002", name: "YubiKey 5" }] });
+  const out = await (new PlatformsClient(http) as any).passkeyAuthenticatorModels("p 1");
+  assert.equal(reqs.length, 1);
+  assert.equal(reqs[0].method ?? "GET", "GET");
+  assert.equal(reqs[0].path, "/platforms/p%201/passkeys/authenticator-models");
+  assert.equal(out.listVersion, "2026-11-01");
+  assert.deepEqual(out.models, [{ aaguid: "00000000-0000-0000-0000-000000000001", name: "iCloud Keychain" }, { aaguid: "00000000-0000-0000-0000-000000000002", name: "YubiKey 5" }]);
+});
+
 test("SPEC16_10_related_origins_read: platforms.relatedOrigins GETs the saved list and calls no check", async () => {
   const wire = { origins: [{ origin: "https://a.example", status: "served" }], well_known_json: { origins: ["https://a.example"] } };
   const { http, reqs } = spy(wire);

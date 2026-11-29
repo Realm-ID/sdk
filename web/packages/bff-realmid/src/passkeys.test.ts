@@ -35,6 +35,10 @@ test("SPEC16_8_fields: the mfaVerify adapter sends method, ceremony_id and crede
   const body = f({ challengeToken: "CHAL", method: "passkey", ceremonyId: "c1", credential: cred });
   assert.deepEqual(body, { mfa_challenge_token: "CHAL", method: "passkey", ceremony_id: "c1", credential: cred });
   assert.equal("code" in body, false, "an empty code must be dropped, not sent as undefined/empty");
+  // W2b row F (UX Q5): the enrol-scoped verify carries the opt-in; omitted when not asked (never defaulted on).
+  const opted = f({ challengeToken: "CHAL", method: "passkey", ceremonyId: "c1", credential: cred, emailRecoveryCodes: true });
+  assert.equal(opted.email_recovery_codes, true);
+  assert.equal("email_recovery_codes" in body, false);
 });
 
 test("SPEC16_8_fields: the mfaVerify adapter keeps today's TOTP body", () => {
@@ -58,6 +62,8 @@ test("SPEC16_8_fields: the passkey request adapters re-case envelope fields only
   assert.equal(typeof a.passkeyRegisterFinish, "function", "no passkeyRegisterFinish request adapter");
   const cred = { id: "x", x_future: 1 };
   assert.deepEqual(a.passkeyRegisterFinish!({ ceremonyId: "c1", credential: cred, name: "Mac" }), { ceremony_id: "c1", credential: cred, name: "Mac" });
+  // W2b row F: emailRecoveryCodes -> email_recovery_codes, only when set.
+  assert.deepEqual(a.passkeyRegisterFinish!({ ceremonyId: "c1", credential: cred, name: "Mac", emailRecoveryCodes: true }), { ceremony_id: "c1", credential: cred, name: "Mac", email_recovery_codes: true });
 });
 
 interface Call { url: string; method: string; body: any }
@@ -76,7 +82,7 @@ function realmWith(handler: (c: Call) => { status: number; body?: unknown }) {
 
 const PK_WIRE = {
   type: "passkey", id: "p1", name: "Mac", aaguid: null, authenticator_name: "iCloud", created_at: 1700000000, last_used_at: 1700000300,
-  backup_eligible: true, backup_state: false, transports: ["internal"], state: "active", rp_id: "example.com",
+  backup_eligible: true, backup_state: false, transports: ["internal"], state: "active", rp_id: "example.com", sign_in: true,
 };
 const login = (c: Call) => (c.url.endsWith("/login") ? { status: 200, body: { status: "ok", session_token: "sid", expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: "u1" }, tenants: [{ id: "t1", role: "owner" }] } } : c.url.endsWith("/me") ? { status: 401 } : undefined);
 
@@ -92,6 +98,7 @@ test("SPEC16_8_fields: realm.passkeys.list reads the authenticators route, keeps
     assert.equal(l[0].authenticatorName, "iCloud");
     assert.equal(l[0].backupEligible, true);
     assert.equal(l[0].rpId, "example.com");
+    assert.equal(l[0].signIn, true, "W2b row C: the Passkey adapter keeps sign_in -> signIn");
     assert.equal(l[0].lastUsedAt, 1700000300);
     assert.equal(calls.some((c) => c.url.endsWith("/api/auth/mfa/authenticators") && c.method === "GET"), true);
   } finally { realm.close(); }

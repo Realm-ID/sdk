@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PasskeysTest {
     private static final String CRED = "{\"id\":\"AQID\",\"rawId\":\"AQID\",\"type\":\"public-key\",\"x_future_field\":{\"a\":1}}";
     private static final Map<String, Object> PK = Map.of("type", "passkey", "id", "p1", "name", "Mac", "created_at", 1700000000L,
-            "backup_eligible", true, "backup_state", false, "transports", List.of("internal"), "state", "active", "rp_id", "example.com");
+            "backup_eligible", true, "backup_state", false, "transports", List.of("internal"), "state", "active", "rp_id", "example.com", "sign_in", true);
     private static final Map<String, Object> CEREMONY = Map.of("ceremony_id", "c1", "public_key", Map.of("challenge", "abc"), "expires_at", "2026-11-28T10:05:00Z");
 
     private FakeServer fs;
@@ -109,12 +109,21 @@ class PasskeysTest {
         assertEquals("enrol-chal", c.mfaChallengeToken());
         assertEquals("rt-1", fs.last().bodyAsMap().get("refresh_token"));
         assertEquals("ut-1", fs.last().header("x-user-token"));
+        // W2b row F (ADR-126 D4 F4 rule 8, UX Q5): the enrol-scoped verify carries the opt-in and decodes the answer.
+        fs.on("POST /auth/mfa/verify", (ex, b) -> FakeServer.Reply.json(200,
+                loginBody(Map.of("recovery_codes", List.of("r1", "r2"), "recovery_codes_emailed", true))));
+        var cred = FakeServer.M.valueToTree(Map.of("id", "AQID"));
+        Session s = realm().auth().mfaVerify(MFAVerifyRequest.of("enrol-chal", null).withMethod("passkey").withCeremonyId("ce").withCredential(cred).withEmailRecoveryCodes(true));
+        assertEquals(true, fs.last().bodyAsMap().get("email_recovery_codes"));
+        assertEquals(Boolean.TRUE, s.recoveryCodesEmailed());
+        realm().auth().mfaVerify(MFAVerifyRequest.of("enrol-chal", null).withMethod("passkey").withCeremonyId("ce").withCredential(cred));
+        assertFalse(fs.last().bodyAsMap().containsKey("email_recovery_codes"), "never defaulted on");
     }
 
     @Test
     void SPEC16_5_user_token_me_passkeys() {
         fs.on("POST /auth/passkeys/register/begin", (ex, b) -> FakeServer.Reply.json(200, CEREMONY));
-        fs.on("POST /auth/passkeys/register/finish", (ex, b) -> FakeServer.Reply.json(201, merge(PK, Map.of("recovery_codes", List.of("rc1")))));
+        fs.on("POST /auth/passkeys/register/finish", (ex, b) -> FakeServer.Reply.json(201, merge(PK, Map.of("recovery_codes", List.of("rc1"), "recovery_codes_emailed", false))));
         fs.on("GET /auth/mfa/authenticators", (ex, b) -> FakeServer.Reply.json(200,
                 Map.of("authenticators", List.of(Map.of("type", "totp", "confirmed", true, "created_at", 1, "confirmed_at", 2), PK), "backup_codes_remaining", 1)));
         fs.on("PATCH /auth/passkeys/p1", (ex, b) -> FakeServer.Reply.json(200, merge(PK, Map.of("name", "New"))));
@@ -122,8 +131,12 @@ class PasskeysTest {
         MeAuth ma = MeAuth.onBehalfOf("ut-9");
         var pk = realm().me().passkeys();
         assertEquals("c1", pk.registerOptions(ma).ceremonyId());
-        Passkey p = pk.registerFinish(PasskeyRegisterRequest.of("c1", FakeServer.M.valueToTree(Map.of("id", "AQID"))).withName("Work Mac"), ma);
+        Passkey p = pk.registerFinish(PasskeyRegisterRequest.of("c1", FakeServer.M.valueToTree(Map.of("id", "AQID"))).withName("Work Mac").withEmailRecoveryCodes(true), ma);
         assertEquals("p1", p.id());
+        // W2b rows F and C: opt-in sent; false ("not sent") kept, not null; sign_in decoded.
+        assertEquals(true, fs.recorded.get(fs.recorded.size() - 1).bodyAsMap().get("email_recovery_codes"));
+        assertEquals(Boolean.FALSE, p.recoveryCodesEmailed());
+        assertTrue(p.signIn());
         assertEquals(1700000000L, p.createdAt());
         assertNull(p.lastUsedAt());
         assertEquals("example.com", p.rpId());
@@ -157,8 +170,8 @@ class PasskeysTest {
     @Test
     void SPEC16_11_mixed_list() throws Exception {
         String doc = "{\"authenticators\":[{\"type\":\"totp\",\"confirmed\":true,\"created_at\":1700000000,\"confirmed_at\":1700000100},"
-                + "{\"type\":\"passkey\",\"id\":\"p1\",\"name\":\"A\",\"created_at\":1700000200,\"last_used_at\":1700000300,\"backup_eligible\":true,\"backup_state\":true,\"transports\":[\"internal\"],\"state\":\"active\",\"rp_id\":\"x.com\"},"
-                + "{\"type\":\"passkey\",\"id\":\"p2\",\"name\":\"B\",\"created_at\":1700000400,\"backup_eligible\":false,\"backup_state\":false,\"transports\":[],\"state\":\"orphaned\",\"rp_id\":\"y.com\"}],\"backup_codes_remaining\":4}";
+                + "{\"type\":\"passkey\",\"id\":\"p1\",\"name\":\"A\",\"created_at\":1700000200,\"last_used_at\":1700000300,\"backup_eligible\":true,\"backup_state\":true,\"transports\":[\"internal\"],\"state\":\"active\",\"rp_id\":\"x.com\",\"sign_in\":true},"
+                + "{\"type\":\"passkey\",\"id\":\"p2\",\"name\":\"B\",\"created_at\":1700000400,\"backup_eligible\":false,\"backup_state\":false,\"transports\":[],\"state\":\"orphaned\",\"rp_id\":\"y.com\",\"sign_in\":false}],\"backup_codes_remaining\":4}";
         AuthenticatorList l = FakeServer.M.readValue(doc, AuthenticatorList.class);
         assertEquals(3, l.authenticators().size());
         List<Passkey> ps = l.passkeys();
@@ -166,19 +179,52 @@ class PasskeysTest {
         assertEquals(1700000300L, ps.get(0).lastUsedAt());
         assertNull(ps.get(1).lastUsedAt(), "absent last_used_at = never used");
         assertEquals("orphaned", ps.get(1).state());
+        // W2b row C: sign_in per entry (display only).
+        assertTrue(ps.get(0).signIn());
+        assertFalse(ps.get(1).signIn());
     }
 
     @Test
     void SPEC16_12_second_factor_only() {
-        fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(200, loginBody(Map.of("tenants", List.of(
-                Map.of("tenant_id", "t1", "role", "member"), Map.of("tenant_id", "t2", "role", "member", "passkey_second_factor_only", true))))));
+        // W2b round 2 (R7, ADR-126 D1.7): the LOGIN itself is refused, typed, org named; the mid-session mint is kept.
+        fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(403, Map.of("error", Map.of("code", "passkey_second_factor_only", "message", "m", "tenant_id", "t2"))));
         fs.on("POST /auth/token", (ex, b) -> FakeServer.Reply.json(403, Map.of("error", Map.of("code", "passkey_second_factor_only", "message", "m", "tenant_id", "t2"))));
-        Session s = realm().auth().passkeyLogin(PasskeyLoginRequest.of("c", FakeServer.M.valueToTree(Map.of("id", "x"))));
-        assertTrue(s.tenants().get(1).passkeySecondFactorOnly());
-        assertFalse(s.tenants().get(0).passkeySecondFactorOnly());
+        RealmException le = assertThrows(RealmException.class, () -> realm().auth().passkeyLogin(PasskeyLoginRequest.of("c", FakeServer.M.valueToTree(Map.of("id", "x")))));
+        assertTrue(le instanceof PasskeySecondFactorOnlyException);
+        assertEquals("t2", le.getDetails().get("tenant_id"));
         RealmException e = assertThrows(RealmException.class, () -> realm().auth().token(dev.realmid.sdk.auth.TokenRequest.of("rt", "t2")));
         assertTrue(e instanceof PasskeySecondFactorOnlyException);
         assertEquals("t2", e.getDetails().get("tenant_id"));
+    }
+
+    // W2b round 1 row C: password sign-in off -> login/begin, login and a first-factor mint, typed, NO tenant id.
+    @Test
+    void SPEC16_12_sign_in_disabled() {
+        Map<String, Object> err = Map.of("error", Map.of("code", "passkey_sign_in_disabled", "message", "m"));
+        fs.on("POST /auth/passkeys/login/begin", (ex, b) -> FakeServer.Reply.json(403, err));
+        fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(403, err));
+        fs.on("POST /auth/token", (ex, b) -> FakeServer.Reply.json(403, err));
+        RealmException[] es = {
+                assertThrows(RealmException.class, () -> realm().auth().passkeyLoginOptions(PasskeyLoginOptionsRequest.of())),
+                assertThrows(RealmException.class, () -> realm().auth().passkeyLogin(PasskeyLoginRequest.of("c", FakeServer.M.valueToTree(Map.of("id", "x"))))),
+                assertThrows(RealmException.class, () -> realm().auth().token(dev.realmid.sdk.auth.TokenRequest.of("rt", "t1"))),
+        };
+        for (RealmException e : es) {
+            assertTrue(e instanceof PasskeySignInDisabledException);
+            assertEquals(ErrorCode.PASSKEY_SIGN_IN_DISABLED, e.getCode());
+            assertFalse(e.getDetails() != null && e.getDetails().containsKey("tenant_id"));
+        }
+    }
+
+    // W2b round 2 row S5 (ADR-126 D1.7, SPEC §3.1): passkey_wrong_org is typed; the error names NO org.
+    @Test
+    void SPEC16_12_wrong_org() {
+        fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(403, Map.of("error", Map.of("code", "passkey_wrong_org", "message", "m"))));
+        RealmException e = assertThrows(RealmException.class, () -> realm().auth().passkeyLogin(PasskeyLoginRequest.of("c", FakeServer.M.valueToTree(Map.of("id", "x"))).withTenantId("t9")));
+        assertTrue(e instanceof PasskeyWrongOrgException);
+        assertFalse(e instanceof PasskeySecondFactorOnlyException);
+        assertEquals(ErrorCode.PASSKEY_WRONG_ORG, e.getCode());
+        assertFalse(e.getDetails() != null && e.getDetails().containsKey("tenant_id"));
     }
 
     @Test
@@ -191,7 +237,8 @@ class PasskeysTest {
                 {ErrorCode.PASSKEY_NOT_FOR_SERVICE_ACCOUNTS, "passkey_not_for_service_accounts"}, {ErrorCode.PASSKEY_ATTESTATION_REQUIRED, "passkey_attestation_required"},
                 {ErrorCode.PASSKEY_AUTHENTICATOR_NOT_ALLOWED, "passkey_authenticator_not_allowed"}, {ErrorCode.PASSKEY_METADATA_UNAVAILABLE, "passkey_metadata_unavailable"},
                 {ErrorCode.PASSKEY_RELATED_ORIGIN_NOT_PROVEN, "passkey_related_origin_not_proven"}, {ErrorCode.PASSKEY_NOT_FOUND, "passkey_not_found"},
-                {ErrorCode.PASSKEY_SECOND_FACTOR_ONLY, "passkey_second_factor_only"}, {ErrorCode.LAST_MFA_FACTOR, "last_mfa_factor"},
+                {ErrorCode.PASSKEY_SECOND_FACTOR_ONLY, "passkey_second_factor_only"}, {ErrorCode.PASSKEY_SIGN_IN_DISABLED, "passkey_sign_in_disabled"},
+                {ErrorCode.PASSKEY_WRONG_ORG, "passkey_wrong_org"}, {ErrorCode.LAST_MFA_FACTOR, "last_mfa_factor"},
         };
         for (Object[] c : codes) assertEquals(c[1], ((ErrorCode) c[0]).wire());
         fs.on("DELETE /auth/passkeys/p1", (ex, b) -> FakeServer.Reply.json(409, Map.of("error", Map.of("code", "passkey_already_registered", "message", "m"))));

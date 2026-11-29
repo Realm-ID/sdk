@@ -16,7 +16,7 @@ import * as sdk from "./index.js";
 interface Cap { method: string; path: string; headers: Record<string, string>; body?: any }
 
 const CRED = { id: "AQID", rawId: "AQID", type: "public-key", response: { clientDataJSON: "e30", userHandle: null }, clientExtensionResults: {}, x_future_field: { a: 1 } };
-const PK = { type: "passkey", id: "p1", name: "Mac", created_at: 1700000000, backup_eligible: true, backup_state: false, transports: ["internal"], state: "active", rp_id: "example.com" };
+const PK = { type: "passkey", id: "p1", name: "Mac", created_at: 1700000000, backup_eligible: true, backup_state: false, transports: ["internal"], state: "active", rp_id: "example.com", sign_in: true };
 
 function rig(routes: Record<string, (c: Cap) => unknown | Response>) {
   const calls: Cap[] = [];
@@ -101,7 +101,7 @@ test("SPEC16_3_mfa_credential: credential replaces code; both set is refused loc
 test("SPEC16_3_enrol_passkey: begin with refresh token, then verify; recovery codes decoded", async () => {
   const { realm, calls } = rig({
     "/auth/mfa/enroll/passkey/begin": () => ceremony({ ceremony_id: "ce", mfa_challenge_token: "enrol-chal" }),
-    "/auth/mfa/verify": () => loginBody({ recovery_codes: ["r1", "r2"] }),
+    "/auth/mfa/verify": () => loginBody({ recovery_codes: ["r1", "r2"], recovery_codes_emailed: true }),
   });
   const o = await realm.auth.mfaEnrollPasskeyOptions({ refreshToken: "rt-1", userToken: "ut-1" });
   assert.equal(o.mfaChallengeToken, "enrol-chal");
@@ -109,14 +109,21 @@ test("SPEC16_3_enrol_passkey: begin with refresh token, then verify; recovery co
   assert.equal(b.headers["authorization"], "Bearer pt_x");
   assert.equal(b.headers["x-user-token"], "ut-1");
   assert.equal(b.body.refresh_token, "rt-1");
-  const s = await realm.auth.mfaVerify({ challengeToken: o.mfaChallengeToken!, method: "passkey", ceremonyId: "ce", credential: CRED });
+  const s = await realm.auth.mfaVerify({ challengeToken: o.mfaChallengeToken!, method: "passkey", ceremonyId: "ce", credential: CRED, emailRecoveryCodes: true });
   assert.deepEqual(s.recoveryCodes, ["r1", "r2"]);
+  // W2b row F (ADR-126 D4 F4 rule 8, UX Q5): opt-in sent as email_recovery_codes, answer decoded.
+  const v1 = calls.filter((c) => c.path === "/auth/mfa/verify").pop()!;
+  assert.equal(v1.body.email_recovery_codes, true);
+  assert.equal(s.recoveryCodesEmailed, true);
+  await realm.auth.mfaVerify({ challengeToken: o.mfaChallengeToken!, method: "passkey", ceremonyId: "ce", credential: CRED });
+  const v2 = calls.filter((c) => c.path === "/auth/mfa/verify").pop()!;
+  assert.equal("email_recovery_codes" in v2.body, false, "never defaulted on");
 });
 
 test("SPEC16_5_user_token: me.passkeys.* carry the platform bearer + X-User-Token", async () => {
   const { realm, calls } = rig({
     "/auth/passkeys/register/begin": () => ceremony(),
-    "/auth/passkeys/register/finish": () => ({ ...PK, recovery_codes: ["rc1"] }),
+    "/auth/passkeys/register/finish": () => ({ ...PK, recovery_codes: ["rc1"], recovery_codes_emailed: false }),
     "/auth/mfa/authenticators": () => ({ authenticators: [{ type: "totp", confirmed: true, created_at: 1, confirmed_at: 2 }, PK], backup_codes_remaining: 2 }),
     "PATCH /auth/passkeys/p1": (c) => ({ ...PK, name: c.body.name }),
     "DELETE /auth/passkeys/p1": () => ({ status: "ok" }),
@@ -124,8 +131,12 @@ test("SPEC16_5_user_token: me.passkeys.* carry the platform bearer + X-User-Toke
   const me = realm.withUserToken("ut-9").me;
   const o = await me.passkeys.registerOptions();
   assert.equal(o.ceremonyId, "c1");
-  const p = await me.passkeys.registerFinish({ ceremonyId: "c1", credential: CRED, name: "Work Mac" });
+  const p = await me.passkeys.registerFinish({ ceremonyId: "c1", credential: CRED, name: "Work Mac", emailRecoveryCodes: true });
   assert.equal(p.id, "p1");
+  // W2b rows F and C: opt-in sent; `false` ("not sent") is kept, not dropped; sign_in decoded.
+  assert.equal(calls.find((c) => c.path === "/auth/passkeys/register/finish")!.body.email_recovery_codes, true);
+  assert.equal(p.recoveryCodesEmailed, false);
+  assert.equal(p.signIn, true);
   assert.equal(p.createdAt, 1700000000);
   assert.equal(p.lastUsedAt, undefined);
   assert.equal(p.rpId, "example.com");
@@ -168,7 +179,7 @@ test("SPEC16_11_authenticator / SPEC16_11_mixed_list: one decoder, split on type
       authenticators: [
         { type: "totp", confirmed: true, created_at: 1700000000, confirmed_at: 1700000100 },
         { ...PK, id: "p1", last_used_at: 1700000300, authenticator_name: "iCloud", aaguid: null },
-        { ...PK, id: "p2", state: "orphaned", transports: [] },
+        { ...PK, id: "p2", state: "orphaned", transports: [], sign_in: false },
       ],
       backup_codes_remaining: 4,
     }),
@@ -180,23 +191,46 @@ test("SPEC16_11_authenticator / SPEC16_11_mixed_list: one decoder, split on type
   assert.equal(ps[0]!.authenticatorName, "iCloud");
   assert.equal(ps[1]!.lastUsedAt, undefined);
   assert.equal(ps[1]!.state, "orphaned");
+  // W2b row C: sign_in is per entry (display only).
+  assert.equal(ps[0]!.signIn, true);
+  assert.equal(ps[1]!.signIn, false);
   const raw = await realm.withUserToken("u").auth.listAuthenticators();
   assert.equal(raw.authenticators.length, 3);
   assert.equal(raw.authenticators[0]!.type, "totp");
   assert.equal(raw.authenticators[0]!.confirmed_at, 1700000100);
 });
 
-test("SPEC16_12_second_factor_only: login carries the flag; the mint raises the typed error", async () => {
+test("SPEC16_12_second_factor_only: the LOGIN is refused, typed, org named; the mid-session mint is kept", async () => {
   const { realm } = rig({
-    "/auth/login": () => loginBody({ tenants: [{ tenant_id: "t1", role: "member" }, { tenant_id: "t2", role: "member", passkey_second_factor_only: true }] }),
+    "/auth/login": () => errRes(403, "passkey_second_factor_only", { tenant_id: "t2" }),
     "/auth/token": () => errRes(403, "passkey_second_factor_only", { tenant_id: "t2" }),
   });
-  const s = await realm.auth.passkeyLogin({ ceremonyId: "c", credential: CRED }); // flag_not_refusal
-  assert.equal(s.tenants.length, 2);
-  assert.equal(s.tenants[1]!.passkeySecondFactorOnly, true);
-  assert.notEqual(s.tenants[0]!.passkeySecondFactorOnly, true);
+  // W2b round 2 (R7, ADR-126 D1.7): refused after the assertion; no session.
+  await assert.rejects(() => realm.auth.passkeyLogin({ ceremonyId: "c", credential: CRED }), (e: unknown) =>
+    e instanceof sdk.PasskeySecondFactorOnlyError && e.code === "passkey_second_factor_only" && e.details?.["tenant_id"] === "t2");
   await assert.rejects(() => realm.auth.token({ refreshToken: "rt", tenantId: "t2" }), (e: unknown) =>
     e instanceof sdk.PasskeySecondFactorOnlyError && e.code === "passkey_second_factor_only" && e.details?.["tenant_id"] === "t2");
+});
+
+// W2b round 1 row C: password sign-in off -> login/begin, login and a first-factor mint, typed, NO tenant id.
+test("SPEC16_12_sign_in_disabled: typed on login/begin, login and mint; no tenant id", async () => {
+  const { realm } = rig({
+    "/auth/passkeys/login/begin": () => errRes(403, "passkey_sign_in_disabled"),
+    "/auth/login": () => errRes(403, "passkey_sign_in_disabled"),
+    "/auth/token": () => errRes(403, "passkey_sign_in_disabled"),
+  });
+  const typed = (e: unknown) =>
+    e instanceof sdk.PasskeySignInDisabledError && e.code === "passkey_sign_in_disabled" && e.details?.["tenant_id"] === undefined;
+  await assert.rejects(() => realm.auth.passkeyLoginOptions({}), typed);
+  await assert.rejects(() => realm.auth.passkeyLogin({ ceremonyId: "c", credential: CRED }), typed);
+  await assert.rejects(() => realm.auth.token({ refreshToken: "rt", tenantId: "t1" }), typed);
+});
+
+// W2b round 2 row S5 (ADR-126 D1.7, SPEC §3.1): passkey_wrong_org is typed; the error names NO org.
+test("SPEC16_12_wrong_org: typed PasskeyWrongOrgError whose details carry no tenant id", async () => {
+  const { realm } = rig({ "/auth/login": () => errRes(403, "passkey_wrong_org") });
+  await assert.rejects(() => realm.auth.passkeyLogin({ ceremonyId: "c", credential: CRED, tenantId: "t9" }), (e: unknown) =>
+    e instanceof sdk.PasskeyWrongOrgError && e.code === "passkey_wrong_org" && !e.details?.["tenant_id"] && !(e instanceof sdk.PasskeySecondFactorOnlyError));
 });
 
 test("SPEC16_wire_error_codes: registered; passkey_already_registered is typed", async () => {
@@ -205,7 +239,7 @@ test("SPEC16_wire_error_codes: registered; passkey_already_registered is typed",
     [400, "passkey_ceremony_invalid"], [400, "passkey_verification_failed"], [409, "passkey_needs_fresh_sign_in"],
     [409, "passkey_already_registered"], [403, "passkey_not_for_service_accounts"], [422, "passkey_attestation_required"],
     [422, "passkey_authenticator_not_allowed"], [503, "passkey_metadata_unavailable"], [400, "passkey_related_origin_not_proven"],
-    [404, "passkey_not_found"], [403, "passkey_second_factor_only"], [409, "last_mfa_factor"],
+    [404, "passkey_not_found"], [403, "passkey_second_factor_only"], [403, "passkey_sign_in_disabled"], [403, "passkey_wrong_org"], [409, "last_mfa_factor"],
   ];
   for (const [status, code] of codes) {
     const { realm } = rig({ "DELETE /auth/passkeys/p1": () => errRes(status, code) });

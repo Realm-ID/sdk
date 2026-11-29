@@ -195,7 +195,7 @@ func TestSPEC16_3_enrol_passkey(t *testing.T) {
 		},
 		"/auth/mfa/verify": func(w http.ResponseWriter, req *http.Request) {
 			body = decodeBody(t, req)
-			pkLoginReply(w, map[string]any{"recovery_codes": []string{"r1", "r2"}})
+			pkLoginReply(w, map[string]any{"recovery_codes": []string{"r1", "r2"}, "recovery_codes_emailed": true})
 		},
 	})
 	out, err := r.Auth.MFAEnrollPasskeyOptions(context.Background(), MFAEnrollPasskeyRequest{RefreshToken: "rt-1", UserToken: "ut-1"})
@@ -208,9 +208,24 @@ func TestSPEC16_3_enrol_passkey(t *testing.T) {
 	if gotAuth != "Bearer ptok" || gotUT != "ut-1" || body["refresh_token"] != "rt-1" {
 		t.Errorf("auth=%q ut=%q body=%v", gotAuth, gotUT, body)
 	}
-	s, err := r.Auth.MFAVerify(context.Background(), MFAVerifyRequest{ChallengeToken: out.MFAChallengeToken, Method: "passkey", CeremonyID: "ce", Credential: json.RawMessage(pkCred)})
+	s, err := r.Auth.MFAVerify(context.Background(), MFAVerifyRequest{ChallengeToken: out.MFAChallengeToken, Method: "passkey", CeremonyID: "ce", Credential: json.RawMessage(pkCred), EmailRecoveryCodes: true})
 	if err != nil || len(s.RecoveryCodes) != 2 {
 		t.Errorf("verify: %+v %v", s, err)
+	}
+	// W2b row F (ADR-126 D4 F4 rule 8, UX Q5): the opt-in is sent as email_recovery_codes, the answer decoded.
+	if body["email_recovery_codes"] != true {
+		t.Errorf("email_recovery_codes not sent: %v", body)
+	}
+	if s.RecoveryCodesEmailed == nil || !*s.RecoveryCodesEmailed {
+		t.Errorf("recovery_codes_emailed not decoded: %+v", s.RecoveryCodesEmailed)
+	}
+	// Default: never sent when false (the person's opt-in, never defaulted on).
+	body = nil
+	if _, err := r.Auth.MFAVerify(context.Background(), MFAVerifyRequest{ChallengeToken: out.MFAChallengeToken, Method: "passkey", CeremonyID: "ce", Credential: json.RawMessage(pkCred)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := body["email_recovery_codes"]; has {
+		t.Errorf("email_recovery_codes must be omitted when false: %v", body)
 	}
 }
 
@@ -220,7 +235,7 @@ func TestSPEC16_5_user_token_me_passkeys(t *testing.T) {
 	note := func(k string, req *http.Request) {
 		got[k] = seen{req.Method, req.Header.Get("Authorization"), req.Header.Get("X-User-Token")}
 	}
-	pk := map[string]any{"type": "passkey", "id": "p1", "name": "Mac", "created_at": 1700000000, "backup_eligible": true, "backup_state": false, "transports": []string{"internal"}, "state": "active", "rp_id": "example.com"}
+	pk := map[string]any{"type": "passkey", "id": "p1", "name": "Mac", "created_at": 1700000000, "backup_eligible": true, "backup_state": false, "transports": []string{"internal"}, "state": "active", "rp_id": "example.com", "sign_in": true}
 	var regBody map[string]any
 	r := pkRealm(t, map[string]http.HandlerFunc{
 		"/auth/passkeys/register/begin": func(w http.ResponseWriter, req *http.Request) {
@@ -231,7 +246,7 @@ func TestSPEC16_5_user_token_me_passkeys(t *testing.T) {
 			note("finish", req)
 			regBody = decodeBody(t, req)
 			w.WriteHeader(201)
-			out := map[string]any{"recovery_codes": []string{"rc1"}}
+			out := map[string]any{"recovery_codes": []string{"rc1"}, "recovery_codes_emailed": false}
 			for k, v := range pk {
 				out[k] = v
 			}
@@ -260,12 +275,22 @@ func TestSPEC16_5_user_token_me_passkeys(t *testing.T) {
 	if c, err := r.Me.Passkeys.RegisterOptions(ctx, ma); err != nil || c.CeremonyID != "c" {
 		t.Fatalf("begin: %+v %v", c, err)
 	}
-	p, err := r.Me.Passkeys.RegisterFinish(ctx, PasskeyRegisterRequest{MeAuth: ma, CeremonyID: "c", Credential: json.RawMessage(pkCred), Name: "Work Mac"})
+	p, err := r.Me.Passkeys.RegisterFinish(ctx, PasskeyRegisterRequest{MeAuth: ma, CeremonyID: "c", Credential: json.RawMessage(pkCred), Name: "Work Mac", EmailRecoveryCodes: true})
 	if err != nil || p.ID != "p1" || len(p.RecoveryCodes) != 1 || p.CreatedAt != 1700000000 || p.LastUsedAt != 0 || p.RPID != "example.com" {
 		t.Fatalf("finish: %+v %v", p, err)
 	}
 	if regBody["ceremony_id"] != "c" || regBody["name"] != "Work Mac" {
 		t.Errorf("finish body: %v", regBody)
+	}
+	// W2b rows F and C: opt-in sent, `false` = "not sent" decodes to a non-nil false, sign_in decoded.
+	if regBody["email_recovery_codes"] != true {
+		t.Errorf("email_recovery_codes not sent on register finish: %v", regBody)
+	}
+	if p.RecoveryCodesEmailed == nil || *p.RecoveryCodesEmailed {
+		t.Errorf("recovery_codes_emailed:false must decode to a non-nil false: %v", p.RecoveryCodesEmailed)
+	}
+	if !p.SignIn {
+		t.Errorf("sign_in not decoded on the register answer: %+v", p)
 	}
 	l, err := r.Me.Passkeys.List(ctx, ma)
 	if err != nil || len(l) != 1 || l[0].ID != "p1" {
@@ -333,11 +358,11 @@ func TestSPEC16_3_revoke_passkeys(t *testing.T) {
 
 func TestSPEC16_11_authenticator(t *testing.T) {
 	var a Authenticator
-	if err := json.Unmarshal([]byte(`{"type":"passkey","id":"p","name":"n","aaguid":"00000000-0000-0000-0000-000000000000","authenticator_name":"iCloud","created_at":1700000000,"last_used_at":1700000500,"backup_eligible":true,"backup_state":true,"transports":["internal","hybrid"],"state":"orphaned","rp_id":"old.example"}`), &a); err != nil {
+	if err := json.Unmarshal([]byte(`{"type":"passkey","id":"p","name":"n","aaguid":"00000000-0000-0000-0000-000000000000","authenticator_name":"iCloud","created_at":1700000000,"last_used_at":1700000500,"backup_eligible":true,"backup_state":true,"transports":["internal","hybrid"],"state":"orphaned","rp_id":"old.example","sign_in":true}`), &a); err != nil {
 		t.Fatal(err)
 	}
 	if a.ID != "p" || a.Name != "n" || a.AuthenticatorName != "iCloud" || a.CreatedAt != 1700000000 || a.LastUsedAt != 1700000500 ||
-		!a.BackupEligible || !a.BackupState || len(a.Transports) != 2 || a.State != "orphaned" || a.RPID != "old.example" || a.Confirmed {
+		!a.BackupEligible || !a.BackupState || len(a.Transports) != 2 || a.State != "orphaned" || a.RPID != "old.example" || a.Confirmed || !a.SignIn {
 		t.Errorf("%+v", a)
 	}
 }
@@ -345,7 +370,7 @@ func TestSPEC16_11_authenticator(t *testing.T) {
 func TestSPEC16_11_mixed_list(t *testing.T) {
 	const doc = `{"authenticators":[
 	 {"type":"totp","confirmed":true,"created_at":1700000000,"confirmed_at":1700000100},
-	 {"type":"passkey","id":"p1","name":"A","created_at":1700000200,"last_used_at":1700000300,"backup_eligible":true,"backup_state":true,"transports":["internal"],"state":"active","rp_id":"x.com"},
+	 {"type":"passkey","id":"p1","name":"A","created_at":1700000200,"last_used_at":1700000300,"backup_eligible":true,"backup_state":true,"transports":["internal"],"state":"active","rp_id":"x.com","sign_in":true},
 	 {"type":"passkey","id":"p2","name":"B","created_at":1700000400,"backup_eligible":false,"backup_state":false,"transports":[],"state":"orphaned","rp_id":"y.com"}],
 	 "backup_codes_remaining":4}`
 	var l AuthenticatorList
@@ -362,12 +387,16 @@ func TestSPEC16_11_mixed_list(t *testing.T) {
 	if len(ps) != 2 || ps[0].ID != "p1" || ps[1].ID != "p2" {
 		t.Fatalf("Passkeys() = %+v", ps)
 	}
+	// W2b row C: sign_in is per entry (display only); omitempty keeps it off a TOTP entry.
+	if !ps[0].SignIn || ps[1].SignIn {
+		t.Errorf("sign_in per passkey entry: %v %v", ps[0].SignIn, ps[1].SignIn)
+	}
 	if ps[0].LastUsedAt != 1700000300 || ps[1].LastUsedAt != 0 {
 		t.Errorf("absent last_used_at must read as 0 (never used): %d %d", ps[0].LastUsedAt, ps[1].LastUsedAt)
 	}
 	// omitempty: a passkey-less TOTP entry re-encodes without passkey keys.
 	b, _ := json.Marshal(l.Authenticators[0])
-	if strings.Contains(string(b), "rp_id") || strings.Contains(string(b), "last_used_at") {
+	if strings.Contains(string(b), "rp_id") || strings.Contains(string(b), "last_used_at") || strings.Contains(string(b), "sign_in") {
 		t.Errorf("passkey fields must be omitempty: %s", b)
 	}
 }
@@ -475,33 +504,83 @@ func TestSPEC16_4_login_route_passkey(t *testing.T) {
 }
 
 func TestSPEC16_12_second_factor_only(t *testing.T) {
-	// flag_not_refusal: the LOGIN answers the flagged list; it is not refused.
-	r := pkRealm(t, map[string]http.HandlerFunc{
-		"/auth/login": func(w http.ResponseWriter, _ *http.Request) {
-			pkLoginReply(w, map[string]any{"tenants": []any{
-				map[string]any{"tenant_id": "t1", "role": "member"},
-				map[string]any{"tenant_id": "t2", "role": "member", "passkey_second_factor_only": true},
-			}})
-		},
-		"/auth/token": func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(403)
-			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "passkey_second_factor_only", "message": "use your org account", "tenant_id": "t2"}})
-		},
-	})
+	// W2b round 2 (R7, ADR-126 D1.7): the LOGIN itself is refused, typed, org named; no session.
+	refuse := func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(403)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "passkey_second_factor_only", "message": "use your org account", "tenant_id": "t2"}})
+	}
+	r := pkRealm(t, map[string]http.HandlerFunc{"/auth/login": refuse, "/auth/token": refuse})
 	s, err := r.Auth.PasskeyLogin(context.Background(), PasskeyLoginRequest{CeremonyID: "c", Credential: json.RawMessage(pkCred)})
-	if err != nil {
-		t.Fatalf("SPEC16_12_flag_not_refusal: login must not be refused: %v", err)
+	if s != nil {
+		t.Errorf("a refused login returns no session: %+v", s)
 	}
-	if len(s.Tenants) != 2 || s.Tenants[0].PasskeySecondFactorOnly || !s.Tenants[1].PasskeySecondFactorOnly {
-		t.Errorf("flag not decoded per tenant: %+v", s.Tenants)
+	if !errors.Is(err, ErrPasskeySecondFactorOnly) || !IsCode(err, ErrCodePasskeySecondFactorOnly) {
+		t.Fatalf("login: want typed ErrPasskeySecondFactorOnly, got %v", err)
 	}
+	var re *RealmError
+	if !errors.As(err, &re) || re.Details["tenant_id"] != "t2" {
+		t.Errorf("login details.tenant_id missing: %+v", re)
+	}
+	// the mid-session case (an existing passkey session whose org gained a grant) is kept.
 	_, err = r.Auth.Token(context.Background(), TokenRequest{RefreshToken: "r", TenantID: "t2"})
 	if !errors.Is(err, ErrPasskeySecondFactorOnly) || !IsCode(err, ErrCodePasskeySecondFactorOnly) {
 		t.Fatalf("mint: want typed ErrPasskeySecondFactorOnly, got %v", err)
 	}
-	var re *RealmError
 	if !errors.As(err, &re) || re.Details["tenant_id"] != "t2" {
-		t.Errorf("details.tenant_id missing: %+v", re)
+		t.Errorf("mint details.tenant_id missing: %+v", re)
+	}
+}
+
+// W2b round 1 row C: password sign-in off -> login/begin, login and a first-factor mint answer
+// 403 passkey_sign_in_disabled, typed, with NO tenant id.
+func TestSPEC16_12_sign_in_disabled(t *testing.T) {
+	refuse := func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(403)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "passkey_sign_in_disabled", "message": "use another sign-in method"}})
+	}
+	r := pkRealm(t, map[string]http.HandlerFunc{"/auth/passkeys/login/begin": refuse, "/auth/login": refuse, "/auth/token": refuse})
+	ctx := context.Background()
+	_, e1 := r.Auth.PasskeyLoginOptions(ctx, PasskeyLoginOptionsRequest{})
+	_, e2 := r.Auth.PasskeyLogin(ctx, PasskeyLoginRequest{CeremonyID: "c", Credential: json.RawMessage(pkCred)})
+	_, e3 := r.Auth.Token(ctx, TokenRequest{RefreshToken: "r", TenantID: "t1"})
+	for name, err := range map[string]error{"login/begin": e1, "login": e2, "mint": e3} {
+		if !errors.Is(err, ErrPasskeySignInDisabled) || !IsCode(err, ErrCodePasskeySignInDisabled) {
+			t.Errorf("%s: want typed ErrPasskeySignInDisabled, got %v", name, err)
+			continue
+		}
+		var re *RealmError
+		if errors.As(err, &re) {
+			if _, has := re.Details["tenant_id"]; has {
+				t.Errorf("%s: no tenant id on passkey_sign_in_disabled: %+v", name, re.Details)
+			}
+		}
+	}
+}
+
+// W2b round 2 row S5 (ADR-126 D1.7, SPEC §3.1): passkey_wrong_org is typed and its error names NO org.
+func TestSPEC16_12_wrong_org(t *testing.T) {
+	r := pkRealm(t, map[string]http.HandlerFunc{
+		"/auth/login": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(403)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "passkey_wrong_org", "message": "This passkey can't be used here."}})
+		},
+	})
+	s, err := r.Auth.PasskeyLogin(context.Background(), PasskeyLoginRequest{CeremonyID: "c", Credential: json.RawMessage(pkCred), TenantID: "t9"})
+	if s != nil {
+		t.Errorf("no session on a wrong-org refusal: %+v", s)
+	}
+	if !errors.Is(err, ErrPasskeyWrongOrg) || !IsCode(err, ErrCodePasskeyWrongOrg) {
+		t.Fatalf("want typed ErrPasskeyWrongOrg, got %v", err)
+	}
+	var re *RealmError
+	if !errors.As(err, &re) {
+		t.Fatalf("not a RealmError: %v", err)
+	}
+	if _, has := re.Details["tenant_id"]; has {
+		t.Errorf("the error must name no org (never derived from the request either): %+v", re.Details)
+	}
+	if errors.Is(err, ErrPasskeySecondFactorOnly) {
+		t.Errorf("wrong_org is not second_factor_only")
 	}
 }
 
@@ -533,6 +612,8 @@ func TestSPEC16_wire_error_codes_registered(t *testing.T) {
 		{400, "passkey_related_origin_not_proven", ErrCodePasskeyRelatedOriginNotProven},
 		{404, "passkey_not_found", ErrCodePasskeyNotFound},
 		{403, "passkey_second_factor_only", ErrCodePasskeySecondFactorOnly},
+		{403, "passkey_sign_in_disabled", ErrCodePasskeySignInDisabled},
+		{403, "passkey_wrong_org", ErrCodePasskeyWrongOrg},
 		{409, "last_mfa_factor", ErrCodeLastMFAFactor},
 	}
 	for _, c := range cases {

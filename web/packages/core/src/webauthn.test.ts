@@ -91,7 +91,7 @@ function fakeCred(kind: "get" | "create", json?: any) {
 
 const CRED_JSON = fakeCred("get")._json;
 const CREATE_JSON = fakeCred("create")._json;
-const PK = { id: "p1", name: "Mac", authenticatorName: "iCloud", createdAt: 1700000000, backupEligible: true, backupState: false, transports: ["internal"], state: "active", rpId: "example.com" };
+const PK = { id: "p1", name: "Mac", authenticatorName: "iCloud", createdAt: 1700000000, backupEligible: true, backupState: false, transports: ["internal"], state: "active", rpId: "example.com", signIn: true };
 const OPTIONS = { ceremonyId: "c1", publicKey: { challenge: b64u([9, 9, 9]), rpId: "example.com", allowCredentials: [{ type: "public-key", id: b64u([1, 2, 3]) }] }, expiresAt: "2099-01-01T00:00:00Z" };
 const LOGIN_OK = { accessToken: "at-1", expiresIn: 3600, user: { id: "u1" }, tenants: [{ id: "t1", role: "owner" }], defaultTenantId: "t1" };
 
@@ -121,7 +121,7 @@ function std(c: Call): { status?: number; body?: unknown } | undefined {
   const p = pathOf(c);
   if (p === "/me") return { status: 401 };
   if (p === "/passkey/login/options" || p === "/mfa/passkey/options" || p === "/passkeys/register/options") return { body: OPTIONS };
-  if (p === "/passkeys/register/finish") return { body: { ...PK, recoveryCodes: ["rc-1"] } };
+  if (p === "/passkeys/register/finish") return { body: { ...PK, recoveryCodes: ["rc-1"], recoveryCodesEmailed: true } };
   if (p === "/passkeys" && c.method === "GET") return { body: { passkeys: [PK] } };
   if (p.startsWith("/passkeys/") && c.method === "PATCH") return { body: { ...PK, name: c.body?.name } };
   if (p.startsWith("/passkeys/") && c.method === "DELETE") return { body: { status: "ok" } };
@@ -250,6 +250,55 @@ test("SPEC16_7_errors: each DOMException maps to its RealmError code", async () 
   }
 });
 
+// W2b rows C and D (ADR-126 D1.6, D1.7): server refusals of the LOGIN call surface under their own code.
+test("SPEC16_7_errors: the login call's passkey_sign_in_disabled and passkey_second_factor_only keep their codes", async () => {
+  for (const [code, extra] of [["passkey_sign_in_disabled", {}], ["passkey_second_factor_only", { tenant_id: "t2" }]] as const) {
+    const b = installBrowser();
+    const { realm } = realmWith((c) => pathOf(c) === "/login"
+      ? { status: 403, body: { error: { code, message: "m", ...extra } } }
+      : std(c));
+    try {
+      await assert.rejects(() => realm.passkeys.signIn(), (e: any) => e instanceof sdk.RealmError && e.code === code, code);
+    } finally { realm.close(); b.restore(); }
+  }
+});
+
+// W2b row W3 (ADR-126 D1.7, SPEC §3.1/§16.12): passkey_wrong_org keeps its code and names NO org.
+test("SPEC16_12_wrong_org: a passkey sign-in refused passkey_wrong_org maps to its code with no org on the error", async () => {
+  const b = installBrowser();
+  const { realm } = realmWith((c) => pathOf(c) === "/login"
+    ? { status: 403, body: { error: { code: "passkey_wrong_org", message: "This passkey can't be used here." } } }
+    : std(c));
+  try {
+    await assert.rejects(() => realm.passkeys.signIn({ tenantId: "t9" }), (e: any) =>
+      e instanceof sdk.RealmError && e.code === "passkey_wrong_org" && e.status === 403
+      && e.details?.tenant_id === undefined && e.details?.tenantId === undefined
+      && !/t9/.test(JSON.stringify(e.details ?? {})));
+  } finally { realm.close(); b.restore(); }
+});
+
+// W2b row W4 (ADR-126 D3 label, SPEC §16.7): the issuer's `<identifier> · <org name>` label (U+00B7) in
+// user.name / user.displayName reaches navigator.credentials.create untouched (no trim, re-case or ASCII-fold).
+test("SPEC16_7 register: creation options' user.name and displayName reach navigator.credentials.create untouched", async () => {
+  const label = "alice@example.com · Acme Corp";
+  const b = installBrowser();
+  const { realm, calls } = realmWith((c) => {
+    if (pathOf(c) === "/passkeys/register/options") {
+      return { body: { ...OPTIONS, publicKey: { challenge: b64u([9, 9, 9]), rp: { id: "example.com", name: "Example" }, user: { id: b64u([7, 7]), name: label, displayName: label }, pubKeyCredParams: [{ type: "public-key", alg: -7 }] } } };
+    }
+    return std(c);
+  });
+  try {
+    await realm.login({ method: "google", providerToken: "g" });
+    await realm.passkeys.register({ name: "Work Mac" });
+    assert.equal(calls.some((c) => pathOf(c) === "/passkeys/register/options"), true);
+    const u = b.createCalls[0].publicKey.user;
+    assert.equal(u.name, label);
+    assert.equal(u.displayName, label);
+    assert.ok(u.name.includes("·"));
+  } finally { realm.close(); b.restore(); }
+});
+
 test("SPEC16_7_errors: InvalidStateError on create is passkey_already_registered; on get it is passkey_failed", async () => {
   const b = installBrowser({ create: async () => { throw new DOMException("x", "InvalidStateError"); }, get: async () => { throw new DOMException("x", "InvalidStateError"); } });
   const { realm } = realmWith(std);
@@ -278,7 +327,14 @@ test("SPEC16_7 realm.passkeys.register: options, create, finish with ceremonyId 
     const p = await realm.passkeys.register({ name: "Work Mac" });
     assert.equal(p.id, "p1");
     assert.deepEqual(p.recoveryCodes, ["rc-1"]);
-    assert.equal(b.createCalls.length, 1);
+    // W2b rows F and C: the answer exposes recoveryCodesEmailed and signIn; the opt-in is sent only when set.
+    assert.equal(p.recoveryCodesEmailed, true);
+    assert.equal(p.signIn, true);
+    assert.equal("emailRecoveryCodes" in calls.find((c) => pathOf(c) === "/passkeys/register/finish")!.body, false, "never defaulted on");
+    await realm.passkeys.register({ name: "Second", emailRecoveryCodes: true });
+    const fins = calls.filter((c) => pathOf(c) === "/passkeys/register/finish");
+    assert.equal(fins[fins.length - 1]!.body.emailRecoveryCodes, true);
+    assert.equal(b.createCalls.length, 2);
     assert.ok(b.createCalls[0].publicKey);
     const fin = calls.find((c) => pathOf(c) === "/passkeys/register/finish")!;
     assert.equal(fin.body.ceremonyId, "c1");
@@ -445,13 +501,16 @@ test("SPEC16_7_enrol_passkey: options with the session bearer, create, verify wi
   const { realm, calls } = realmWith((c) => {
     const p = pathOf(c);
     if (p === "/mfa/enroll/passkey/options") return { body: { ...OPTIONS, ceremonyId: "ce", challengeToken: "enrol-chal" } };
-    if (p === "/mfa/verify") return { body: { ...LOGIN_OK, recoveryCodes: ["a-b", "c-d"] } };
+    if (p === "/mfa/verify") return { body: { ...LOGIN_OK, recoveryCodes: ["a-b", "c-d"], recoveryCodesEmailed: true } };
     return std(c);
   });
   try {
     const before = realm.getState().status;
-    const out = await realm.mfa.enrollPasskey({ sessionToken: "PENDING", tenantId: "t1" });
+    const out = await realm.mfa.enrollPasskey({ sessionToken: "PENDING", tenantId: "t1", emailRecoveryCodes: true });
     assert.deepEqual(out.recoveryCodes, ["a-b", "c-d"]);
+    // W2b row F: the opt-in rides the enrol-scoped verify; the answer's recoveryCodesEmailed is exposed.
+    assert.equal(calls.find((c) => pathOf(c) === "/mfa/verify")!.body.emailRecoveryCodes, true);
+    assert.equal(out.recoveryCodesEmailed, true);
     const o = calls.find((c) => pathOf(c) === "/mfa/enroll/passkey/options")!;
     assert.equal(o.headers["authorization"], "Bearer PENDING");
     assert.equal(o.body.tenantId ?? o.body.tenant_id, "t1");
@@ -585,12 +644,16 @@ test("SPEC16_10 related origin: a SecurityError during signIn maps to passkey_or
 });
 
 test("SPEC16_wire_error_codes: the passkey codes are known to the web errors module", async () => {
-  for (const code of ["passkey_cancelled", "passkey_aborted", "passkey_origin_mismatch", "passkey_unsupported", "passkey_failed", "passkey_already_registered", "passkey_second_factor_only"]) {
+  for (const code of ["passkey_cancelled", "passkey_aborted", "passkey_origin_mismatch", "passkey_unsupported", "passkey_failed", "passkey_already_registered", "passkey_second_factor_only", "passkey_sign_in_disabled", "passkey_wrong_org"]) {
     const e = new sdk.RealmError(code as any, "m");
     assert.equal(e.code, code);
   }
   const known = (sdk as any).PASSKEY_CODES as string[] | undefined;
   assert.ok(Array.isArray(known), "web core must export PASSKEY_CODES (SPEC §3.1: browser-only codes live in errors.ts only)");
+  // W2b rows C and D: the server codes the login can answer are known too.
+  for (const code of ["passkey_sign_in_disabled", "passkey_second_factor_only", "passkey_wrong_org"]) {
+    assert.ok(known!.includes(code), code);
+  }
   for (const code of ["passkey_cancelled", "passkey_aborted", "passkey_origin_mismatch", "passkey_unsupported", "passkey_failed"]) {
     assert.ok(known!.includes(code), code);
   }
