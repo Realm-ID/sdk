@@ -697,6 +697,16 @@ three: `passkey_second_factor_only` (partners must branch on it, §16.12), `pass
 `PasskeyAlreadyRegisteredException`. Ships with go `0.80.0`, ts
 `0.67.0`, java `0.64.0`.
 
+**Amendment 2026-11-29 (ADR-126 round 2).** A fourth typed error: `passkey_wrong_org` (a passkey from
+another org presented on a page pinned to an org, ADR-126 D1.7) — Go `ErrPasskeyWrongOrg`, ts
+`PasskeyWrongOrgError`, java `PasskeyWrongOrgException`. It is typed because a client must branch on it:
+the page stays where it is and offers another passkey or another sign-in method. Making it typed is a
+choice of this SDK reconcile, not an owner ruling; review it with the W4 SDK build. Two more codes are
+REGISTERED but not typed, because the SDK always sends a valid `reason` and so a partner should never see
+them: `reason_required` and `invalid_reason` (Go `ErrCodeReasonRequired`, `ErrCodeInvalidReason`; java
+`ErrorCode.REASON_REQUIRED`, `ErrorCode.INVALID_REASON`), plus Go `ErrCodePasskeyWrongOrg` / java
+`ErrorCode.PASSKEY_WRONG_ORG` beside the typed error.
+
 **Registered names, pinned** (the parity regex `ErrCode[A-Za-z]+` admits letters only, so no digits; Go
 keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePasskeyRPIDUnset`,
 `ErrCodePasskeyRPIDNotProven`, `ErrCodePasskeyRPIDOrphans`, `ErrCodePasskeyCeremonyInvalid`,
@@ -715,7 +725,7 @@ keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePas
 | `passkey_rp_id_orphans` | 409 | realm config PATCH | Changing a non-empty RP ID would orphan `details.orphan_count` active passkeys (wire `error.orphan_count`); re-send with `?confirm_orphans=N` (§16.10). |
 | `passkey_ceremony_invalid` | 400 | login, MFA verify, register finish | The ceremony is unknown, expired, already used, or for another purpose. Start a new one; never retry the same credential. |
 | `passkey_verification_failed` | 400 | register finish, enrol-scoped MFA verify | The attestation object is malformed, the origin or relying party does not match, or user verification was missing. |
-| `passkey_needs_fresh_sign_in` | 409 | register begin, enrol begin, register finish, enrol-scoped MFA verify, `DELETE /auth/passkeys/{id}` | No MFA to step up with and no sign-in in the last 5 minutes (F2, owner-confirmed 2026-11-28), or a session that is not a person's own single-tuple sign-in (a device, API-key, workload or rollout-window session, ADR-126 D1.5). On register finish and the enrol-scoped verify: the identity the passkey would be made from (its seed) was delinked from the row since begin (ADR-126 D1.3 rule 4, D1.5; PENDING OWNER O-9); nothing is stored and no recovery codes are returned. On DELETE it is answered only for an UNUSABLE passkey (orphaned, switch off, its identity delinked, membership suspended) when the person has no OTHER usable MFA factor and signed in more than 5 minutes ago (ADR-126 D4; swagger `DELETE /auth/passkeys/{id}` `409`). Sign in again; never an enrolment screen. |
+| `passkey_needs_fresh_sign_in` | 409 | register begin, enrol begin, register finish, enrol-scoped MFA verify, `DELETE /auth/passkeys/{id}` | No MFA to step up with and no sign-in in the last 5 minutes (F2, owner-confirmed 2026-11-28), or a session that is not a person's own single-tuple sign-in (a device, API-key, workload or rollout-window session, ADR-126 D1.5). On register finish and the enrol-scoped verify: the identity the passkey would be made from (its seed) is no longer a live binding on the row, because it was delinked since begin (ADR-126 D1.5); nothing is stored and no recovery codes are returned. On DELETE it is answered only for an UNUSABLE passkey (orphaned, switch off, membership suspended) when the person has no OTHER usable MFA factor and signed in more than 5 minutes ago (ADR-126 D4; swagger `DELETE /auth/passkeys/{id}` `409`). Sign in again; never an enrolment screen. |
 | `passkey_already_registered` | 409 (also local) | register finish, enrol-scoped MFA verify; browser `InvalidStateError` | This passkey is already registered. Server: the credential id already exists in the REALM (`UNIQUE (realm_id, credential_id)`, ADR-126 error table), which may be under ANOTHER account, so copy must not say "your account". Local: `excludeCredentials` matched one of the caller's own passkeys. One code for both (§16.7). |
 | `passkey_not_for_service_accounts` | 403 | every passkey route on a `kind=service` row | Passkeys are for people only. |
 | `passkey_attestation_required` | 422 | register finish, enrol-scoped MFA verify | The realm requires attestation and this registration had none, or it did not verify (Q5). |
@@ -723,12 +733,15 @@ keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePas
 | `passkey_metadata_unavailable` | 503 | register finish, enrol-scoped MFA verify | Attestation is required and the issuer holds no FIDO metadata yet; it fails closed (decision 5). Retryable. |
 | `passkey_related_origin_not_proven` | 400 | related-origins PUT | An origin is not `https://`, its host does not EQUAL a proven candidate host (a subdomain of a candidate is refused), its host is the RP ID or under it, or it would exceed 5 registrable labels (the message names which; ADR-126 D7). |
 | `passkey_not_found` | 404 | `PATCH` / `DELETE /auth/passkeys/{id}` | The id is not one of the caller's own passkeys (ADR-126 D1.9); never `403`. |
-| `passkey_second_factor_only` | 403 | `POST /auth/login` `grant_type: passkey` (after the assertion verified; no session is created); `POST /auth/token` mint or refresh from an existing passkey session; device approval from one | The passkey's org, named in `details.tenant_id` (wire `error.tenant_id`), holds an `active` or `suspended` domain grant, so a passkey cannot open it alone (R7, §16.12). Sign in with the org's own account, then use the passkey at the MFA step. The login-time refusal is PENDING OWNER 2026-11-29 (ADR-126 D1.7). |
+| `passkey_second_factor_only` | 403 | `POST /auth/login` `grant_type: passkey` (after the assertion verified; no session is created); `POST /auth/token` mint or refresh from an existing passkey session; device approval from one | The passkey's org, named in `details.tenant_id` (wire `error.tenant_id`), holds an `active` or `suspended` domain grant, so a passkey cannot open it alone (R7, §16.12). Sign in with the org's own account, then use the passkey at the MFA step. The login-time refusal was RULED by the owner on 2026-11-29, second round (R7, ADR-126 D1.7). On a page pinned to ANOTHER org the answer is `passkey_wrong_org` instead, which names no org. |
 | `passkey_sign_in_disabled` | 403 | `POST /auth/passkeys/login/begin` (no ceremony written), `POST /auth/login` `grant_type: passkey` (before the assertion), and a first-factor mint from an existing passkey session | The realm's password sign-in (`password_login_enabled`) is off, so a passkey is a second factor only there (ADR-126 D1.6). Offer another sign-in method; the passkey still answers the MFA step. No `tenant_id`. Discovery predicts it (`passkey.sign_in: false`, §16.1). |
 | `last_mfa_factor` | 409 | `DELETE /auth/passkeys/{id}` | It is the person's last MFA factor and MFA is required for them (realm `enforced` or the org's `required_for_all`). Add another factor first. New: no issuer code sends it today. |
+| `passkey_wrong_org` | 403 | `POST /auth/login` `grant_type: passkey` with a `tenant_id` | The request named an org and the passkey belongs to a different one (ADR-126 D1.7, owner 2026-11-29 round 2). Answered after the assertion verified; no session is created. The error object carries `code` and `message` ONLY: it never names the passkey's org, and an SDK must not add one (no `details.tenant_id`, nothing derived from the credential). It is checked before `passkey_second_factor_only`, so a domain-SSO org's passkey presented on another org's page gets this code. Copy: "This passkey can't be used here. Use another passkey or sign in another way." |
+| `reason_required` | 400 | `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` | The delink was sent with no body or no `reason` (ADR-126 D10). The SDK delink methods always send one, so this means an old SDK or a hand-built call. |
+| `invalid_reason` | 400 | delink; `PATCH /tenants/{id}/users/{uid}` with a `reason` | The `reason` is not `not_this_person`, the only value accepted in v1 (ADR-126 D10). |
 
 Existing codes the passkey lanes also answer, NOT new and not re-registered: `401 invalid_credentials`
-(every passkey LOGIN failure, including a delinked identity or a suspended membership; it stays
+(every passkey LOGIN failure, including a suspended membership; it stays
 `unauthorized` with the server code preserved, as for a wrong password); a failed passkey MFA assertion is
 the ordinary wrong-code `401` with the same miss counters; `403 login_confined_to_tenant` (a passkey
 session minting into ANY org other than the one its passkey belongs to, ADR-126 D1.4); `404 user_not_found` (admin passkey revoke on
@@ -6861,8 +6874,13 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
 - **One method name, `passkey`, for sign-in AND for MFA** (decision 2). `webauthn` is not a synonym: the
   issuer answers it `400 unknown_mfa_method`, as today.
 - **A passkey is a first factor and a second factor** (R1), with one exception per org (R7, §16.12).
-- **A passkey is never the first credential and never the only one** (Q1, Q2). A person signs in another
-  way first, then registers a passkey. A client never offers "create an account with a passkey".
+- **A passkey is never the first credential** (Q1). A person signs in another way first, then registers a
+  passkey. A client never offers "create an account with a passkey".
+- **A passkey MAY become a person's only way in** (ADR-126 O-10, owner 2026-11-29, second round; replaces
+  Q2's "never the only one"). It is treated like a password: where it may sign in on its own, a member
+  whose other methods were switched off keeps signing in with it, and the issuer adds no refusal or count
+  for this case. If that person later loses the passkey, an admin sets them a password (ADR-104 admin
+  set). Client copy must not say "a passkey can't be your only way in".
 - **A passkey sign-in where the authenticator verified the user counts as MFA** (F1): the login answer
   carries no `mfa_required` gate for it. The window is the realm's `mfa_session_ttl_seconds` when it is
   in `[60, 86400]` and 900 s when it is unset or `≤ 0`, never "the whole session" (ADR-126 D4). No other
@@ -6892,9 +6910,17 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   2026-11-29). A passkey never signs anyone into another org. A person in several orgs registers one
   passkey in each (one authenticator holds them side by side; each has its own user handle). It keeps
   working when the sign-in method it was registered from is switched off; it stops when that membership
-  is suspended or deleted, or (PENDING OWNER O-9) when the identity it was registered from is delinked. A
-  passkey session is confined to its org: any other org answers `403 login_confined_to_tenant`. The SDK
-  never computes reach. Client copy must never say "your passkey works in every organization you belong
+  is suspended or deleted, and it is DELETED by a delink, a drift hard reject or a "not this person"
+  address edit (the table below; ADR-126 D10, O-9 ruled 2026-11-29). A passkey session is confined to its
+  org: any other org answers `403 login_confined_to_tenant`. On a sign-in page pinned to an org
+  (`tenantId` sent), a passkey from a different org is refused `403 passkey_wrong_org`, and the answer
+  does not say which org the passkey belongs to (ADR-126 D1.7, round 2); with no `tenantId` the passkey
+  decides the org. The SDK never computes reach.
+- **The browser's account label is "identifier · Org"** (ADR-126 D3, round 2). The issuer sets the
+  creation options' `user.name` and `user.displayName` to `<identifier> · <org name>`, for example
+  `sam@x.com · Acme` (a space, U+00B7 MIDDLE DOT, a space), so a person in several orgs can tell their
+  passkeys apart in the browser's list. The SDK passes the options through untouched and never rewrites
+  the label. The label is fixed at registration: renaming the org later does not change it. Client copy must never say "your passkey works in every organization you belong
   to"; say "this passkey signs you in to <org>".
 - **What deletes a passkey besides its owner's `DELETE`** (ADR-126 D10 and D4; each audited
   `passkey.admin_revoke` with a `reason` and noticed `passkey_removed`). These change the behaviour of
@@ -6910,22 +6936,44 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   | admin password set, `PUT /tenants/{tid}/users/{uid}/credentials` with a `password` (`tenants.users.setCredentials`, §6.3) | the password-seeded ones, `reason=password_set_by_admin` | the existing rule |
   | recovery-code redeem, `POST /auth/mfa/recovery` | the passkeys registered from that row, orphans included, none in another org, `reason=recovery_redeem` (ruled O-8) [W] | the redeem itself succeeds and its session stays satisfied (the deletion runs after the redeem's own mint); a deleted passkey's sessions, the redeeming one included if it is a passkey session, stop at their next mint |
 
+  | delink, `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` (Go `Tenants.Users.DelinkContact`, ts `tenants.users.delinkContact`, java `tenants().users().delinkContact`, web-admin `tenants.users.delinkContact`) — needs BOTH `users:manage` AND `sessions:revoke` in `{id}`, and a REQUIRED `reason` (below) | the passkeys on that row created at or after the earliest `approved_at` of the bindings this call revokes (the moment the identity was linked); older ones stay, `reason=identity_delinked`. Example: Victor's January passkey survives; the passkey Mallory added on 5 March, after her account was wrongly linked on 3 March, is deleted | EVERY session anchored at that row (that org only, O-7). A repeat that revokes no binding deletes nothing and ends nothing |
+  | drift hard reject, `POST /tenants/{id}/contact-drift-reviews/{reviewId}/reject` with `{"hard": true}` (Go `DriftReviews.RejectHard`, ts `driftReviews.rejectHard`, web-admin `rejectHard`). **Gate PENDING OWNER** (ADR-126 D10): the default written there, not ratified, is `users:manage` AND `sessions:revoke`, which narrows today's `users:manage` callers | EVERY passkey on that row, `reason=drift_hard_reject` (no safe cut-off exists: the member's own provider account was taken over at an unknown time) | every session anchored at that row. A SOFT reject changes nothing |
+  | admin address edit, `PATCH /tenants/{id}/users/{uid}` sent WITH `reason: "not_this_person"` (for example, an invitation went to the wrong person and a stranger accepted) | as the delink, with the cut-off taken from the bindings the edit revokes; needs the same permission pair. **PENDING OWNER** (ADR-126 D10): whether the direct-parent break-glass caller may send the reason (default written, not ratified: `403 forbidden`) | as the delink. With NO `reason` (the default, most edits are typos) passkeys and sessions are KEPT |
+
   "Password-seeded" = registered from a password sign-in of that row (ADR-126 D1.5). Every path acts on
-  the row's own org only; the same person's passkeys in other orgs are untouched (ADR-126 O-7). The SDK
-  deletes nothing itself and keeps no passkey state, so no SDK code changes for these; the change is
-  documentation and partner copy.
+  the row's own org only; the same person's passkeys in other orgs are untouched (ADR-126 O-7).
+  **Deactivating a member deletes nothing**: the passkeys stop working while the row is deactivated and
+  work again when it is reactivated (owner, 2026-11-29). Delink, hard reject and the reasoned address edit
+  answer with two extra counts, `passkeysRevoked` and `sessionsRevoked` (wire `passkeys_revoked`,
+  `sessions_revoked`; the delink also echoes `reason`), which every SDK decodes. Every other row of this
+  table needs no SDK code change; the change there is documentation and partner copy.
+
+  **Delink now REQUIRES a reason: a BREAKING change to an existing SDK call (ADR-126 D10, O-9 ruled
+  2026-11-29).** Today every delink method sends NO body (`sdk/go/user_binding.go:33`,
+  `sdk/ts/src/tenants.ts:475`, `sdk/java/src/main/java/dev/realmid/sdk/tenants/UsersClient.java:215`,
+  `sdk/web/packages/admin/src/user-binding.ts:49` [V]), and issuer `0.71.0` answers that `400
+  reason_required`. So each method gains a `reason` argument and sends `{"reason": "not_this_person"}`,
+  the only value accepted in v1: Go `DelinkContact(ctx, tenantID, userID, contactID string, reason
+  DelinkReason)` with `const DelinkReasonNotThisPerson DelinkReason = "not_this_person"`; ts and web-admin
+  `delinkContact(tenantId, userId, contactId, { reason: "not_this_person" })`; java `delinkContact(tenantId,
+  userId, contactId, DelinkReason.NOT_THIS_PERSON)`. The argument is REQUIRED, with no default, because the
+  ruling is that the caller states it; a typed value keeps a typo from reaching the wire. Every language
+  changes in lockstep (W4), each CHANGELOG lists it under `### Breaking`, and partners who call delink are
+  told before the issuer release (plan W7). The exact parameter shapes above are this SPEC's proposal for
+  W4, not an owner ruling. The address-edit `reason` is OPTIONAL and additive: the update-user methods gain
+  an optional `reason` field, absent by default.
 
 ### 16.2 The issuer wire the SDKs call (confirmed against swagger `0.71.0`)
 
 | Purpose | Issuer route | Auth | Body | Answer |
 |---|---|---|---|---|
 | Sign-in, step 1 | `POST /auth/passkeys/login/begin` | platform bearer (no actor; `X-User-Token` optional); public-auth rate limit, `429` | `{tenant_id?}` | `200` `PasskeyCeremony` — `public_key` is `PublicKeyCredentialRequestOptionsJSON` with an EMPTY `allowCredentials` (discoverable, so autofill works) |
-| Sign-in, step 2 | `POST /auth/login` | platform bearer | `{grant_type: "passkey", ceremony_id, credential, tenant_id?}` (`LoginRequestPasskey`) | the ordinary `LoginResponse` (§4.1: refresh + user + tenants, never `access_token`, R44), plus `passkey_reenrol_suggested` (§16.13) |
+| Sign-in, step 2 | `POST /auth/login` | platform bearer | `{grant_type: "passkey", ceremony_id, credential, tenant_id?}` (`LoginRequestPasskey`) | the ordinary `LoginResponse` (§4.1: refresh + user + tenants, never `access_token`, R44), plus `passkey_reenrol_suggested` (§16.13); `403 passkey_wrong_org` when `tenant_id` names an org that is not the passkey's (no org in the error object, §3.1); `403 passkey_second_factor_only` (§16.12) |
 | MFA, step 1 | `POST /auth/mfa/passkey/begin` | platform bearer (no actor); the challenge token in the body is the credential | `{mfa_challenge_token}` | `200` `PasskeyCeremony` |
 | MFA, step 2 | `POST /auth/mfa/verify` | as today | `{mfa_challenge_token, method: "passkey", ceremony_id, credential}` — no `code` | `MFAVerifyResponse` as §4.3, plus `passkey_reenrol_suggested` |
 | Enrol as the first MFA factor, step 1 | `POST /auth/mfa/enroll/passkey/begin` (**in v1**) | platform bearer + the refresh token in the BODY (ADR-061 front door, as `POST /auth/mfa/enroll`, §4.8; `X-User-Token` optional, needed after first login) | `{refresh_token}` | `200` `PasskeyCeremony` with `public_key` = creation options AND an ENROLL-scoped `mfa_challenge_token` |
 | Enrol, step 2 | `POST /auth/mfa/verify` | as today | `{mfa_challenge_token (enrol-scoped), method: "passkey", ceremony_id, credential}` — `credential` is the REGISTRATION response | `MFAVerifyResponse`: registers the passkey AND confirms MFA in one call; carries `recovery_codes` when this passkey is the first second factor (F4) |
-| Register, step 1 | `POST /auth/passkeys/register/begin` | platform bearer + `X-User-Token` | `{}` | `200` `PasskeyCeremony` — `PublicKeyCredentialCreationOptionsJSON` |
+| Register, step 1 | `POST /auth/passkeys/register/begin` | platform bearer + `X-User-Token` | `{}` | `200` `PasskeyCeremony` — `PublicKeyCredentialCreationOptionsJSON`, whose `user.name` and `user.displayName` are `<identifier> · <org name>` (§16.1; the enrol begin sets the same) |
 | Register, step 2 | `POST /auth/passkeys/register/finish` | platform bearer + `X-User-Token` | `{ceremony_id, credential, name?}` (`name` ≤ 120) | `201` Passkey (§16.11), with `recovery_codes` when F4 applies |
 | Rename | `PATCH /auth/passkeys/{id}` | platform bearer + `X-User-Token` | `{name}` (1-120) | `200` Passkey; `404 passkey_not_found` |
 | Remove | `DELETE /auth/passkeys/{id}` | platform bearer + `X-User-Token`, fresh MFA (`412`) | — | `200` `{status: "ok"}`; `404 passkey_not_found`; `409 last_mfa_factor`; `409 passkey_needs_fresh_sign_in` (an unusable passkey, no other usable factor, sign-in older than 5 min) |
@@ -6949,7 +6997,7 @@ step-up (for an OTP-only person the `412`'s `methods` is `["otp"]`); a person WI
 signed in within the last **5 minutes** (owner-confirmed 2026-11-28) gets `409
 passkey_needs_fresh_sign_in`, whose remedy is to sign in again, never an enrolment screen. The enrol
 begin applies the same rule, `412` and `409` both. **Remove:** `412 mfa_required` as for any step-up;
-BUT for an UNUSABLE passkey (orphaned, switch off, seed revoked, anchor suspended) when the person has no
+BUT for an UNUSABLE passkey (orphaned, switch off, anchor suspended) when the person has no
 OTHER usable factor (TOTP, OTP MFA, another usable passkey), the issuer uses the 5-minute rule instead and
 answers `409 passkey_needs_fresh_sign_in` when the sign-in is older (ADR-126 D4): such a passkey
 cannot answer a step-up, and a `412` would force a TOTP enrolment just to delete a dead credential.
@@ -7447,7 +7495,16 @@ joined (R7, "whole org", owner-confirmed 2026-11-28). An org counts when it hold
 `suspended` ADR-094 grant, whatever its sign-up mode; an org's own tenant identity provider alone does
 NOT count (ADR-126 D1.7, owner rulings O-5 (c) and O-1 (a), 2026-11-29).
 
-What a client receives (rewritten 2026-11-29; the login-time refusal is PENDING OWNER 2026-11-29):
+What a client receives (rewritten 2026-11-29; the login-time refusal and the hide-when-known rule were
+RULED by the owner on 2026-11-29, second round, R7):
+- **Hidden where the org is already known.** When a sign-in page is pinned to an org and that org is
+  domain-SSO, discovery for that page answers `passkey.sign_in: false` and `credentialMethods` omits
+  `"passkey"`, so §16.1's rule already hides the passkey button and autofill there; the MFA prompt still
+  offers the passkey after the org's own sign-in (ADR-126 D8). Hiding is a courtesy, and the refusal below
+  is the guard: a stale page, a partner's own UI or a direct call still reaches `POST /auth/login`.
+- **A passkey from ANOTHER org on a pinned page** gets `403 passkey_wrong_org`, never this section's
+  `403`, because the wrong-org check runs first and its answer names no org (§3.1, ADR-126 D1.7). An SDK
+  never fills in an org from the credential or from an earlier answer.
 - **The login itself is refused:** a passkey belongs to one org, so when that org is domain-SSO,
   `POST /auth/login` `grant_type: passkey` answers `403 passkey_second_factor_only` with
   `details.tenant_id` (wire `error.tenant_id`) AFTER the assertion verified, and creates no session. The
