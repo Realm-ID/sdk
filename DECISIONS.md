@@ -208,6 +208,14 @@ Newest first.
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
 
+## 2026-11-30 — `updateContact` returns `UpdateContactResult`, not `User` (ADR-126 OQ-i)
+
+**What:** in go, ts, java and web-admin, `updateContact` returns a new `UpdateContactResult {user, passkeysRevoked, sessionsRevoked, disowned}` (SPEC §16.1). This is a breaking change for every caller.
+
+**Why (owner ruling, 2026-11-30, chosen over "fields on `User`"):** the counts and the disowned list describe what the edit DID, not the user. On `User` they would read `0`/empty on every other call that returns a user. The break is accepted: it is listed under `### Breaking` in each SDK changelog and named in the ADR-126 partner notice.
+
+**Author's choice, not ruled:** the Java input keeps `UpdateContactInput.of(email, phone)` and gains `reason` via `.withReason(...)`; `DisownedLogin` is reused from the delink result.
+
 ## 2026-11-28 — Passkeys spec ahead of code (ADR-126)
 
 **What:** a passkey spec block written ahead of the code, checked against the issuer's ADR-126 and swagger 0.71.0 and reviewed against the source.

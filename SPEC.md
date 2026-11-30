@@ -6971,13 +6971,21 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   ruled:** the new type name `DisownedLogin` (the result type keeps its existing name `DelinkContactResult`, so no rename) and Java's `null` over `Optional` are this
   SPEC's proposal for W4 (RQ-B lets the SDK author rename the field, keeping its meaning). The address edit's `200` carries the same two counts
   beside the `User` (ADR-126 P2; swagger `0.71.0` `allOf`), on every `200` and `0` when no `reason` was
-  sent, so the update-user methods decode them too (additive). **It also carries `disowned`, but as an
+  sent. **It also carries `disowned`, but as an
   ARRAY (ADR-126 OQ-i, ruled 2026-11-30):** every provider binding the reasoned edit revoked and recorded,
   each `{method, provider_uid}`, empty when no `reason` was sent or none existed; the delink keeps its single
-  object-or-null. The update-user result (`updateContact`) decodes it additively as a list of the same
-  `DisownedLogin` shape (Go `Disowned []DisownedLogin`, ts and web-admin `disowned: { method: string;
-  providerUid: string }[]`, java `List<DisownedLogin> disowned()`, never `null`). **Author's choice, not
-  ruled:** reusing `DisownedLogin` and the empty-list-not-null decoding are this SPEC's proposal for W4.
+  object-or-null. **`updateContact` returns a NEW result type, not `User` (owner ruling 2026-11-30, a
+  BREAKING SDK change in all three languages and web-admin):** Go `UpdateContactResult{User User;
+  PasskeysRevoked int; SessionsRevoked int; Disowned []DisownedLogin}`; ts and web-admin
+  `UpdateContactResult { user: User; passkeysRevoked: number; sessionsRevoked: number; disowned: {
+  method: string; providerUid: string }[] }`; java `record UpdateContactResult(User user, int
+  passkeysRevoked, int sessionsRevoked, List<DisownedLogin> disowned)`. `User` itself gains no field.
+  `disowned` is never `null` (empty list). Why: the three values describe what the edit did, not the
+  user, and on `User` they would be a constant `0`/empty on every other read. Every partner calling
+  `updateContact` must change their code, so the change goes on each SDK's `### Breaking` list and into
+  the ADR-126 partner notice. **Author's choice, not ruled:** reusing `DisownedLogin`; the Java input
+  keeps `UpdateContactInput.of(email, phone)` and gains a `reason` component with
+  `.withReason("not_this_person")`.
   `revoked_bindings` on the delink counts approved and pending rows only: a rejected row is never stamped
   revoked or counted (OQ-k). Every other row of this table needs no
   SDK code change; the change there is documentation and partner copy.
