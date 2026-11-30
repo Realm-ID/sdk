@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-195 entries total — 140 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+196 entries total — 141 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-11-30 — `updateContact` returns `UpdateContactResult`, not `User` (ADR-126 OQ-i)](#2026-11-30--updatecontact-returns-updatecontactresult-not-user-adr-126-oq-i)
 - [2026-11-28 — Passkeys spec ahead of code (ADR-126)](#2026-11-28--passkeys-spec-ahead-of-code-adr-126)
 - [2026-11-23 — Token exchange sends platform_id; masked ContactVerification fields; web 0.14.0 mfa.recover](#2026-11-23--token-exchange-sends-platform_id-masked-contactverification-fields-web-0140-mfarecover)
 - [2026-11-20 — Middlewares relay the issuer's Retry-After](#2026-11-20--middlewares-relay-the-issuers-retry-after)
