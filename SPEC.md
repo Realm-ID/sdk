@@ -6902,8 +6902,10 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
 - **Whether a person "has" a passkey is derived live by the issuer, never stored in `mfa_methods`**
   (decision 4). A client learns it only from the issuer's answers: the `methods` list of a 412 or an
   `MFAChallengeResponse`, the authenticator list (§16.11), and discovery.
-- **Discovery** (ADR-126 D8, 2026-11-29). A `passkey: { rp_id, sign_in }` object (ts/web `passkey:
-  { rpId, signIn }`) is present exactly when passkeys are switched on AND an RP ID is set (Q3); absent
+- **Discovery** (ADR-126 D8, 2026-11-29). A `passkey: { rp_id, sign_in }` object (ts `@realm-id/sdk` keeps the
+  wire's snake_case, `passkey?: { rp_id, sign_in }`, as its discovery type does for `credential_methods`
+  (§4.1.4 table above; `sdk/ts/src/identity-providers.ts:41`); `@realm-id/web` camelCases it, `passkey?:
+  { rpId, signIn }`, as it does `credentialMethods` (`sdk/web/packages/core/src/phone-login.ts:13`)) is present exactly when passkeys are switched on AND an RP ID is set (Q3); absent
   means "the server did not say", never "off". `sign_in` follows the realm's `password_login_enabled`: a
   passkey signs a person in ON ITS OWN only while password sign-in is on (ADR-126 D1.6). `credentialMethods`
   (§4.1.4) contains `"passkey"` exactly when the object is present AND `sign_in` is true. A login screen
@@ -6941,16 +6943,26 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   | admin password set, `PUT /tenants/{tid}/users/{uid}/credentials` with a `password` (`tenants.users.setCredentials`, §6.3) | the password-seeded ones, `reason=password_set_by_admin` | the existing rule |
   | recovery-code redeem, `POST /auth/mfa/recovery` | the passkeys registered from that row, orphans included, none in another org, `reason=recovery_redeem` (ruled O-8) [W] | the redeem itself succeeds and its session stays satisfied (the deletion runs after the redeem's own mint); a deleted passkey's sessions, the redeeming one included if it is a passkey session, stop at their next mint |
 
-  | delink, `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` (Go `Tenants.Users.DelinkContact`, ts `tenants.users.delinkContact`, java `tenants().users().delinkContact`, web-admin `tenants.users.delinkContact`) — needs `users:manage` in `{id}` (any caller holding it, a service key included; ADR-126 P4), a REQUIRED `reason` and, with `not_this_person`, a REQUIRED `method` naming the disowned login (below) | the passkeys on that row created at or after the NAMED binding's `approved_at` (approved bindings only; older ones stay), `reason=identity_delinked`; the row's password too when it was set at or after that moment (P3). Example: Victor's Google login linked 1 January, passkey 10 January; Mallory's Microsoft login auto-linked 3 March, passkey 5 March; `method: "microsoft"` deletes the 5 March passkey and keeps January's. The disowned `(method, provider_uid)` is recorded so a trusted IdP cannot re-link that exact account to the address (P13). A `method` with no live approved binding: `200`, nothing deleted or recorded (P1c, R3-Q3) | EVERY session anchored at that row (P11): the person's realm session anchored there ends too, so they are signed out of their other orgs in the realm; an intruder session anchored at another row keeps its access token until expiry |
+  | delink, `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` (Go `Tenants.Users.DelinkContact`, ts `tenants.users.delinkContact`, java `tenants().users().delinkContact`, web-admin `tenants.users.delinkContact`) — needs `users:manage` in `{id}` (any caller holding it, a service key included; ADR-126 P4), a REQUIRED `reason` and, with `not_this_person`, a REQUIRED `method` naming the disowned login (below) | the passkeys on that row created at or after the NAMED binding's `approved_at` (approved bindings only; older ones stay), `reason=identity_delinked`; the row's password too when it was set at or after that moment (P3). Example: Victor's Google login linked 1 January, passkey 10 January; Mallory's Microsoft login auto-linked 3 March, passkey 5 March; `method: "microsoft"` deletes the 5 March passkey and keeps January's. The disowned `(method, provider_uid)` is recorded so a trusted IdP cannot re-link that exact account to the address (P13). A `method` with no live approved binding: `200`, nothing deleted or recorded, `disowned: null` (P1c, R3-Q3, RQ-B) | EVERY session anchored at that row (P11): the person's realm session anchored there ends too, so they are signed out of their other orgs in the realm; an intruder session anchored at another row keeps its access token until expiry |
   | drift hard reject, `POST /tenants/{id}/contact-drift-reviews/{reviewId}/reject` with `{"hard": true}` (Go `DriftReviews.RejectHard`, ts `driftReviews.rejectHard`, web-admin `rejectHard`) — `users:manage` alone, as today (ADR-126 P4) | EVERY passkey on that row, `reason=drift_hard_reject` (no safe cut-off exists: the member's own provider account was taken over at an unknown time); no password residual, the reject releases every contact on the row | every session anchored at that row (P11, as the delink). A SOFT reject changes nothing |
-  | admin address edit, `PATCH /tenants/{id}/users/{uid}` sent WITH `reason: "not_this_person"` (for example, an invitation went to the wrong person and a stranger accepted) — `users:manage`; the direct-parent break-glass caller may NOT send the reason, `403 forbidden` (P6) | EVERY passkey on that row and ALWAYS the row's password (P2 (C), P3), whatever contact path the edit takes; no `method`, no disowned record | every session anchored at that row (P11). With NO `reason` (the default, most edits are typos) passkeys and sessions are KEPT |
+  | admin address edit, `PATCH /tenants/{id}/users/{uid}` sent WITH `reason: "not_this_person"` (for example, an invitation went to the wrong person and a stranger accepted) — `users:manage`, HUMAN CALLERS ONLY: a key session, a `users:manage` service key included, is refused `403 not_available_to_api_keys` on every PATCH, reason or not (ADR-126 RQ-A, ruled 2026-11-30); the direct-parent break-glass caller may NOT send the reason, `403 forbidden` (P6) | EVERY passkey on that row and ALWAYS the row's password (P2 (C), P3), whatever contact path the edit takes; no `method`, no disowned record | every session anchored at that row (P11). With NO `reason` (the default, most edits are typos) passkeys and sessions are KEPT |
 
   "Password-seeded" = registered from a password sign-in of that row (ADR-126 D1.5). Every path acts on
   the row's own org only; the same person's passkeys in other orgs are untouched (ADR-126 O-7).
   **Deactivating a member deletes nothing**: the passkeys stop working while the row is deactivated and
   work again when it is reactivated (owner, 2026-11-29). Delink and hard reject answer with two extra
   counts, `passkeysRevoked` and `sessionsRevoked` (wire `passkeys_revoked`, `sessions_revoked`; the delink
-  also echoes `reason`), which every SDK decodes. The address edit's `200` carries the same two counts
+  also echoes `reason`), which every SDK decodes. **The delink also answers `disowned` (ADR-126 RQ-B,
+  ruled 2026-11-30):** the login it disowned and recorded (P13) as `{method, provider_uid}`, or `null`
+  when the named `method` matched no live approved binding (the R3-Q3 no-op: nothing deleted, nothing
+  recorded). Result shapes: Go `DelinkResult.Disowned *DisownedLogin` with `type DisownedLogin struct
+  { Method string \`json:"method"\`; ProviderUID string \`json:"provider_uid"\` }` (`nil` on the no-op;
+  `ProviderUID` as `sdk/go/contact_verifications.go:19`); ts and web-admin `disowned: { method: string;
+  providerUid: string } | null`; java `DelinkResult.disowned()` returning a `DisownedLogin(String method,
+  String providerUid)` record, `null` on the no-op (`providerUid` as
+  `sdk/java/src/main/java/dev/realmid/sdk/tenants/ImportUserRow.java:27`). **Author's choice, not
+  ruled:** the type names `DelinkResult`/`DisownedLogin` and Java's `null` over `Optional` are this
+  SPEC's proposal for W4 (RQ-B lets the SDK author rename the field, keeping its meaning). The address edit's `200` carries the same two counts
   beside the `User` (ADR-126 P2; swagger `0.71.0` `allOf`), on every `200` and `0` when no `reason` was
   sent, so the update-user methods decode them too (additive). Every other row of this table needs no
   SDK code change; the change there is documentation and partner copy.
@@ -6970,7 +6982,7 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   DelinkReason.NOT_THIS_PERSON, "microsoft")`. Both arguments are REQUIRED, with no default, because the
   ruling is that the caller states them; a typed reason keeps a typo from reaching the wire. The SDK
   does not check `method` against the contact's bindings: a method with no live approved binding is the
-  issuer's `200` no-op (R3-Q3), and the counts say nothing was deleted. Every language
+  issuer's `200` no-op (R3-Q3): the counts say nothing was deleted and `disowned` is `null` (RQ-B). Every language
   changes in lockstep (W4), each CHANGELOG lists it under `### Breaking`, and partners who call delink are
   told before the issuer release (plan W7). **Author's choice, not ruled:** the exact parameter shapes
   above are this SPEC's proposal for W4 (the register's P1 note leaves the selector's shape to it). The address-edit `reason` is OPTIONAL and additive: the update-user methods gain
@@ -6991,7 +7003,7 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
 | Rename | `PATCH /auth/passkeys/{id}` | platform bearer + `X-User-Token` | `{name}` (1-120) | `200` Passkey; `404 passkey_not_found` |
 | Remove | `DELETE /auth/passkeys/{id}` | platform bearer + `X-User-Token`, fresh MFA (`412`) | — | `200` `{status: "ok"}`; `404 passkey_not_found`; `409 last_mfa_factor`; `409 passkey_needs_fresh_sign_in` (an unusable passkey, no other usable factor, sign-in older than 5 min) |
 | List | `GET /auth/mfa/authenticators` (existing) | as today | — | the list gains `type: "passkey"` entries (§16.11) |
-| Admin: remove a member's passkeys | `POST /tenants/{tid}/users/{uid}/passkeys/revoke` | platform bearer + `X-User-Token`; BOTH `users:manage` AND `sessions:revoke` in `tid`, human callers (the realm owner holds both) | `{}` (optional) | `200` `{revoked, sessions_revoked}` (both `0` when there were none); `403 forbidden` without both permissions; `404 user_not_found` (§16.10) |
+| Admin: remove a member's passkeys | `POST /tenants/{tid}/users/{uid}/passkeys/revoke` | platform bearer + `X-User-Token`; `users:manage` in `tid` alone, any caller holding it, a `users:manage` service key included (ADR-126 P4 and its follow-up, ruled 2026-11-30; not `x-realmid-human-only`) | `{}` (optional) | `200` `{revoked, sessions_revoked}` (both `0` when there were none); `403 forbidden` without `users:manage` in `tid`; `404 user_not_found` (§16.10) |
 
 `PasskeyCeremony` = `{ceremony_id, public_key, expires_at, mfa_challenge_token?}`: `ceremony_id` is the
 ONE field name on every route, `/auth/mfa/verify` included (ADR-126 D3 dropped the planning draft's
