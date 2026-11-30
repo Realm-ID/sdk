@@ -704,9 +704,10 @@ the page stays where it is and offers another passkey or another sign-in method.
 ruled:** making it typed, and the code name `passkey_wrong_org` itself, are choices of this reconcile (the
 owner ruled the behaviour and the copy, not the name); review them with the W4 SDK build. Two more codes
 are REGISTERED but not typed, because the SDK always sends a valid `reason` and so a partner should never
-see them (**BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3**, because the delink `reason` they
-answer for is blocked there): `reason_required` and `invalid_reason` (Go `ErrCodeReasonRequired`, `ErrCodeInvalidReason`; java
-`ErrorCode.REASON_REQUIRED`, `ErrorCode.INVALID_REASON`), plus Go `ErrCodePasskeyWrongOrg` / java
+see them (ADR-126 D10, round 3 ruled 2026-11-30): `reason_required`, `invalid_reason` and
+`delink_method_required` (Go `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`; java
+`ErrorCode.REASON_REQUIRED`, `ErrorCode.INVALID_REASON`, `ErrorCode.DELINK_METHOD_REQUIRED`; names follow the
+`ErrCode<Camel>` / UPPER_SNAKE rule below), plus Go `ErrCodePasskeyWrongOrg` / java
 `ErrorCode.PASSKEY_WRONG_ORG` beside the typed error.
 
 **Registered names, pinned** (the parity regex `ErrCode[A-Za-z]+` admits letters only, so no digits; Go
@@ -739,18 +740,17 @@ keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePas
 | `passkey_sign_in_disabled` | 403 | `POST /auth/passkeys/login/begin` (no ceremony written), `POST /auth/login` `grant_type: passkey` (before the assertion), and a first-factor mint from an existing passkey session | The realm's password sign-in (`password_login_enabled`) is off, so a passkey is a second factor only there (ADR-126 D1.6). Offer another sign-in method; the passkey still answers the MFA step. No `tenant_id`. Discovery predicts it (`passkey.sign_in: false`, §16.1). |
 | `last_mfa_factor` | 409 | `DELETE /auth/passkeys/{id}` | It is the person's last MFA factor and MFA is required for them (realm `enforced` or the org's `required_for_all`). Add another factor first. New: no issuer code sends it today. |
 | `passkey_wrong_org` | 403 | `POST /auth/login` `grant_type: passkey` with a `tenant_id` | The request named an org and the passkey belongs to a different one (ADR-126 D1.7, owner 2026-11-29 round 2). Answered after the assertion verified; no session is created. The error object carries `code` and `message` ONLY: it never names the passkey's org, and an SDK must not add one (no `details.tenant_id`, nothing derived from the credential). It is checked before `passkey_second_factor_only`, so a domain-SSO org's passkey presented on another org's page gets this code. Copy: "This passkey can't be used here. Use another passkey or sign in another way." |
-| `reason_required` | 400 | `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` | **BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3.** The delink was sent with no body or no `reason` (ADR-126 D10). The SDK delink methods always send one, so this means an old SDK or a hand-built call. |
-| `invalid_reason` | 400 | delink; `PATCH /tenants/{id}/users/{uid}` with a `reason` | **BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3.** The `reason` is not `not_this_person`, the only value accepted in v1 (ADR-126 D10). |
+| `reason_required` | 400 | `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` | The delink was sent with no body or no `reason` (ADR-126 D10; R3-Q1 ruled A, 2026-11-30). The SDK delink methods always send one, so this means an old SDK or a hand-built call. |
+| `delink_method_required` | 400 | delink with `reason: not_this_person` and no `method` | Nothing was revoked (ADR-126 D10, P1). The SDK delink methods take `method` as a required argument, so this means a hand-built call. The code name is the ADR reconcile's choice (P1 left it to the builder). |
+| `invalid_reason` | 400 | delink; `PATCH /tenants/{id}/users/{uid}` with a `reason` | The `reason` is not `not_this_person`, the only value accepted in v1 (ADR-126 D10). |
 
 Existing codes the passkey lanes also answer, NOT new and not re-registered: `401 invalid_credentials`
 (every passkey LOGIN failure, including a suspended membership; it stays
 `unauthorized` with the server code preserved, as for a wrong password); a failed passkey MFA assertion is
 the ordinary wrong-code `401` with the same miss counters; `403 login_confined_to_tenant` (a passkey
 session minting into ANY org other than the one its passkey belongs to, ADR-126 D1.4); `404 user_not_found` (admin passkey revoke on
-a row outside the tenant); `403 forbidden` (admin passkey revoke by a caller without BOTH `users:manage`
-and `sessions:revoke` in the tenant, ADR-126 D10; **BLOCKED: pending owner, ADR-126 § PENDING OWNER:
-round 3**: the tenant-level `admin` template holds `users:manage` but not `sessions:revoke`, so the pair
-shuts org admins out); `403 actor_required` (enrol begin with the platform
+a row outside the tenant); `403 forbidden` (admin passkey revoke by a caller without `users:manage` in
+the tenant, ADR-126 D10, P4 ruled 2026-11-30; any caller holding it, a service key included); `403 actor_required` (enrol begin with the platform
 token alone outside the first-login "must enrol" state); the public-auth limiter's `429` on all three
 begin routes (`login/begin`, `mfa/passkey/begin`, `enroll/passkey/begin`; ADR-126 D3, swagger `0.71.0`).
 `webauthn` as a method stays `400 unknown_mfa_method` (and `unsupported_method` on `POST /auth/mfa/enroll`).
@@ -6915,8 +6915,8 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   passkey in each (one authenticator holds them side by side; each has its own user handle). It keeps
   working when the sign-in method it was registered from is switched off; it stops when that membership
   is suspended or deleted, and it is DELETED by a delink, a drift hard reject or a "not this person"
-  address edit (the table below; ADR-126 D10, O-9 ruled 2026-11-29; those three effects are **BLOCKED:
-  pending owner, ADR-126 § PENDING OWNER: round 3**). A passkey session is confined to its
+  address edit (the table below; ADR-126 D10, O-9 ruled 2026-11-29, refined by round 3, ruled
+  2026-11-30). A passkey session is confined to its
   org: any other org answers `403 login_confined_to_tenant`. On a sign-in page pinned to an org
   (`tenantId` sent), a passkey from a different org is refused `403 passkey_wrong_org`, and the answer
   does not say which org the passkey belongs to (ADR-126 D1.7, round 2); with no `tenantId` the passkey
@@ -6941,35 +6941,39 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   | admin password set, `PUT /tenants/{tid}/users/{uid}/credentials` with a `password` (`tenants.users.setCredentials`, §6.3) | the password-seeded ones, `reason=password_set_by_admin` | the existing rule |
   | recovery-code redeem, `POST /auth/mfa/recovery` | the passkeys registered from that row, orphans included, none in another org, `reason=recovery_redeem` (ruled O-8) [W] | the redeem itself succeeds and its session stays satisfied (the deletion runs after the redeem's own mint); a deleted passkey's sessions, the redeeming one included if it is a passkey session, stop at their next mint |
 
-  | **BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3** (delink revokes EVERY binding on the address, so the cut can fall at the real person's own link time and the example below does not hold; the intruder's password survives; the pair gate shuts org admins out). delink, `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` (Go `Tenants.Users.DelinkContact`, ts `tenants.users.delinkContact`, java `tenants().users().delinkContact`, web-admin `tenants.users.delinkContact`) — needs BOTH `users:manage` AND `sessions:revoke` in `{id}`, and a REQUIRED `reason` (below) | the passkeys on that row created at or after the earliest `approved_at` of the bindings this call revokes (the moment the identity was linked); older ones stay, `reason=identity_delinked`. Example: Victor's January passkey survives; the passkey Mallory added on 5 March, after her account was wrongly linked on 3 March, is deleted | EVERY session anchored at that row (that org only, O-7). A repeat that revokes no binding deletes nothing and ends nothing |
-  | **BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3** (the wipe leaves an intruder-set password; the gate). drift hard reject, `POST /tenants/{id}/contact-drift-reviews/{reviewId}/reject` with `{"hard": true}` (Go `DriftReviews.RejectHard`, ts `driftReviews.rejectHard`, web-admin `rejectHard`). **Gate PENDING OWNER** (ADR-126 D10): the default written there, not ratified, is `users:manage` AND `sessions:revoke`, which narrows today's `users:manage` callers | EVERY passkey on that row, `reason=drift_hard_reject` (no safe cut-off exists: the member's own provider account was taken over at an unknown time) | every session anchored at that row. A SOFT reject changes nothing |
-  | **BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3** (on a verified old address with a replacement, today's PATCH takes the supersede path and revokes NO binding at edit time, so a cut "from the bindings the edit revokes" deletes nothing). admin address edit, `PATCH /tenants/{id}/users/{uid}` sent WITH `reason: "not_this_person"` (for example, an invitation went to the wrong person and a stranger accepted) | as the delink, with the cut-off taken from the bindings the edit revokes; needs the same permission pair. **PENDING OWNER** (ADR-126 D10): whether the direct-parent break-glass caller may send the reason (default written, not ratified: `403 forbidden`) | as the delink. With NO `reason` (the default, most edits are typos) passkeys and sessions are KEPT |
+  | delink, `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` (Go `Tenants.Users.DelinkContact`, ts `tenants.users.delinkContact`, java `tenants().users().delinkContact`, web-admin `tenants.users.delinkContact`) — needs `users:manage` in `{id}` (any caller holding it, a service key included; ADR-126 P4), a REQUIRED `reason` and, with `not_this_person`, a REQUIRED `method` naming the disowned login (below) | the passkeys on that row created at or after the NAMED binding's `approved_at` (approved bindings only; older ones stay), `reason=identity_delinked`; the row's password too when it was set at or after that moment (P3). Example: Victor's Google login linked 1 January, passkey 10 January; Mallory's Microsoft login auto-linked 3 March, passkey 5 March; `method: "microsoft"` deletes the 5 March passkey and keeps January's. The disowned `(method, provider_uid)` is recorded so a trusted IdP cannot re-link that exact account to the address (P13). A `method` with no live approved binding: `200`, nothing deleted or recorded (P1c, R3-Q3) | EVERY session anchored at that row (P11): the person's realm session anchored there ends too, so they are signed out of their other orgs in the realm; an intruder session anchored at another row keeps its access token until expiry |
+  | drift hard reject, `POST /tenants/{id}/contact-drift-reviews/{reviewId}/reject` with `{"hard": true}` (Go `DriftReviews.RejectHard`, ts `driftReviews.rejectHard`, web-admin `rejectHard`) — `users:manage` alone, as today (ADR-126 P4) | EVERY passkey on that row, `reason=drift_hard_reject` (no safe cut-off exists: the member's own provider account was taken over at an unknown time); no password residual, the reject releases every contact on the row | every session anchored at that row (P11, as the delink). A SOFT reject changes nothing |
+  | admin address edit, `PATCH /tenants/{id}/users/{uid}` sent WITH `reason: "not_this_person"` (for example, an invitation went to the wrong person and a stranger accepted) — `users:manage`; the direct-parent break-glass caller may NOT send the reason, `403 forbidden` (P6) | EVERY passkey on that row and ALWAYS the row's password (P2 (C), P3), whatever contact path the edit takes; no `method`, no disowned record | every session anchored at that row (P11). With NO `reason` (the default, most edits are typos) passkeys and sessions are KEPT |
 
   "Password-seeded" = registered from a password sign-in of that row (ADR-126 D1.5). Every path acts on
   the row's own org only; the same person's passkeys in other orgs are untouched (ADR-126 O-7).
   **Deactivating a member deletes nothing**: the passkeys stop working while the row is deactivated and
   work again when it is reactivated (owner, 2026-11-29). Delink and hard reject answer with two extra
   counts, `passkeysRevoked` and `sessionsRevoked` (wire `passkeys_revoked`, `sessions_revoked`; the delink
-  also echoes `reason`), which every SDK decodes (**BLOCKED: pending owner, ADR-126 § PENDING OWNER: round
-  3**). Whether the reasoned address edit reports counts is PENDING, not defined: swagger `0.71.0` answers
-  that `PATCH` `200` with a plain `User` and no counts, so no SDK decodes any. Every other row of this
-  table needs no SDK code change; the change there is documentation and partner copy.
+  also echoes `reason`), which every SDK decodes. The address edit's `200` carries the same two counts
+  beside the `User` (ADR-126 P2; swagger `0.71.0` `allOf`), on every `200` and `0` when no `reason` was
+  sent, so the update-user methods decode them too (additive). Every other row of this table needs no
+  SDK code change; the change there is documentation and partner copy.
 
-  **Delink now REQUIRES a reason: a BREAKING change to an existing SDK call (ADR-126 D10, O-9 ruled
-  2026-11-29).** **BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3**: whether this break ships,
-  and whether a second break (the gate narrowing) joins it, is decided there; W4 does not change the
-  delink signatures until then. Today every delink method sends NO body (`sdk/go/user_binding.go:33`,
+  **Delink now REQUIRES a reason and a method: a BREAKING change to an existing SDK call (ADR-126 D10,
+  O-9 ruled 2026-11-29; round 3 P1 and R3-Q1 A, ruled 2026-11-30).** It is the ONE break of ADR-126 (P4
+  (A) removed the possible second, a gate narrowing). Today every delink method sends NO body (`sdk/go/user_binding.go:33`,
   `sdk/ts/src/tenants.ts:475`, `sdk/java/src/main/java/dev/realmid/sdk/tenants/UsersClient.java:215`,
   `sdk/web/packages/admin/src/user-binding.ts:49` [V]), and issuer `0.71.0` answers that `400
-  reason_required`. So each method gains a `reason` argument and sends `{"reason": "not_this_person"}`,
-  the only value accepted in v1: Go `DelinkContact(ctx, tenantID, userID, contactID string, reason
-  DelinkReason)` with `const DelinkReasonNotThisPerson DelinkReason = "not_this_person"`; ts and web-admin
-  `delinkContact(tenantId, userId, contactId, { reason: "not_this_person" })`; java `delinkContact(tenantId,
-  userId, contactId, DelinkReason.NOT_THIS_PERSON)`. The argument is REQUIRED, with no default, because the
-  ruling is that the caller states it; a typed value keeps a typo from reaching the wire. Every language
+  reason_required`. So each method gains a `reason` argument and a `method` selector and sends
+  `{"reason": "not_this_person", "method": "<method>"}` (`not_this_person` is the only reason accepted in
+  v1; `method` names the binding on the contact that is not the person, e.g. `"microsoft"`; without it
+  the issuer answers `400 delink_method_required`): Go `DelinkContact(ctx, tenantID, userID, contactID
+  string, reason DelinkReason, method string)` with `const DelinkReasonNotThisPerson DelinkReason =
+  "not_this_person"`; ts and web-admin `delinkContact(tenantId, userId, contactId, { reason:
+  "not_this_person", method: "microsoft" })`; java `delinkContact(tenantId, userId, contactId,
+  DelinkReason.NOT_THIS_PERSON, "microsoft")`. Both arguments are REQUIRED, with no default, because the
+  ruling is that the caller states them; a typed reason keeps a typo from reaching the wire. The SDK
+  does not check `method` against the contact's bindings: a method with no live approved binding is the
+  issuer's `200` no-op (R3-Q3), and the counts say nothing was deleted. Every language
   changes in lockstep (W4), each CHANGELOG lists it under `### Breaking`, and partners who call delink are
   told before the issuer release (plan W7). **Author's choice, not ruled:** the exact parameter shapes
-  above are this SPEC's proposal for W4. The address-edit `reason` (BLOCKED as above) is OPTIONAL and additive: the update-user methods gain
+  above are this SPEC's proposal for W4 (the register's P1 note leaves the selector's shape to it). The address-edit `reason` is OPTIONAL and additive: the update-user methods gain
   an optional `reason` field, absent by default.
 
 ### 16.2 The issuer wire the SDKs call (confirmed against swagger `0.71.0`)
@@ -7089,9 +7093,9 @@ person's opt-in, never defaulted on by an SDK. The `.txt` / PDF downloads are cl
   passkey_needs_fresh_sign_in` (§16.2 Remove), and the `412` step-up, which `withStepUpRetry` (web) or the
   caller answers.
 - **`Tenants.Users.RevokePasskeys` is the admin removal (ADR-126 D10, N-REC, PROVISIONAL).** It needs
-  BOTH `users:manage` AND `sessions:revoke` in the tenant (`403 forbidden` otherwise), because it also
-  ends sessions, which is `sessions:revoke`'s power (the gate is **BLOCKED: pending owner, ADR-126 §
-  PENDING OWNER: round 3**: the tenant-level `admin` template lacks `sessions:revoke`). It deletes the
+  `users:manage` in the tenant (`403 forbidden` otherwise; ADR-126 P4 and its follow-up, ruled
+  2026-11-30), any caller holding it, a `users:manage` service key included: the route is not
+  human-only, and org admins hold it. It deletes the
   passkeys ANCHORED AT the member's row, in that org only (ADR-126 O-7, ruled 2026-11-29: no cross-org
   effect; an earlier "REALM-WIDE" here predated that ruling), and ends the sessions signed in with them. Beside the admin session revocation it differs on purpose: web-admin
   `SessionsClient.revokeUser` (`web/packages/admin/src/types.ts:212` [V]) ends passkey SESSIONS but never
@@ -7395,10 +7399,10 @@ reads in this section it is not added to go/ts/java (a partner server has no pic
 reports `revoked` / `sessionsRevoked`, `0` when there were none.
 
 - **`tenants.users.revokePasskeys(tenantId, userId)`** → `{ revoked, sessionsRevoked }`
-  (`POST /tenants/{tid}/users/{uid}/passkeys/revoke`, BOTH `users:manage` AND `sessions:revoke` in the
-  tenant, else `403 forbidden`; §16.3; gate BLOCKED: pending owner, ADR-126 § PENDING OWNER: round 3).
+  (`POST /tenants/{tid}/users/{uid}/passkeys/revoke`, `users:manage` in the tenant, else `403
+  forbidden`; §16.3; ADR-126 P4, ruled 2026-11-30).
   Org-local removal (O-7), no fresh-MFA gate, `404 user_not_found` for a
-  row outside the tenant. A console shows it only to a caller holding both permissions, beside
+  row outside the tenant. A console shows it only to a caller holding `users:manage`, beside
   `sessions.revokeUser`, and says the difference: signing out ends passkey sessions and keeps the
   passkeys; this removes them.
 - `RealmConfig` gains `passkeys: { enabled?: boolean | null; rp_id?: string; attestation?: "none" | "required";
