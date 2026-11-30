@@ -79,6 +79,7 @@ test("users.updateContact: sends reason only when set, never a method; decodes t
   const plain = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, { id: "u9", passkeys_revoked: 0, sessions_revoked: 0, disowned: [] }, plainSink) });
   const p = await plain.tenants.users.updateContact("t1", "u9", { email: "a@x.test" });
   assert.deepEqual(plainSink.body, { email: "a@x.test" });
+  assert.equal(p.user.id, "u9");
   assert.equal(p.passkeysRevoked, 0);
   assert.equal(p.sessionsRevoked, 0);
 

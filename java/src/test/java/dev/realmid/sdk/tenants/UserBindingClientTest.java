@@ -78,6 +78,48 @@ class UserBindingClientTest {
         assertEquals(0L, r.sessionsRevoked());
     }
 
+    // S7 (ADR-126 K, SPEC §16.1): reason only when set, never a method; the result carries the counts.
+    @Test
+    void updateContactSendsReasonOnlyWhenSetAndDecodesCounts() {
+        java.util.List<Map<String, Object>> bodies = new java.util.ArrayList<>();
+        fs.onJson("PATCH /tenants/t1/users/u9", (body, rec) -> {
+            bodies.add(new LinkedHashMap<>(body));
+            boolean reasoned = body.get("reason") != null;
+            return FakeServer.Reply.json(200, Map.of("id", "u9", "email", "a@x.test", "status", "active", "role", "member",
+                    "passkeys_revoked", reasoned ? 2 : 0, "sessions_revoked", reasoned ? 3 : 0, "disowned", java.util.List.of()));
+        });
+        UpdateContactResult plain = realm.tenants().users().updateContact("t1", "u9", UpdateContactInput.ofEmail("a@x.test"));
+        assertFalse(bodies.get(0).containsKey("reason"), "no reason set: the body must not carry one");
+        assertEquals("u9", plain.user().id());
+        assertEquals(0, plain.passkeysRevoked());
+        assertEquals(0, plain.sessionsRevoked());
+
+        UpdateContactResult res = realm.tenants().users().updateContact("t1", "u9",
+                UpdateContactInput.ofEmail("a@x.test").withReason("not_this_person"));
+        assertEquals("not_this_person", bodies.get(1).get("reason"));
+        assertFalse(bodies.get(1).containsKey("method"), "the address edit takes no method");
+        assertEquals(2, res.passkeysRevoked());
+        assertEquals(3, res.sessionsRevoked());
+    }
+
+    // S9 (ADR-126 OQ-i, SPEC §16.1): disowned is a LIST of DisownedLogin; [] is empty, never null.
+    @Test
+    void updateContactDecodesDisownedList() {
+        fs.onJson("PATCH /tenants/t1/users/u9", (body, rec) -> {
+            if (body.get("reason") != null) {
+                return FakeServer.Reply.json(200, Map.of("id", "u9", "passkeys_revoked", 1, "sessions_revoked", 1,
+                        "disowned", java.util.List.of(Map.of("method", "google", "provider_uid", "g1"),
+                                Map.of("method", "microsoft", "provider_uid", "m2"))));
+            }
+            return FakeServer.Reply.json(200, Map.of("id", "u9", "passkeys_revoked", 0, "sessions_revoked", 0, "disowned", java.util.List.of()));
+        });
+        UpdateContactResult two = realm.tenants().users().updateContact("t1", "u9",
+                UpdateContactInput.ofEmail("a@x.test").withReason("not_this_person"));
+        assertEquals(java.util.List.of(new DisownedLogin("google", "g1"), new DisownedLogin("microsoft", "m2")), two.disowned());
+        UpdateContactResult none = realm.tenants().users().updateContact("t1", "u9", UpdateContactInput.ofEmail("a@x.test"));
+        assertTrue(none.disowned() != null && none.disowned().isEmpty(), "[] must decode to an empty list, never null");
+    }
+
     @Test
     void handBackPostsFromUserIdAndParsesResult() {
         fs.onJson("POST /tenants/t1/users/uold/hand-back", (body, rec) -> {

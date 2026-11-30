@@ -219,7 +219,7 @@ func TestUpdateUserContact(t *testing.T) {
 	if gotBody["email"] != "[email protected]" || gotBody["phone"] != "+15551234567" {
 		t.Errorf("wrong body: %+v", gotBody)
 	}
-	if u.ID != "u9" || u.Email != "[email protected]" || u.Phone != "+15551234567" {
+	if u.User.ID != "u9" || u.User.Email != "[email protected]" || u.User.Phone != "+15551234567" {
 		t.Errorf("unexpected user: %+v", u)
 	}
 }
@@ -263,6 +263,9 @@ func TestUpdateUserContact_ReasonOnlyWhenSet(t *testing.T) {
 	}
 	if _, has := bodies[1]["method"]; has {
 		t.Errorf("the address edit takes no method: %v", bodies[1])
+	}
+	if reasoned.User.ID != "u9" {
+		t.Errorf("the User must decode into UpdateContactResult.User: %+v", reasoned)
 	}
 	if reasoned.PasskeysRevoked != 2 || reasoned.SessionsRevoked != 3 {
 		t.Errorf("counts not decoded: %+v", reasoned)

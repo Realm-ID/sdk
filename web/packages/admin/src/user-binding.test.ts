@@ -59,6 +59,7 @@ describe("AdminUsersClient (ADR-080)", () => {
   it("updateContact decodes the disowned ARRAY of {method, providerUid}; [] is [] never null", async () => {
     const two = makeHttp({ id: "u1", passkeys_revoked: 1, sessions_revoked: 1, disowned: [{ method: "google", provider_uid: "g1" }, { method: "microsoft", provider_uid: "m2" }] });
     const a = await new AdminUsersClient(asSdkHttp(two.http)).updateContact("t1", "u1", { email: "a@x.test", reason: "not_this_person" } as never);
+    assert.equal(a.user.id, "u1");
     assert.deepEqual(a.disowned, [{ method: "google", providerUid: "g1" }, { method: "microsoft", providerUid: "m2" }]);
     assert.deepEqual(two.calls[0]!.opts.body, { email: "a@x.test", reason: "not_this_person" });
     const none = makeHttp({ id: "u1", passkeys_revoked: 0, sessions_revoked: 0, disowned: [] });

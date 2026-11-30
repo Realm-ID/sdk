@@ -65,8 +65,9 @@ class ContactModelClientTest {
             return FakeServer.Reply.json(200, Map.of(
                     "id", "u1", "email", "new@acme.test", "status", "active", "role", "member"));
         });
-        User u = realm.tenants().users()
+        UpdateContactResult res = realm.tenants().users()
                 .updateContact("t1", "u1", UpdateContactInput.ofEmail("new@acme.test"));
+        User u = res.user();
         assertEquals("u1", u.id());
         assertEquals("new@acme.test", u.email());
     }
