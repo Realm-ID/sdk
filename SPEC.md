@@ -704,9 +704,9 @@ the page stays where it is and offers another passkey or another sign-in method.
 ruled:** making it typed, and the code name `passkey_wrong_org` itself, are choices of this reconcile (the
 owner ruled the behaviour and the copy, not the name); review them with the W4 SDK build. Three more codes
 are REGISTERED but not typed, because the SDK always sends a valid `reason` and so a partner should never
-see them (ADR-126 D10, round 3 ruled 2026-11-30): `reason_required`, `invalid_reason` and
-`delink_method_required` (Go `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`; java
-`ErrorCode.REASON_REQUIRED`, `ErrorCode.INVALID_REASON`, `ErrorCode.DELINK_METHOD_REQUIRED`; names follow the
+see them (ADR-126 D10, round 3 ruled 2026-11-30): `reason_required`, `invalid_reason`,
+`delink_method_required` and `delink_method_not_linkable` (Go `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`, `ErrCodeDelinkMethodNotLinkable`; java
+`ErrorCode.REASON_REQUIRED`, `ErrorCode.INVALID_REASON`, `ErrorCode.DELINK_METHOD_REQUIRED`, `ErrorCode.DELINK_METHOD_NOT_LINKABLE`; names follow the
 `ErrCode<Camel>` / UPPER_SNAKE rule below), plus Go `ErrCodePasskeyWrongOrg` / java
 `ErrorCode.PASSKEY_WRONG_ORG` beside the typed error.
 
@@ -741,6 +741,7 @@ keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePas
 | `last_mfa_factor` | 409 | `DELETE /auth/passkeys/{id}` | It is the person's last MFA factor and MFA is required for them (realm `enforced` or the org's `required_for_all`). Add another factor first. New: no issuer code sends it today. |
 | `passkey_wrong_org` | 403 | `POST /auth/login` `grant_type: passkey` with a `tenant_id` | The request named an org and the passkey belongs to a different one (ADR-126 D1.7, owner 2026-11-29 round 2). Answered after the assertion verified; no session is created. The error object carries `code` and `message` ONLY: it never names the passkey's org, and an SDK must not add one (no `details.tenant_id`, nothing derived from the credential). It is checked before `passkey_second_factor_only`, so a domain-SSO org's passkey presented on another org's page gets this code. Copy: "This passkey can't be used here. Use another passkey or sign in another way." |
 | `reason_required` | 400 | `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` | The delink was sent with no body or no `reason` (ADR-126 D10; R3-Q1 ruled A, 2026-11-30). The SDK delink methods always send one, so this means an old SDK or a hand-built call. |
+| `delink_method_not_linkable` | 400 | delink with `reason: not_this_person` whose `method` is `password` or `otp` | Nothing was revoked, deleted or recorded (ADR-126 D10, OQ-f). Only a provider (IdP) method may be named; a stranger's password goes by the reasoned address edit. Not breaking: `method` is new in this ADR. The code name is the ADR reconcile's choice. |
 | `delink_method_required` | 400 | delink with `reason: not_this_person` and no `method` | Nothing was revoked (ADR-126 D10, P1). The SDK delink methods take `method` as a required argument, so this means a hand-built call. The code name is the ADR reconcile's choice (P1 left it to the builder). |
 | `invalid_reason` | 400 | delink; `PATCH /tenants/{id}/users/{uid}` with a `reason` | The `reason` is not `not_this_person`, the only value accepted in v1 (ADR-126 D10). |
 
@@ -6978,7 +6979,7 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   reason_required`. So each method gains a `reason` argument and a `method` selector and sends
   `{"reason": "not_this_person", "method": "<method>"}` (`not_this_person` is the only reason accepted in
   v1; `method` names the binding on the contact that is not the person, e.g. `"microsoft"`; without it
-  the issuer answers `400 delink_method_required`): Go `DelinkContact(ctx, tenantID, userID, contactID
+  the issuer answers `400 delink_method_required`; `method` must be a provider (IdP) method, `password` and `otp` answer `400 delink_method_not_linkable`): Go `DelinkContact(ctx, tenantID, userID, contactID
   string, reason DelinkReason, method string)` with `const DelinkReasonNotThisPerson DelinkReason =
   "not_this_person"`; ts and web-admin `delinkContact(tenantId, userId, contactId, { reason:
   "not_this_person", method: "microsoft" })`; java `delinkContact(tenantId, userId, contactId,
