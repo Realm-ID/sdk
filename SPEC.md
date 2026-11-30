@@ -702,10 +702,12 @@ another org presented on a page pinned to an org, ADR-126 D1.7) — Go `ErrPassk
 `PasskeyWrongOrgError`, java `PasskeyWrongOrgException`. It is typed because a client must branch on it:
 the page stays where it is and offers another passkey or another sign-in method. **Author's choice, not
 ruled:** making it typed, and the code name `passkey_wrong_org` itself, are choices of this reconcile (the
-owner ruled the behaviour and the copy, not the name); review them with the W4 SDK build. Three more codes
-are REGISTERED but not typed, because the SDK always sends a valid `reason` and so a partner should never
-see them (ADR-126 D10, round 3 ruled 2026-11-30): `reason_required`, `invalid_reason`,
-`delink_method_required` and `delink_method_not_linkable` (Go `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`, `ErrCodeDelinkMethodNotLinkable`; java
+owner ruled the behaviour and the copy, not the name); review them with the W4 SDK build. Four more codes
+are REGISTERED but not typed (ADR-126 D10, round 3 ruled 2026-11-30): `reason_required` and
+`invalid_reason` (the SDK always sends a valid `reason`, so a partner should never see these two),
+`delink_method_required` and `delink_method_not_linkable` (the SDK passes `method` through as a free
+string and does not check it, so a partner CAN see both: `delink_method_not_linkable` when it passes
+`password` or `otp`) (Go `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`, `ErrCodeDelinkMethodNotLinkable`; java
 `ErrorCode.REASON_REQUIRED`, `ErrorCode.INVALID_REASON`, `ErrorCode.DELINK_METHOD_REQUIRED`, `ErrorCode.DELINK_METHOD_NOT_LINKABLE`; names follow the
 `ErrCode<Camel>` / UPPER_SNAKE rule below), plus Go `ErrCodePasskeyWrongOrg` / java
 `ErrorCode.PASSKEY_WRONG_ORG` beside the typed error.
@@ -6980,7 +6982,7 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   reason_required`. So each method gains a `reason` argument and a `method` selector and sends
   `{"reason": "not_this_person", "method": "<method>"}` (`not_this_person` is the only reason accepted in
   v1; `method` names the binding on the contact that is not the person, e.g. `"microsoft"`; without it
-  the issuer answers `400 delink_method_required`; `method` must be a provider (IdP) method, `password` and `otp` answer `400 delink_method_not_linkable`): Go `DelinkContact(ctx, tenantID, userID, contactID
+  the issuer answers `400 delink_method_required`; only `password` and `otp` answer `400 delink_method_not_linkable`; any other value matching no binding, an unknown provider name or a typo included, is the OQ-b `200` no-op): Go `DelinkContact(ctx, tenantID, userID, contactID
   string, reason DelinkReason, method string)` with `const DelinkReasonNotThisPerson DelinkReason =
   "not_this_person"`; ts and web-admin `delinkContact(tenantId, userId, contactId, { reason:
   "not_this_person", method: "microsoft" })`; java `delinkContact(tenantId, userId, contactId,
