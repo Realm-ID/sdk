@@ -45,13 +45,37 @@ class UserBindingClientTest {
     void delinkContactPostsRouteAndParsesResult() {
         fs.onJson("POST /tenants/t1/users/u1/contacts/c7/delink", (body, rec) -> {
             assertEquals("Bearer pt", rec.header("authorization"));
+            // ADR-126 O-9 / P1 (SPEC §16): exactly {reason, method} is sent.
+            assertEquals(Map.of("reason", "not_this_person", "method", "microsoft"), body);
             return FakeServer.Reply.json(200, Map.of(
-                    "status", "delinked", "contact_id", "c7", "revoked_bindings", 2));
+                    "status", "delinked", "contact_id", "c7", "revoked_bindings", 2, "reason", "not_this_person",
+                    "passkeys_revoked", 2, "sessions_revoked", 3,
+                    "disowned", Map.of("method", "microsoft", "provider_uid", "ms-uid-9")));
         });
-        DelinkContactResult r = realm.tenants().users().delinkContact("t1", "u1", "c7");
+        DelinkContactResult r = realm.tenants().users().delinkContact("t1", "u1", "c7", DelinkReason.NOT_THIS_PERSON, "microsoft");
         assertEquals("delinked", r.status());
         assertEquals("c7", r.contactId());
         assertEquals(2L, r.revokedBindings());
+        assertEquals("not_this_person", r.reason());
+        assertEquals(2L, r.passkeysRevoked());
+        assertEquals(3L, r.sessionsRevoked());
+        assertEquals(new DisownedLogin("microsoft", "ms-uid-9"), r.disowned());
+    }
+
+    // S8 (ADR-126 R3-Q3 / RQ-B): the no-op answer decodes disowned to null, counts 0.
+    @Test
+    void delinkNoOpDecodesDisownedNull() {
+        fs.onJson("POST /tenants/t1/users/u1/contacts/c7/delink", (body, rec) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("status", "delinked"); m.put("contact_id", "c7"); m.put("revoked_bindings", 0);
+            m.put("reason", "not_this_person"); m.put("passkeys_revoked", 0); m.put("sessions_revoked", 0);
+            m.put("disowned", null);
+            return FakeServer.Reply.json(200, m);
+        });
+        DelinkContactResult r = realm.tenants().users().delinkContact("t1", "u1", "c7", DelinkReason.NOT_THIS_PERSON, "github");
+        assertNull(r.disowned());
+        assertEquals(0L, r.passkeysRevoked());
+        assertEquals(0L, r.sessionsRevoked());
     }
 
     @Test
@@ -84,9 +108,13 @@ class UserBindingClientTest {
         fs.onJson("POST /tenants/t1/contact-drift-reviews/rev1/reject", (body, rec) -> {
             assertEquals(Boolean.TRUE, body.get("hard"));
             return FakeServer.Reply.json(200, Map.of(
-                    "id", "rev1", "status", "rejected", "mode", "hard", "parked", true, "revoked_bindings", 1));
+                    "id", "rev1", "status", "rejected", "mode", "hard", "parked", true, "revoked_bindings", 1,
+                    "passkeys_revoked", 4, "sessions_revoked", 5));
         });
         DriftRejectResult r = realm.tenants().driftReviews().rejectHard("t1", "rev1");
+        // ADR-126 J: both counts of the hard reject are decoded.
+        assertEquals(4L, r.passkeysRevoked());
+        assertEquals(5L, r.sessionsRevoked());
         assertEquals("hard", r.mode());
         assertTrue(r.parked());
         assertEquals(1L, r.revokedBindings());

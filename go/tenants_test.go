@@ -224,6 +224,76 @@ func TestUpdateUserContact(t *testing.T) {
 	}
 }
 
+// S7 (ADR-126 K, SPEC §16.1): the address edit sends `reason` only when set, never a `method`,
+// and decodes passkeys_revoked / sessions_revoked beside the User.
+func TestUpdateUserContact_ReasonOnlyWhenSet(t *testing.T) {
+	var bodies []map[string]any
+	srv := authTestServer(t, map[string]http.HandlerFunc{
+		"/tenants/t1/users/u9": func(w http.ResponseWriter, r *http.Request) {
+			var b map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			bodies = append(bodies, b)
+			if b["reason"] == nil {
+				_, _ = w.Write([]byte(`{"id":"u9","email":"a@x.test","passkeys_revoked":0,"sessions_revoked":0,"disowned":[]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"u9","email":"a@x.test","passkeys_revoked":2,"sessions_revoked":3,"disowned":[]}`))
+		},
+	})
+	defer srv.Close()
+	r, _ := NewRealm(Config{SessionStore: NewMemorySessionStore(), RealmID: testRealmID, APIKey: "rk", BaseURL: srv.URL})
+
+	plain, err := r.Tenants.UpdateUserContact(context.Background(), "t1", "u9", UpdateContactInput{Email: "a@x.test"})
+	if err != nil {
+		t.Fatalf("plain edit: %v", err)
+	}
+	if _, has := bodies[0]["reason"]; has {
+		t.Errorf("no reason set: the body must not carry one: %v", bodies[0])
+	}
+	if plain.PasskeysRevoked != 0 || plain.SessionsRevoked != 0 {
+		t.Errorf("unreasoned edit counts must be 0: %+v", plain)
+	}
+
+	reasoned, err := r.Tenants.UpdateUserContact(context.Background(), "t1", "u9", UpdateContactInput{Email: "a@x.test", Reason: "not_this_person"})
+	if err != nil {
+		t.Fatalf("reasoned edit: %v", err)
+	}
+	if bodies[1]["reason"] != "not_this_person" {
+		t.Errorf("reason not sent: %v", bodies[1])
+	}
+	if _, has := bodies[1]["method"]; has {
+		t.Errorf("the address edit takes no method: %v", bodies[1])
+	}
+	if reasoned.PasskeysRevoked != 2 || reasoned.SessionsRevoked != 3 {
+		t.Errorf("counts not decoded: %+v", reasoned)
+	}
+}
+
+// S9 (ADR-126 OQ-i, SPEC §16.1): the address edit's `disowned` is an ARRAY; [] is empty, never nil.
+func TestUpdateUserContact_DisownedArray(t *testing.T) {
+	answer := `{"id":"u9","passkeys_revoked":1,"sessions_revoked":1,"disowned":[{"method":"google","provider_uid":"g1"},{"method":"microsoft","provider_uid":"m2"}]}`
+	srv := authTestServer(t, map[string]http.HandlerFunc{
+		"/tenants/t1/users/u9": func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(answer)) },
+	})
+	defer srv.Close()
+	r, _ := NewRealm(Config{SessionStore: NewMemorySessionStore(), RealmID: testRealmID, APIKey: "rk", BaseURL: srv.URL})
+	u, err := r.Tenants.UpdateUserContact(context.Background(), "t1", "u9", UpdateContactInput{Email: "a@x.test", Reason: "not_this_person"})
+	if err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if len(u.Disowned) != 2 || u.Disowned[0] != (DisownedLogin{Method: "google", ProviderUID: "g1"}) || u.Disowned[1].ProviderUID != "m2" {
+		t.Errorf("disowned list not decoded: %+v", u.Disowned)
+	}
+	answer = `{"id":"u9","passkeys_revoked":0,"sessions_revoked":0,"disowned":[]}`
+	u, err = r.Tenants.UpdateUserContact(context.Background(), "t1", "u9", UpdateContactInput{Email: "a@x.test"})
+	if err != nil {
+		t.Fatalf("plain edit: %v", err)
+	}
+	if u.Disowned == nil || len(u.Disowned) != 0 {
+		t.Errorf("[] must decode to an empty non-nil list, got %#v", u.Disowned)
+	}
+}
+
 // TestDriftReviews_AcceptAndList covers the drift-review list (with
 // user_id filter) plus the accept action (SPEC §6.8).
 func TestDriftReviews_AcceptAndList(t *testing.T) {

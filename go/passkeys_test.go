@@ -638,3 +638,38 @@ func TestSPEC16_wire_error_codes_registered(t *testing.T) {
 		})
 	}
 }
+
+// S6 (ADR-126 D10, SPEC §3.1): the delink codes are REGISTERED (not typed). Each fake answers the
+// registered code and the SDK keeps it; the call uses the SPEC §16 delink signature.
+func TestSPEC16_delink_error_codes_registered(t *testing.T) {
+	cases := []struct {
+		status int
+		code   string
+		want   ErrorCode
+	}{
+		{400, "reason_required", ErrCodeReasonRequired},
+		{400, "invalid_reason", ErrCodeInvalidReason},
+		{400, "delink_method_required", ErrCodeDelinkMethodRequired},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.code, func(t *testing.T) {
+			if string(c.want) != c.code {
+				t.Fatalf("const value %q != wire %q", c.want, c.code)
+			}
+			if _, ok := knownCodes[c.want]; !ok {
+				t.Errorf("%s is not in the registry", c.code)
+			}
+			r := pkRealm(t, map[string]http.HandlerFunc{
+				"/tenants/t1/users/u1/contacts/c1/delink": func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(c.status)
+					_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": c.code, "message": "m"}})
+				},
+			})
+			_, err := r.Tenants.Users.DelinkContact(context.Background(), "t1", "u1", "c1", DelinkReasonNotThisPerson, "microsoft")
+			if !IsCode(err, c.want) {
+				t.Errorf("code not preserved: %v", err)
+			}
+		})
+	}
+}

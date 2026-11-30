@@ -227,6 +227,21 @@ class PasskeysTest {
         assertFalse(e.getDetails() != null && e.getDetails().containsKey("tenant_id"));
     }
 
+    // S6 (ADR-126 D10, SPEC §3.1): the delink codes are REGISTERED enum constants (not typed exceptions).
+    @Test
+    void SPEC16_delink_error_codes_registered() {
+        Object[][] codes = {
+                {ErrorCode.REASON_REQUIRED, "reason_required"}, {ErrorCode.INVALID_REASON, "invalid_reason"},
+                {ErrorCode.DELINK_METHOD_REQUIRED, "delink_method_required"},
+        };
+        for (Object[] c : codes) {
+            assertEquals(c[1], ((ErrorCode) c[0]).wire());
+            fs.on("POST /tenants/t1/users/u1/contacts/c1/delink", (ex, b) -> FakeServer.Reply.json(400, Map.of("error", Map.of("code", c[1], "message", "m"))));
+            RealmException e = assertThrows(RealmException.class, () -> realm().tenants().users().delinkContact("t1", "u1", "c1", dev.realmid.sdk.tenants.DelinkReason.NOT_THIS_PERSON, "microsoft"));
+            assertEquals(c[0], e.getCode());
+        }
+    }
+
     @Test
     void SPEC16_wire_error_codes_registered() {
         Object[][] codes = {

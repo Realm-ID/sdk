@@ -233,6 +233,19 @@ test("SPEC16_12_wrong_org: typed PasskeyWrongOrgError whose details carry no ten
     e instanceof sdk.PasskeyWrongOrgError && e.code === "passkey_wrong_org" && !e.details?.["tenant_id"] && !(e instanceof sdk.PasskeySecondFactorOnlyError));
 });
 
+// S6 (ADR-126 D10): the delink codes are REGISTERED, not typed and not parked in details.server_code.
+test("SPEC16_delink_error_codes: reason_required / invalid_reason / delink_method_required are registered", async () => {
+  for (const code of ["reason_required", "invalid_reason", "delink_method_required"]) {
+    const { realm } = rig({ "POST /tenants/t1/users/u1/contacts/c1/delink": () => errRes(400, code) });
+    await assert.rejects(() => realm.tenants.users.delinkContact("t1", "u1", "c1", { reason: "not_this_person", method: "microsoft" }), (e: unknown) => {
+      assert.ok(e instanceof RealmError);
+      assert.equal(e.code, code);
+      assert.equal(e.details?.["server_code"], undefined, `${code} must be registered, not parked in details.server_code`);
+      return true;
+    });
+  }
+});
+
 test("SPEC16_wire_error_codes: registered; passkey_already_registered is typed", async () => {
   const codes: Array<[number, string]> = [
     [403, "passkeys_disabled"], [409, "passkey_rp_id_unset"], [400, "passkey_rp_id_not_proven"], [409, "passkey_rp_id_orphans"],

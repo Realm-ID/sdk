@@ -44,13 +44,63 @@ test("sessions.revokeAll: POST /platforms/{realmId}/sessions/revoke-all", async 
 });
 
 test("users.delinkContact: POST .../contacts/{contactId}/delink", async () => {
-  const sink: { method?: string; url?: string } = {};
-  const realm = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, { status: "delinked", contact_id: "c7", revoked_bindings: 1 }, sink) });
-  const out = await realm.tenants.users.delinkContact("t1", "u1", "c7");
+  const sink: { method?: string; url?: string; body?: unknown } = {};
+  const realm = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, {
+    status: "delinked", contact_id: "c7", revoked_bindings: 1, reason: "not_this_person",
+    passkeys_revoked: 2, sessions_revoked: 3, disowned: { method: "microsoft", provider_uid: "ms-uid-9" },
+  }, sink) });
+  // ADR-126 O-9 / P1 (SPEC §16): reason and method are REQUIRED and sent as the body.
+  const out = await realm.tenants.users.delinkContact("t1", "u1", "c7", { reason: "not_this_person", method: "microsoft" });
   assert.equal(sink.method, "POST");
   assert.match(sink.url!, /\/tenants\/t1\/users\/u1\/contacts\/c7\/delink$/);
+  assert.deepEqual(sink.body, { reason: "not_this_person", method: "microsoft" });
   assert.equal(out.status, "delinked");
   assert.equal(out.revoked_bindings, 1);
+  assert.equal(out.reason, "not_this_person");
+  assert.equal(out.passkeysRevoked, 2);
+  assert.equal(out.sessionsRevoked, 3);
+  assert.deepEqual(out.disowned, { method: "microsoft", providerUid: "ms-uid-9" });
+});
+
+// S8 (ADR-126 R3-Q3 / RQ-B): the no-op answer decodes disowned to null, counts 0.
+test("users.delinkContact: the no-op answer decodes disowned: null with zero counts", async () => {
+  const realm = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, {
+    status: "delinked", contact_id: "c7", revoked_bindings: 0, reason: "not_this_person", passkeys_revoked: 0, sessions_revoked: 0, disowned: null,
+  }) });
+  const out = await realm.tenants.users.delinkContact("t1", "u1", "c7", { reason: "not_this_person", method: "github" });
+  assert.equal(out.disowned, null);
+  assert.equal(out.passkeysRevoked, 0);
+  assert.equal(out.sessionsRevoked, 0);
+});
+
+// S7 (ADR-126 K): reason only when set, never a method; counts decoded.
+test("users.updateContact: sends reason only when set, never a method; decodes the counts", async () => {
+  const plainSink: { body?: unknown } = {};
+  const plain = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, { id: "u9", passkeys_revoked: 0, sessions_revoked: 0, disowned: [] }, plainSink) });
+  const p = await plain.tenants.users.updateContact("t1", "u9", { email: "a@x.test" });
+  assert.deepEqual(plainSink.body, { email: "a@x.test" });
+  assert.equal(p.passkeysRevoked, 0);
+  assert.equal(p.sessionsRevoked, 0);
+
+  const sink: { body?: unknown } = {};
+  const realm = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, { id: "u9", passkeys_revoked: 2, sessions_revoked: 3, disowned: [] }, sink) });
+  const out = await realm.tenants.users.updateContact("t1", "u9", { email: "a@x.test", reason: "not_this_person" });
+  assert.deepEqual(sink.body, { email: "a@x.test", reason: "not_this_person" });
+  assert.equal(out.passkeysRevoked, 2);
+  assert.equal(out.sessionsRevoked, 3);
+});
+
+// S9 (ADR-126 OQ-i): disowned is an ARRAY of {method, providerUid}; [] stays [].
+test("users.updateContact: decodes the disowned ARRAY; [] is an empty list, never null", async () => {
+  const two = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, {
+    id: "u9", passkeys_revoked: 1, sessions_revoked: 1,
+    disowned: [{ method: "google", provider_uid: "g1" }, { method: "microsoft", provider_uid: "m2" }],
+  }) });
+  const a = await two.tenants.users.updateContact("t1", "u9", { email: "a@x.test", reason: "not_this_person" });
+  assert.deepEqual(a.disowned, [{ method: "google", providerUid: "g1" }, { method: "microsoft", providerUid: "m2" }]);
+  const none = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, { id: "u9", passkeys_revoked: 0, sessions_revoked: 0, disowned: [] }) });
+  const b = await none.tenants.users.updateContact("t1", "u9", { email: "a@x.test" });
+  assert.deepEqual(b.disowned, []);
 });
 
 test("users.handBack: POST .../hand-back with {from_user_id}", async () => {
@@ -70,11 +120,14 @@ test("driftReviews.reject: soft (no body) then rejectHard sends {hard:true}", as
   assert.equal(softSink.body, undefined);
 
   const hardSink: { body?: unknown } = {};
-  const hard = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, { id: "rv1", status: "rejected", mode: "hard", parked: true, revoked_bindings: 2 }, hardSink) });
+  const hard = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch: mkFetch(200, { id: "rv1", status: "rejected", mode: "hard", parked: true, revoked_bindings: 2, passkeys_revoked: 4, sessions_revoked: 5 }, hardSink) });
   const h = await hard.tenants.driftReviews.rejectHard("t1", "rv1");
   assert.equal(h.mode, "hard");
   assert.equal(h.parked, true);
   assert.equal(h.revoked_bindings, 2);
+  // ADR-126 J: both counts of the hard reject are decoded.
+  assert.equal(h.passkeysRevoked, 4);
+  assert.equal(h.sessionsRevoked, 5);
   assert.deepEqual(hardSink.body, { hard: true });
 });
 

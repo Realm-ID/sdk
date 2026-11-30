@@ -28,13 +28,42 @@ function asSdkHttp(http: HttpLike): ConstructorParameters<typeof AdminUsersClien
 
 describe("AdminUsersClient (ADR-080)", () => {
   it("delinkContact POSTs the delink path and encodes ids", async () => {
-    const { http, calls } = makeHttp({ status: "delinked", contact_id: "c1", revoked_bindings: 2 });
+    const { http, calls } = makeHttp({
+      status: "delinked", contact_id: "c1", revoked_bindings: 2, reason: "not_this_person",
+      passkeys_revoked: 2, sessions_revoked: 3, disowned: { method: "microsoft", provider_uid: "ms-uid-9" },
+    });
     const client = new AdminUsersClient(asSdkHttp(http));
-    const out = await client.delinkContact("t 1", "u/2", "c1");
-    assert.deepEqual(out, { status: "delinked", contact_id: "c1", revoked_bindings: 2 });
+    // ADR-126 O-9 / P1 (SPEC §16): reason and method are REQUIRED and sent as the body.
+    const out = await client.delinkContact("t 1", "u/2", "c1", { reason: "not_this_person", method: "microsoft" });
+    assert.equal(out.status, "delinked");
+    assert.equal(out.contact_id, "c1");
+    assert.equal(out.revoked_bindings, 2);
+    assert.equal(out.passkeysRevoked, 2);
+    assert.equal(out.sessionsRevoked, 3);
+    assert.deepEqual(out.disowned, { method: "microsoft", providerUid: "ms-uid-9" });
     assert.equal(calls[0]!.opts.method, "POST");
     assert.equal(calls[0]!.opts.path, "/tenants/t%201/users/u%2F2/contacts/c1/delink");
-    assert.equal(calls[0]!.opts.body, undefined);
+    assert.deepEqual(calls[0]!.opts.body, { reason: "not_this_person", method: "microsoft" });
+  });
+
+  // RQ-B / R3-Q3: the no-op answer decodes disowned to null.
+  it("delinkContact decodes the no-op answer: disowned null, counts 0", async () => {
+    const { http } = makeHttp({ status: "delinked", contact_id: "c1", revoked_bindings: 0, reason: "not_this_person", passkeys_revoked: 0, sessions_revoked: 0, disowned: null });
+    const out = await new AdminUsersClient(asSdkHttp(http)).delinkContact("t1", "u1", "c1", { reason: "not_this_person", method: "github" });
+    assert.equal(out.disowned, null);
+    assert.equal(out.passkeysRevoked, 0);
+    assert.equal(out.sessionsRevoked, 0);
+  });
+
+  // W5 (ADR-126 OQ-i, SPEC §16.1): updateContact decodes `disowned` as an ARRAY; [] stays [].
+  it("updateContact decodes the disowned ARRAY of {method, providerUid}; [] is [] never null", async () => {
+    const two = makeHttp({ id: "u1", passkeys_revoked: 1, sessions_revoked: 1, disowned: [{ method: "google", provider_uid: "g1" }, { method: "microsoft", provider_uid: "m2" }] });
+    const a = await new AdminUsersClient(asSdkHttp(two.http)).updateContact("t1", "u1", { email: "a@x.test", reason: "not_this_person" } as never);
+    assert.deepEqual(a.disowned, [{ method: "google", providerUid: "g1" }, { method: "microsoft", providerUid: "m2" }]);
+    assert.deepEqual(two.calls[0]!.opts.body, { email: "a@x.test", reason: "not_this_person" });
+    const none = makeHttp({ id: "u1", passkeys_revoked: 0, sessions_revoked: 0, disowned: [] });
+    const b = await new AdminUsersClient(asSdkHttp(none.http)).updateContact("t1", "u1", { email: "a@x.test" });
+    assert.deepEqual(b.disowned, []);
   });
 
   it("handBack POSTs from_user_id to the hand-back path", async () => {
@@ -59,9 +88,12 @@ describe("AdminUsersClient (ADR-080)", () => {
 
 describe("AdminDriftReviewsClient (ADR-080)", () => {
   it("rejectHard POSTs { hard: true } to the reject path", async () => {
-    const { http, calls } = makeHttp({ id: "r1", status: "rejected", mode: "hard", parked: true, revoked_bindings: 1 });
+    const { http, calls } = makeHttp({ id: "r1", status: "rejected", mode: "hard", parked: true, revoked_bindings: 1, passkeys_revoked: 4, sessions_revoked: 5 });
     const client = new AdminDriftReviewsClient(asSdkHttp(http));
     const out = await client.rejectHard("t1", "r1");
+    // ADR-126 J: both counts are decoded.
+    assert.equal(out.passkeysRevoked, 4);
+    assert.equal(out.sessionsRevoked, 5);
     assert.equal(out.mode, "hard");
     assert.equal(out.parked, true);
     assert.equal(out.revoked_bindings, 1);
