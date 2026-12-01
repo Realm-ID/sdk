@@ -266,6 +266,11 @@ in the same repo.
 
 ## Drift gates and test infra
 
+- [ ] `scripts/pre-push.test.sh` deliberately runs against the REAL repo and creates then deletes `ts-v9.9.9` /
+      `web-v9.9.9` tags there. If it dies between create and delete, a stray release-shaped tag stays local, and a later
+      tag push would publish it. Move it to a throwaway clone (with `git rev-parse --local-env-vars` scrubbed, as
+      `scripts/git-env-leak.test.sh` checks for the other self-tests). Found 2026-12-01, after the self-test GIT_DIR
+      leak fixed in 2036b7a.
 - [ ] CI `TypeScript (tsc + node --test)` job (`.github/workflows/ci.yml`, `timeout-minutes: 10`) runs
       at the cap: 9m47s at `d363fb9`, then cancelled at 10m16s inside the dudect step at `f43a5f2`
       (run 41120371487, 2026-10-30; a re-run was needed before `ts-v0.58.0`). Split dudect into its own
