@@ -477,6 +477,11 @@ check_go_tagged() {
 # against a throwaway git repo — never against the real tree.
 self_test() {
   local tmp rc pass=0 fail=0
+  # Run from the pre-push hook this shell inherits GIT_DIR/GIT_INDEX_FILE, and every git below would
+  # act on the HOOKED repo (2026-12-01: core.bare, user.*, a tree-wiping commit and go/v* tags leaked
+  # into the real repo). Scrub every local git env var first. Test: scripts/git-env-leak.test.sh.
+  # shellcheck disable=SC2046
+  unset $(git rev-parse --local-env-vars)
   tmp=$(mktemp -d)
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" RETURN
