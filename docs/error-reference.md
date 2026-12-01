@@ -658,6 +658,40 @@ Five codes from the owner opt-in for emailed sign-in codes and the guards that s
 
 Emailed codes are the partner realm owner's opt-in, per realm. They are never available on RealmID's own realm, and `delivery_mode: "email"` on `auth.sendLoginCode` for a realm that has not opted in is `403 method_not_enabled`.
 
+## Passkey codes (issuer ADR-126)
+
+Codes from the passkey (WebAuthn) routes, from the delink and address-edit reason rules, and from the MFA method check. HTTP status is in brackets. A passkey sign-in assertion that fails for any reason is the generic `invalid_credentials` (no enumeration).
+
+| Code | When | What to do |
+| --- | --- | --- |
+| `passkeys_disabled` | [403] The realm's passkey switch is off (`passkeys.enabled: false`), or the deployment has no passkey support. | Show no passkey option. A realm owner turns it on in realm config. |
+| `passkey_rp_id_unset` | [409] A passkey ceremony ran on a realm with no `passkeys.rp_id`. | Nothing a member can do. The realm owner sets the RP ID. |
+| `passkey_origins_unset` | [409] The realm has an RP ID but accepts no origin: no enabled web identity provider has an `allowed_origins` entry under the RP ID, and no related origin is served. | The realm owner adds the app's origin to a web identity provider's `allowed_origins`. |
+| `passkey_sign_in_disabled` | [403] The realm's `password_login_enabled` is off, so passkey first-factor sign-in is refused (at `login/begin`, at `grant_type: passkey`, and on minting from an existing passkey session). | Offer another sign-in method, or the realm owner turns password login back on. |
+| `passkey_ceremony_invalid` | [400] The ceremony id is missing, expired, already used or bound to another request. | Start the ceremony again. |
+| `passkey_verification_failed` | [400] Registration (or an enrol-scoped MFA verify) failed: bad attestation, origin or RP mismatch, or user verification missing. Not counted as an MFA miss. | Retry the ceremony; check the page origin is an accepted one. |
+| `passkey_needs_fresh_sign_in` | [409] Registering needs a sign-in newer than 5 minutes (no MFA on the session), or the session is a device session, or the sign-in that seeded the ceremony has since been delinked. | Sign in again, then retry. |
+| `passkey_already_registered` | [409] This credential is already registered in the realm. | Tell the person this authenticator is already added. |
+| `passkey_not_found` | [404] The passkey id is not one of the caller's. | Refresh the list. |
+| `passkey_not_for_service_accounts` | [403] A passkey route was called on a `kind=service` account. | Passkeys are for people only. |
+| `passkey_not_offered` | [409] `POST /auth/mfa/passkey/begin`: the challenged account has no usable passkey. | Offer another MFA method. |
+| `passkey_second_factor_only` | [403] A passkey sign-in landed in an org that uses domain SSO. A passkey may only be a second factor there. `tenant_id` is in the error object. | Send the person through the org's SSO. |
+| `passkey_wrong_org` | [403] The `tenant_id` sent is not the org the passkey belongs to. The error never names the passkey's org. | Retry without `tenant_id` or with the right one. |
+| `passkey_attestation_required` | [422] The realm requires attestation and the authenticator gave none verifiable. | Use another authenticator. |
+| `passkey_authenticator_not_allowed` | [422] The realm requires attestation and this authenticator model is not on its allow-list. | Use an allowed authenticator. |
+| `passkey_metadata_unavailable` | [503] The realm requires attestation and no FIDO metadata copy is loaded. | Retry later. Operator: check the metadata sweep. |
+| `passkey_rp_id_not_proven` | [400] `PATCH /platforms/{id}/config` set an `rp_id` that is not a candidate (a proven domain, the realm's own subdomain, or the hosted apex it already holds). | Pick one from `GET /platforms/{id}/passkeys/rp-id-candidates`. |
+| `passkey_rp_id_orphans` | [409] Changing the RP ID would orphan registered passkeys. `orphan_count` is in the error object. | Repeat with `confirm_orphans=<orphan_count>` if intended. |
+| `passkey_count_unavailable` | [503] The passkey count behind an RP ID change could not be taken. | Retry. Nothing was changed. |
+| `passkey_related_origin_not_proven` | [400] A related-origins PUT named an origin that is not `https://`, whose host is not a candidate host, is or is under the RP ID, or is a sixth registrable label. | Fix the list. |
+| `invalid_name` | [400] A passkey rename was empty or longer than 120 characters. | Send 1 to 120 characters. |
+| `last_mfa_factor` | [409] Deleting this passkey would remove the last MFA factor where MFA is required. | Enrol another factor first. |
+| `unknown_mfa_method` | [400] `/auth/mfa/verify` `method` is not `totp`, `otp` or `passkey` (`webauthn` is not a method name). | Send a supported method. |
+| `reason_required` | [400] A contact delink was sent with no body or no `reason`. | Send `reason: "not_this_person"`. |
+| `invalid_reason` | [400] A delink or address edit carried a `reason` other than `not_this_person`. | Send `not_this_person`. |
+| `delink_method_required` | [400] A delink with `reason: not_this_person` named no `method`. Nothing was revoked. | Send the `method` to cut. |
+| `delink_method_not_linkable` | [400] A delink with `reason: not_this_person` named `password` or `otp`, which are not linked identities. Nothing was changed. | Name a linked method, such as `google`. |
+
 ## Management / generic codes
 
 These fire from any HTTP-backed call.
