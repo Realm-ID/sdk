@@ -11,6 +11,11 @@
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$REPO_ROOT/.scratch/tag-hygiene-test"
+# Run from the pre-push hook this shell inherits GIT_DIR/GIT_INDEX_FILE, which would aim every git
+# call below at the HOOKED repo (tags, config, commits leaked there). Scrub first.
+# Test: scripts/git-env-leak.test.sh.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 rm -rf "$WORK"; mkdir -p "$WORK"
 FAILED=0
 

@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-196 entries total — 141 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+197 entries total — 142 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-01 — Self-tests scrub inherited GIT_DIR (hook leaked tags and config into the real repo)](#2026-12-01--self-tests-scrub-inherited-git_dir-hook-leaked-tags-and-config-into-the-real-repo)
 - [2026-11-30 — `updateContact` returns `UpdateContactResult`, not `User` (ADR-126 OQ-i)](#2026-11-30--updatecontact-returns-updatecontactresult-not-user-adr-126-oq-i)
 - [2026-11-28 — Passkeys spec ahead of code (ADR-126)](#2026-11-28--passkeys-spec-ahead-of-code-adr-126)
 - [2026-11-23 — Token exchange sends platform_id; masked ContactVerification fields; web 0.14.0 mfa.recover](#2026-11-23--token-exchange-sends-platform_id-masked-contactverification-fields-web-0140-mfarecover)
@@ -208,6 +209,18 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-01 — Self-tests scrub inherited GIT_DIR (hook leaked tags and config into the real repo)
+
+**Symptom:** a `git push` from a worktree ran the pre-push hook (`make check`); `changelog-hygiene.sh --self-test` wrote into the REAL repo: core.bare=true, user.name/email=t, branch.<b>.merge, a tree-deleting commit `x` on the pushed branch, and local tags go/v0.1.0 and go/v0.2.0 (go tags are immutable on the module proxy; one `git push --tags` from catastrophe). Repaired by hand, nothing reached the remote.
+
+**Root cause:** git exports GIT_DIR/GIT_INDEX_FILE/GIT_WORK_TREE to hooks. The self-test's `git init`/`config`/`commit`/`tag` in a temp dir inherited them, so every call acted on the hooked repo. `scripts/tag-hygiene.test.sh` had the same flaw (`git -C` does not override GIT_DIR); `release-check.test.sh` already scrubbed.
+
+**Why it wasn't caught:** self-tests only ever ran from a clean shell and CI, where no GIT_* is set; nothing simulated the hook environment.
+
+**Fix:** `unset $(git rev-parse --local-env-vars)` at the top of `changelog-hygiene.sh` self_test and of `tag-hygiene.test.sh`.
+
+**Prevention:** `scripts/git-env-leak.test.sh` runs those self-tests with GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE aimed at a sentinel repo and asserts its config, refs, tags, HEAD and files are unchanged; wired into `make self-test` and `make check` (preflight-check.sh). Any new script that runs git in a temp repo must scrub first and be added to that test.
 
 ## 2026-11-30 — `updateContact` returns `UpdateContactResult`, not `User` (ADR-126 OQ-i)
 

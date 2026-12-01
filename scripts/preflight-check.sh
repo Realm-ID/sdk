@@ -138,6 +138,7 @@ fi
 # ci.yml `changelogs` job, "Every per-package changelog is in descending order".
 gate "changelog order" ./scripts/changelog-hygiene.sh order
 gate "changelog go-tagged: self-test" ./scripts/changelog-hygiene.sh --self-test
+gate "self-tests never leak into the hooked repo (GIT_DIR scrub)" bash scripts/git-env-leak.test.sh
 gate "changelog go-tagged (every go entry names a real release)" ./scripts/changelog-hygiene.sh go-tagged
 # ci.yml `changelogs` job, "Every doc claim has an entry and a resolving anchor".
 gate "doc claims <-> claims.yaml" python3 scripts/check-doc-claims.py
