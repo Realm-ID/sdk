@@ -185,6 +185,24 @@ func TestSPEC16_3_mfa_credential(t *testing.T) {
 	}
 }
 
+func TestSPEC16_3_enrol_passkey_requires_tenant(t *testing.T) {
+	calls := 0
+	r := pkRealm(t, map[string]http.HandlerFunc{
+		"/auth/mfa/enroll/passkey/begin": func(w http.ResponseWriter, req *http.Request) { calls++ },
+	})
+	_, err := r.Auth.MFAEnrollPasskeyOptions(context.Background(), MFAEnrollPasskeyRequest{RefreshToken: "rt-1"})
+	if !IsCode(err, ErrCodeBadRequest) {
+		t.Fatalf("want local bad_request, got %v", err)
+	}
+	var re *RealmError
+	if !errors.As(err, &re) || re.Details["server_code"] != "missing_tenant_id" {
+		t.Errorf("want server_code missing_tenant_id, got %v", err)
+	}
+	if calls != 0 {
+		t.Errorf("issuer was called %d times for a locally refused request", calls)
+	}
+}
+
 func TestSPEC16_3_enrol_passkey(t *testing.T) {
 	var gotAuth, gotUT string
 	var body map[string]any
@@ -198,14 +216,14 @@ func TestSPEC16_3_enrol_passkey(t *testing.T) {
 			pkLoginReply(w, map[string]any{"recovery_codes": []string{"r1", "r2"}, "recovery_codes_emailed": true})
 		},
 	})
-	out, err := r.Auth.MFAEnrollPasskeyOptions(context.Background(), MFAEnrollPasskeyRequest{RefreshToken: "rt-1", UserToken: "ut-1"})
+	out, err := r.Auth.MFAEnrollPasskeyOptions(context.Background(), MFAEnrollPasskeyRequest{RefreshToken: "rt-1", UserToken: "ut-1", TenantID: "t-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.MFAChallengeToken != "enrol-chal" || out.CeremonyID != "ce" {
 		t.Errorf("ceremony: %+v", out)
 	}
-	if gotAuth != "Bearer ptok" || gotUT != "ut-1" || body["refresh_token"] != "rt-1" {
+	if gotAuth != "Bearer ptok" || gotUT != "ut-1" || body["refresh_token"] != "rt-1" || body["tenant_id"] != "t-1" {
 		t.Errorf("auth=%q ut=%q body=%v", gotAuth, gotUT, body)
 	}
 	s, err := r.Auth.MFAVerify(context.Background(), MFAVerifyRequest{ChallengeToken: out.MFAChallengeToken, Method: "passkey", CeremonyID: "ce", Credential: json.RawMessage(pkCred), EmailRecoveryCodes: true})

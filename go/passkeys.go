@@ -8,6 +8,7 @@ package realmid
 import (
 	ctxpkg "context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"time"
 )
@@ -86,6 +87,9 @@ type MFAPasskeyOptionsRequest struct {
 type MFAEnrollPasskeyRequest struct {
 	RefreshToken string
 	UserToken    string
+	// TenantID is REQUIRED: the issuer never guesses the membership (owner ruling Q-W3c-1). An empty
+	// value is refused locally as bad_request / missing_tenant_id, with no HTTP call.
+	TenantID string
 }
 
 // PasskeyRegisterRequest finishes a registration. EmailRecoveryCodes is the person's opt-in, sent only
@@ -159,9 +163,16 @@ func (a *AuthClient) MFAPasskeyOptions(ctx ctxpkg.Context, req MFAPasskeyOptions
 
 // MFAEnrollPasskeyOptions starts enrolling a passkey as the first MFA factor via
 // POST /auth/mfa/enroll/passkey/begin. Like SelfEnrollMFA it is refresh-authed (refresh token in the
-// body, no per-session lock: it does not rotate). The answer carries an ENROLL-scoped
+// body, no per-session lock: it does not rotate); TenantID is required (see MFAEnrollPasskeyRequest). The answer carries an ENROLL-scoped
 // MFAChallengeToken; finish with MFAVerify{ChallengeToken, Method: "passkey", CeremonyID, Credential}.
 func (a *AuthClient) MFAEnrollPasskeyOptions(ctx ctxpkg.Context, req MFAEnrollPasskeyRequest) (*PasskeyCeremony, error) {
+	if req.TenantID == "" {
+		return nil, &RealmError{
+			Code: ErrCodeBadRequest, HTTPStatus: http.StatusBadRequest,
+			Message: "tenant_id is required to enrol a passkey as an MFA factor",
+			Details: map[string]any{"server_code": "missing_tenant_id"},
+		}
+	}
 	tok, err := a.realm.platformToken.get(ctx)
 	if err != nil {
 		return nil, err
@@ -170,7 +181,7 @@ func (a *AuthClient) MFAEnrollPasskeyOptions(ctx ctxpkg.Context, req MFAEnrollPa
 	if req.UserToken != "" {
 		headers = map[string]string{"X-User-Token": req.UserToken}
 	}
-	return a.ceremony(ctx, "/auth/mfa/enroll/passkey/begin", map[string]any{"refresh_token": req.RefreshToken}, "", headers, tok)
+	return a.ceremony(ctx, "/auth/mfa/enroll/passkey/begin", map[string]any{"refresh_token": req.RefreshToken, "tenant_id": req.TenantID}, "", headers, tok)
 }
 
 // PasskeyLogin finishes a passkey sign-in via POST /auth/login grant_type=passkey. It runs the SAME tail
