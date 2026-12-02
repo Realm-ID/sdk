@@ -14,6 +14,10 @@ Combined release with go `0.80.0`. The full entry is in the root `../CHANGELOG.m
 - Changed: `LoginRequest.providerToken` is optional (passkey login omits it).
 - **Breaking:** `delinkContact` requires `{reason, method}`; result gains reason, passkeysRevoked, sessionsRevoked, disowned.
 - **Breaking:** `updateContact` returns `UpdateContactResult {user, passkeysRevoked, sessionsRevoked, disowned[]}`, optional `reason`.
+- Added: passkey sign-ins report flow `passkey` to the identity-resolved hook (`AuthFlow` gains `"passkey"`; owner ruling 2026-12-02); a hook that switches only on `password` does not match them.
+- Added: registered, not typed, codes `passkey_origins_unset` and `passkey_not_offered`.
+- Changed: `mfaVerify` refuses locally (`bad_request`) a credential sent with a `method` other than `passkey`.
+- **Breaking (types):** `Authenticator.confirmed` and `confirmed_at` are optional; a passkey entry has no `confirmed` flag (matches web-admin 0.31.0).
 - Added: hard-reject counts; codes reason_required, invalid_reason, delink_method_required, delink_method_not_linkable.
 
 ## 0.66.0 — bounded shared JWKS refetch, Retry-After relay, a failed realm discovery is not cached, masked `ContactVerification` fields, `platform_id` on the token exchange (SPEC §2, §4.0.1, §6.5, §10, §10.5) (2026-11-23)

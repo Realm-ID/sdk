@@ -16,6 +16,9 @@ that affect every SDK at once are recorded under a shared heading.
 - Typed errors `ErrPasskeySecondFactorOnly`, `ErrPasskeySignInDisabled`, `ErrPasskeyAlreadyRegistered`, `ErrPasskeyWrongOrg`; 18 new registered codes (`ErrCodePasskey*`, `ErrCodeLastMFAFactor`). The typed cause also survives a refresh-race replay.
 - Middleware: `handleLogin` accepts `method: "passkey"`; opt-in `PasskeyLoginOptionsPath` / `MFAPasskeyOptionsPath` (no default); the MFA-verify route forwards `ceremonyId` + `credential`; login and MFA-verify answers carry `recovery_codes`, `recovery_codes_emailed`, `passkey_reenrol_suggested` when present.
 - `realmid.PasskeyHandlers(realm, opts)` (Go only): the five browser routes at `DefaultPasskeyPaths`.
+- Added: `FlowPasskey` (owner ruling 2026-12-02): passkey sign-ins report flow `passkey` to the identity-resolved hook; a hook that switches only on `password` does not match them. Every other lane keeps its value (`AcceptInvitation` stays `FlowPassword`).
+- Added: registered, not typed, codes `ErrCodePasskeyOriginsUnset` (`passkey_origins_unset`, 409 from every ceremony begin) and `ErrCodePasskeyNotOffered` (`passkey_not_offered`, 409 from `/auth/mfa/passkey/begin`).
+- Changed: `MFAVerify` refuses locally (`bad_request`) a credential sent with a `Method` other than `passkey`, as it already did a code plus a credential.
 
 ### go — delink, update-user and hard-reject (SPEC §16.1, §3.1; issuer ADR-126 D10)
 
@@ -32,6 +35,11 @@ that affect every SDK at once are recorded under a shared heading.
 - Registered, not typed, codes `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`, `ErrCodeDelinkMethodNotLinkable`.
 
 ### ts — passkeys, delink and update-contact (SPEC §16, §16.1)
+
+- Added: passkey sign-ins report flow `passkey` to the identity-resolved hook (`AuthFlow` gains `"passkey"`; owner ruling 2026-12-02); a hook that switches only on `password` does not match them. Every other lane keeps its value.
+- Added: registered, not typed, codes `passkey_origins_unset` (409, every ceremony begin) and `passkey_not_offered` (409, `/auth/mfa/passkey/begin`).
+- Changed: `mfaVerify` refuses locally (`bad_request`) a credential sent with a `method` other than `passkey`.
+- **Breaking (types):** `Authenticator.confirmed` and `confirmed_at` are optional; a passkey entry has no `confirmed` flag.
 
 - Added: passkey auth calls (passkeyLoginOptions, passkeyLogin, mfaPasskeyOptions, mfaEnrollPasskeyOptions, mfaVerify credential fields).
 - Added: `me.passkeys` and `tenants.users.revokePasskeys`.
