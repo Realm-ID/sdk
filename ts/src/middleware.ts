@@ -18,6 +18,7 @@
 
 import type { Realm } from "./realm.js";
 import { RealmError } from "./errors.js";
+import type { PasskeyCeremony } from "./passkeys.js";
 import type { Claims } from "./claims.js";
 import type { LoginRequest } from "./auth.js";
 import type { Logger } from "./logger.js";
@@ -75,6 +76,16 @@ export interface MiddlewareConfig {
    * answers the verify body plus `"reenroll_required": true`.
    */
   recoveryPath?: string;
+  /**
+   * Passkey ceremony-start routes (SPEC §16.4). Both are OPT-IN with NO default (the `recoveryPath`
+   * precedent): an anonymous ceremony-minting route is exactly the kind a partner that does not use
+   * passkeys must not get unasked. Unset = route off. Partners SHOULD use `"/passkey/login/options"` and
+   * `"/mfa/passkey/options"`, the browser SDK's defaults. Both forward the end user's IP (`clientIp`) and
+   * are answered without a bearer; the answer is `{ceremonyId, publicKey, expiresAt}` (camelCase,
+   * `publicKey` un-recased). `mfaPasskeyOptionsPath` reads `challengeToken` from the body.
+   */
+  passkeyLoginOptionsPath?: string;
+  mfaPasskeyOptionsPath?: string;
   /**
    * The end user's IP, forwarded as `X-On-Behalf-Of-IP` on the MFA verify and recovery calls
    * (SPEC §10.1 steps 5, 5a) so the issuer's per-IP limiter counts the user, not this server's
@@ -153,6 +164,8 @@ interface Resolved {
   refreshPath: string;
   mfaVerifyPath: string;
   recoveryPath: string | undefined;
+  passkeyLoginOptionsPath: string | undefined;
+  mfaPasskeyOptionsPath: string | undefined;
   clientIp: (req: ConnectReq) => string | undefined;
   logger: Logger;
   tokenDelivery: "cookie" | "body";
@@ -195,6 +208,8 @@ export function createMiddleware(realm: Realm, cfg: MiddlewareConfig = {}): Conn
     refreshPath: cfg.refreshPath ?? "/token",
     mfaVerifyPath: cfg.mfaVerifyPath ?? "/mfa/verify",
     recoveryPath: cfg.recoveryPath || undefined,
+    passkeyLoginOptionsPath: cfg.passkeyLoginOptionsPath || undefined,
+    mfaPasskeyOptionsPath: cfg.mfaPasskeyOptionsPath || undefined,
     clientIp: cfg.clientIp ?? ((r) => r.socket?.remoteAddress),
     logger: cfg.logger ?? NOOP_LOGGER,
     tokenDelivery: cfg.tokenDelivery ?? realm.tokenDelivery,
@@ -223,7 +238,9 @@ export function createMiddleware(realm: Realm, cfg: MiddlewareConfig = {}): Conn
 
       // 1a (SPEC §10.5): Origin guard on the unauthenticated ingress routes. Logout is not guarded.
       if (method === "POST" && (path === merged.loginPath || path === merged.refreshPath || path === merged.mfaVerifyPath
-        || (merged.recoveryPath !== undefined && path === merged.recoveryPath))) {
+        || (merged.recoveryPath !== undefined && path === merged.recoveryPath)
+        || (merged.passkeyLoginOptionsPath !== undefined && path === merged.passkeyLoginOptionsPath)
+        || (merged.mfaPasskeyOptionsPath !== undefined && path === merged.mfaPasskeyOptionsPath))) {
         const refusal = await checkOrigin(realm, req, merged, logger);
         if (refusal) return void await respondAuthFailure(res, refusal, req, onFail);
       }
@@ -243,6 +260,12 @@ export function createMiddleware(realm: Realm, cfg: MiddlewareConfig = {}): Conn
       }
       if (method === "POST" && merged.recoveryPath !== undefined && path === merged.recoveryPath) {
         return void await handleMfaRecovery(realm, req, res, merged);
+      }
+      if (method === "POST" && merged.passkeyLoginOptionsPath !== undefined && path === merged.passkeyLoginOptionsPath) {
+        return void await handlePasskeyLoginOptions(realm, req, res, merged);
+      }
+      if (method === "POST" && merged.mfaPasskeyOptionsPath !== undefined && path === merged.mfaPasskeyOptionsPath) {
+        return void await handleMfaPasskeyOptions(realm, req, res, merged);
       }
 
       // 6. Bearer verification fall-through.
@@ -319,9 +342,16 @@ async function handleLogin(realm: Realm, req: ConnectReq, res: ConnectRes, cfg: 
     method: (body["method"] as LoginRequest["method"]) ?? "firebase",
     providerToken: String(body["provider_token"] ?? body["providerToken"] ?? ""),
   };
+  if (loginReq.method === "passkey") {
+    // SPEC §16.4: dispatches to passkeyLogin through the same login path, so the MFA gate and the
+    // mint behave as for a provider login. The credential is opaque and forwarded unchanged.
+    loginReq.ceremonyId = stringField(body, "ceremonyId", "ceremony_id");
+    loginReq.credential = body["credential"];
+    loginReq.tenantId = stringField(body, "tenantId", "tenant_id") || undefined;
+  }
   try {
     const out = await realm.auth.login(loginReq);
-    finishSession(res, cfg, out, await realm.orgSessionMode());
+    finishSession(res, cfg, out, await realm.orgSessionMode(), passkeyResponseFields(out));
   } catch (raw) {
     // A post-login tenant mint the issuer refused (user_suspended, escort_suspended, tenant_disabled,
     // mfa_required, ...) rides a LoginMintError; relay the ISSUER's refusal, never the wrapper (go asRealmError).
@@ -541,8 +571,8 @@ async function mintBounded(
  */
 async function handleMfaLike(
   realm: Realm, req: ConnectReq, res: ConnectRes, cfg: Resolved,
-  call: (challengeToken: string, code: string) => Promise<SessionEnvelope & { reenrollRequired?: boolean }>,
-  extra: (out: { reenrollRequired?: boolean }) => Record<string, unknown>,
+  call: (challengeToken: string, code: string, body: Record<string, unknown>) => Promise<SessionEnvelope & { reenrollRequired?: boolean }>,
+  extra: (out: SessionEnvelope & { reenrollRequired?: boolean }) => Record<string, unknown>,
 ) {
   const body = await readJsonBody(req);
   if (refuseClientClaims(res, body)) return;
@@ -550,7 +580,7 @@ async function handleMfaLike(
   const code = String(body["code"] ?? "");
   const candidate = readRefreshToken(req, cfg, body);
   try {
-    const out = await withSessionLock({ store: realm.sessionStore, logger: cfg.logger }, candidate, () => call(challengeToken, code));
+    const out = await withSessionLock({ store: realm.sessionStore, logger: cfg.logger }, candidate, () => call(challengeToken, code, body));
     finishSession(res, cfg, out, await realm.orgSessionMode(), extra(out));
   } catch (e) {
     // A post-verify MINT failure after the issuer rotated: the client must keep the live token, not the spent one.
@@ -570,7 +600,74 @@ async function handleMfaLike(
 }
 
 async function handleMfaVerify(realm: Realm, req: ConnectReq, res: ConnectRes, cfg: Resolved) {
-  return handleMfaLike(realm, req, res, cfg, (challengeToken, code) => realm.auth.mfaVerify({ challengeToken, code, onBehalfOfIp: cfg.clientIp(req) }), () => ({}));
+  // SPEC §16.4: forwards ceremonyId + credential (opaque) and the emailRecoveryCodes opt-in; an empty
+  // code is dropped by mfaVerify when a credential is present.
+  return handleMfaLike(realm, req, res, cfg, (challengeToken, code, body) => {
+    const credential = body["credential"];
+    const hasCred = credential !== undefined && credential !== null;
+    const m = body["method"];
+    return realm.auth.mfaVerify({
+      challengeToken, code: code || undefined, onBehalfOfIp: cfg.clientIp(req),
+      ...(hasCred ? { ceremonyId: stringField(body, "ceremonyId", "ceremony_id"), credential } : {}),
+      ...(hasCred && typeof m === "string" && m ? { method: m } : {}),
+      ...(body["emailRecoveryCodes"] === true ? { emailRecoveryCodes: true } : {}),
+    });
+  }, (out) => passkeyResponseFields(out));
+}
+
+/** The first non-empty string among `keys` of a body (camelCase first, then snake_case). */
+function stringField(body: Record<string, unknown>, ...keys: string[]): string {
+  for (const k of keys) {
+    const v = body[k];
+    if (typeof v === "string" && v !== "") return v;
+  }
+  return "";
+}
+
+/** The passkey answers added to a login or MFA-verify response body, only when present (SPEC §16.4, §16.13). */
+function passkeyResponseFields(out: object): Record<string, unknown> {
+  const s = out as { recoveryCodes?: string[]; recoveryCodesEmailed?: boolean; passkeyReenrolSuggested?: boolean };
+  const r: Record<string, unknown> = {};
+  if (s.recoveryCodes && s.recoveryCodes.length > 0) r["recovery_codes"] = s.recoveryCodes;
+  if (typeof s.recoveryCodesEmailed === "boolean") r["recovery_codes_emailed"] = s.recoveryCodesEmailed;
+  if (s.passkeyReenrolSuggested) r["passkey_reenrol_suggested"] = true;
+  return r;
+}
+
+/** The BFF-to-browser camelCase shape of a ceremony (SPEC §16.5); `publicKey` is passed through un-recased. */
+function ceremonyBody(c: PasskeyCeremony): Record<string, unknown> {
+  const out: Record<string, unknown> = { ceremonyId: c.ceremonyId, publicKey: c.publicKey, expiresAt: c.expiresAt };
+  if (c.mfaChallengeToken) out["mfaChallengeToken"] = c.mfaChallengeToken;
+  return out;
+}
+
+/** `passkeyLoginOptionsPath`: anonymous, forwards the end user's IP. */
+async function handlePasskeyLoginOptions(realm: Realm, req: ConnectReq, res: ConnectRes, cfg: Resolved) {
+  let body: Record<string, unknown>;
+  try { body = await readJsonBody(req); } catch (e) { return sendError(res, new RealmError({ code: "bad_request", message: (e as Error).message, httpStatus: 400 })); }
+  try {
+    const c = await realm.auth.passkeyLoginOptions({
+      tenantId: stringField(body, "tenantId", "tenant_id") || undefined, onBehalfOfIp: cfg.clientIp(req),
+    });
+    sendJson(res, 200, ceremonyBody(c));
+  } catch (e) {
+    sendError(res, e);
+  }
+}
+
+/** `mfaPasskeyOptionsPath`: authorised by the challenge token in the body. */
+async function handleMfaPasskeyOptions(realm: Realm, req: ConnectReq, res: ConnectRes, cfg: Resolved) {
+  let body: Record<string, unknown>;
+  try { body = await readJsonBody(req); } catch (e) { return sendError(res, new RealmError({ code: "bad_request", message: (e as Error).message, httpStatus: 400 })); }
+  try {
+    const c = await realm.auth.mfaPasskeyOptions({
+      challengeToken: stringField(body, "challengeToken", "challenge_token", "mfa_challenge_token"),
+      onBehalfOfIp: cfg.clientIp(req),
+    });
+    sendJson(res, 200, ceremonyBody(c));
+  } catch (e) {
+    sendError(res, e);
+  }
 }
 
 /** Recovery route (SPEC §10.1 step 5a): the verify body plus `reenroll_required`. */
