@@ -90,6 +90,8 @@ test("SPEC16_3_mfa_credential: credential replaces code; both set is refused loc
   for (const bad of [
     { challengeToken: "c", code: "123456", ceremonyId: "c", credential: CRED },
     { challengeToken: "c", method: "passkey" },
+    { challengeToken: "c", method: "totp", ceremonyId: "c", credential: CRED },
+    { challengeToken: "c", method: "otp", ceremonyId: "c", credential: CRED },
   ]) {
     await assert.rejects(() => realm.auth.mfaVerify(bad as never), (e: unknown) => e instanceof RealmError && e.code === "bad_request");
   }
@@ -253,6 +255,7 @@ test("SPEC16_wire_error_codes: registered; passkey_already_registered is typed",
     [409, "passkey_already_registered"], [403, "passkey_not_for_service_accounts"], [422, "passkey_attestation_required"],
     [422, "passkey_authenticator_not_allowed"], [503, "passkey_metadata_unavailable"], [400, "passkey_related_origin_not_proven"],
     [404, "passkey_not_found"], [403, "passkey_second_factor_only"], [403, "passkey_sign_in_disabled"], [403, "passkey_wrong_org"], [409, "last_mfa_factor"],
+    [409, "passkey_origins_unset"], [409, "passkey_not_offered"],
   ];
   for (const [status, code] of codes) {
     const { realm } = rig({ "DELETE /auth/passkeys/p1": () => errRes(status, code) });

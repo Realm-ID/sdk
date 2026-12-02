@@ -78,6 +78,9 @@ export type AuthFlow =
   // different and more sensitive event (go `FlowMFARecovery`, appended after tenant_choice there).
   | "mfa_recovery"
   | "tenant_choice"
+  // `auth.passkeyLogin` (owner ruling 2026-12-02; go `FlowPasskey`). A hook that switches only on
+  // "password" does not match a passkey sign-in.
+  | "passkey"
   | "refresh";
 
 /**

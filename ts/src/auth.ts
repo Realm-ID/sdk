@@ -567,9 +567,9 @@ export type ListAuthenticatorsRequest = Record<string, never>;
 export interface Authenticator {
   type: string;
   /** TOTP only: a `type: "passkey"` entry has NO `confirmed` flag (SPEC §16.11). */
-  confirmed: boolean;
+  confirmed?: boolean;
   created_at: number;
-  confirmed_at: number;
+  confirmed_at?: number;
   // Passkey fields (type == "passkey"), all optional; timestamps are unix seconds.
   id?: string;
   name?: string;
@@ -1325,7 +1325,7 @@ export class AuthClient {
     });
     const session = mapAuthResp(raw);
     const settled = settledTenant(session);
-    if (settled) await this.mintOrThrowWithAnchor(session, settled, "login", req.rolePermissions);
+    if (settled) await this.mintOrThrowWithAnchor(session, settled, "passkey", req.rolePermissions);
     return session;
   }
 
@@ -1468,7 +1468,7 @@ export class AuthClient {
     return this.underSessionLock(req.refreshToken, async () => {
       const hasCred = req.credential !== undefined && req.credential !== null;
       const method = req.method ?? (hasCred ? "passkey" : "totp");
-      if ((hasCred && req.code) || (method === "passkey" && !hasCred)) {
+      if ((hasCred && (req.code || method !== "passkey")) || (method === "passkey" && !hasCred)) {
         throw new RealmError({
           code: "bad_request",
           message: "mfa verify: a passkey answer takes a credential and no code; a code answer takes no credential",

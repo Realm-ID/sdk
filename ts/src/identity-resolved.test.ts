@@ -119,6 +119,18 @@ test("mutating the event has no effect on the resolution that follows", async ()
   assert.equal(mints(calls)[0]!.body.scope, "t1:u1");
 });
 
+// Owner ruling 2026-12-02: a passkey sign-in reports its own flow; the rest keep theirs.
+test("passkeyLogin fires the hook with Flow=passkey; login keeps Flow=login", async () => {
+  const calls: Call[] = [];
+  const seen: IdentityResolvedEvent[] = [];
+  const c = loginClient(calls, { onIdentityResolved: (ev) => { seen.push(ev); } });
+
+  await c.passkeyLogin({ ceremonyId: "c1", credential: { id: "x" } });
+  await c.login({ method: "firebase", providerToken: "pt" });
+
+  assert.deepEqual(seen.map((e) => e.flow), ["passkey", "login"]);
+});
+
 test("fires with Flow=login on a settled single-tenant login", async () => {
   const calls: Call[] = [];
   const seen: IdentityResolvedEvent[] = [];
