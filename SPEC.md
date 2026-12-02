@@ -7132,7 +7132,7 @@ person's opt-in, never defaulted on by an SDK. The `.txt` / PDF downloads are cl
   PasskeyCeremony auth().passkeyLoginOptions(PasskeyLoginOptionsRequest req)   // PasskeyLoginOptionsRequest.of().withTenantId(..).withOnBehalfOfIp(..)
   Session         auth().passkeyLogin(PasskeyLoginRequest req)                 // PasskeyLoginRequest.of(ceremonyId, JsonNode credential).withTenantId(..)
   PasskeyCeremony auth().mfaPasskeyOptions(MFAPasskeyOptionsRequest req)       // MFAPasskeyOptionsRequest.of(challengeToken)
-  PasskeyCeremony auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest req)  // MFAEnrollPasskeyRequest.of(refreshToken).withUserToken(..)
+  PasskeyCeremony auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest req)  // MFAEnrollPasskeyRequest.of(refreshToken, tenantId).withUserToken(..)
   Session         auth().mfaVerify(MFAVerifyRequest req)                       // MFAVerifyRequest.of(challengeToken, null).withMethod("passkey").withCeremonyId(..).withCredential(JsonNode)
   PasskeyCeremony me().passkeys().registerOptions(MeAuth auth)
   Passkey         me().passkeys().registerFinish(PasskeyRegisterRequest req, MeAuth auth)  // PasskeyRegisterRequest.of(ceremonyId, credential).withName(..)
@@ -7161,7 +7161,7 @@ person's opt-in, never defaulted on by an SDK. The `.txt` / PDF downloads are cl
   `PasskeyLogin` and a `BeforeLogin` hook sees passkey logins like every other. **A passkey sign-in
   reports its own flow, `passkey`, to the `onIdentityResolved` hook and the product-roles resolver** (Go
   `FlowPasskey`, `go/identity_resolved.go:57-59`; ts `"passkey"`, `ts/src/identity-resolved.ts:81`; java
-  the same once its passkey surface lands); every other lane keeps its value (§4.1.7 rule 6). A hook that
+  `AuthFlow.PASSKEY`); every other lane keeps its value (§4.1.7 rule 6). A hook that
   switches only on `FlowPassword` does not match it (owner ruling 2026-12-02; implemented in sdk
   `b67bb16` go, `fbeeef8` ts).
 - **`MFAVerifyRequest` with a `Credential`:** `Method` defaults to `"passkey"` (still `"totp"` without
