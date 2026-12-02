@@ -1,5 +1,21 @@
 # @realm-id/web-admin — changelog
 
+## 0.31.0 — passkey administration; BREAKING `delinkContact` / `updateContact` / `Authenticator` / `DriftRejectResult` (SPEC §16; ADR-126) (2026-12-02)
+
+**Added.** `RealmConfig.passkeys` and `updateConfig({confirmOrphans})`.
+
+**Added.** `platforms.passkeyRpCandidates`, `passkeyAuthenticatorModels`, `relatedOrigins`, `setRelatedOrigins`, `checkRelatedOrigins`; `tenants.users.revokePasskeys`; passkey fields on `Authenticator`; both counts on `rejectHard`.
+
+**Breaking.** `users.delinkContact` requires a 4th argument `{reason, method}` and returns `reason`, `passkeysRevoked`, `sessionsRevoked`, `disowned`.
+
+**Breaking.** `users.updateContact` returns `UpdateContactResult`, not `User`.
+
+**Breaking.** `Authenticator.confirmed` and `confirmed_at` are optional.
+
+**Breaking.** `DriftRejectResult` has required `passkeysRevoked` and `sessionsRevoked`.
+
+**Changed.** The `@realm-id/web` peer range accepts 0.15; the tarball bundles `@realm-id/sdk` 0.67.0.
+
 ## 0.30.1 — peer range accepts `@realm-id/web` 0.14 (2026-11-23)
 
 **Changed.** The `@realm-id/web` peer range accepts 0.14. No source change.

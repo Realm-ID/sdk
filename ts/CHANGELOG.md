@@ -4,6 +4,18 @@ All notable changes to the TypeScript SDK. Ships with a language-prefixed
 tag (`ts-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records
 cross-cutting items affecting every SDK at once.
 
+## 0.67.0 — passkeys (WebAuthn) client surface; BREAKING `delinkContact` / `updateContact` (SPEC §16; ADR-126) (2026-12-02)
+
+Combined release with go `0.80.0`. The full entry is in the root `../CHANGELOG.md`; the ts-specific points:
+- Added: passkey auth calls (passkeyLoginOptions, passkeyLogin, mfaPasskeyOptions, mfaEnrollPasskeyOptions, mfaVerify credential fields).
+- Added: `me.passkeys` and `tenants.users.revokePasskeys`.
+- Added: opt-in middleware routes `passkeyLoginOptionsPath` and `mfaPasskeyOptionsPath`; login and MFA-verify routes accept passkey ceremony fields.
+- Added: 18 passkey error codes, four typed (PasskeySecondFactorOnlyError, PasskeySignInDisabledError, PasskeyAlreadyRegisteredError, PasskeyWrongOrgError).
+- Changed: `LoginRequest.providerToken` is optional (passkey login omits it).
+- **Breaking:** `delinkContact` requires `{reason, method}`; result gains reason, passkeysRevoked, sessionsRevoked, disowned.
+- **Breaking:** `updateContact` returns `UpdateContactResult {user, passkeysRevoked, sessionsRevoked, disowned[]}`, optional `reason`.
+- Added: hard-reject counts; codes reason_required, invalid_reason, delink_method_required, delink_method_not_linkable.
+
 ## 0.66.0 — bounded shared JWKS refetch, Retry-After relay, a failed realm discovery is not cached, masked `ContactVerification` fields, `platform_id` on the token exchange (SPEC §2, §4.0.1, §6.5, §10, §10.5) (2026-11-23)
 
 Combined release with go `0.79.0` and java `0.63.0`. The full entry is in the root `../CHANGELOG.md`; the ts-specific points:

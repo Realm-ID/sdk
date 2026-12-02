@@ -4,7 +4,9 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
-## Unreleased
+## go `0.80.0` · ts `0.67.0` · web `0.15.0` · web-admin `0.31.0` · web-react `0.7.0` · web-bff-realmid `0.10.0` · web-firebase `0.6.5` · web-google `0.6.5` — passkeys (WebAuthn) client surface; breaking delink / update-contact results (SPEC §16, §16.1; issuer ADR-126) (2026-12-02)
+
+(The java entry for this release is written separately.)
 
 ### go — passkeys (WebAuthn) client surface (SPEC §16; issuer ADR-126; target `0.80.0`, `const Version` NOT yet bumped)
 
@@ -28,6 +30,25 @@ that affect every SDK at once are recorded under a shared heading.
 - `UpdateContactInput.Reason` (optional); `UpdateContactResult.Disowned` is empty, never nil, when no reason was sent.
 - `DriftRejectResult` gains `PasskeysRevoked` and `SessionsRevoked` (hard reject).
 - Registered, not typed, codes `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`, `ErrCodeDelinkMethodNotLinkable`.
+
+### ts — passkeys, delink and update-contact (SPEC §16, §16.1)
+
+- Added: passkey auth calls (passkeyLoginOptions, passkeyLogin, mfaPasskeyOptions, mfaEnrollPasskeyOptions, mfaVerify credential fields).
+- Added: `me.passkeys` and `tenants.users.revokePasskeys`.
+- Added: opt-in middleware routes `passkeyLoginOptionsPath` and `mfaPasskeyOptionsPath`; login and MFA-verify routes accept passkey ceremony fields.
+- Added: 18 passkey error codes, four typed (PasskeySecondFactorOnlyError, PasskeySignInDisabledError, PasskeyAlreadyRegisteredError, PasskeyWrongOrgError).
+- Changed: `LoginRequest.providerToken` is optional (passkey login omits it).
+- **Breaking:** `delinkContact` requires `{reason, method}`; result gains reason, passkeysRevoked, sessionsRevoked, disowned.
+- **Breaking:** `updateContact` returns `UpdateContactResult {user, passkeysRevoked, sessionsRevoked, disowned[]}`, optional `reason`.
+- Added: hard-reject counts; codes reason_required, invalid_reason, delink_method_required, delink_method_not_linkable.
+
+### web packages — passkeys (per-package entries in `web/packages/*/CHANGELOG.md`)
+
+- **web `0.15.0`:** `realm.passkeys`, passkey MFA, `StepUpAnswer`, `PASSKEY_CODES`. **Changed (OWNER RULING 2026-12-02, behaviour change):** with no `gates` configured, a login-tail 412 `mfa_required` / `mfa_registration_required` now enters the pending-MFA state instead of surfacing `bad_request`.
+- **web-bff-realmid `0.10.0`:** passkey endpoints and adapters; `mfaVerify` drops an empty `code`.
+- **web-react `0.7.0`:** `useDeviceApproval` `mfa.passkey`, the `DeviceApproval` passkey action, `usePasskeyAutofill`.
+- **web-admin `0.31.0`:** passkey administration surface. **Breaking:** `users.delinkContact` takes a required 4th argument `{reason, method}`; `users.updateContact` returns `UpdateContactResult`; `Authenticator.confirmed` / `confirmed_at` are optional; `DriftRejectResult` has required `passkeysRevoked` and `sessionsRevoked`.
+- **web-firebase `0.6.5` · web-google `0.6.5`:** peer range accepts `@realm-id/web` 0.15. No source change.
 
 > **Tag forms — read this before `go get`.** The Go module is a
 > subdirectory module (`github.com/Realm-ID/sdk/go`), so its release

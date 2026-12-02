@@ -14,6 +14,16 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## 0.15.0 — passkeys: `realm.passkeys`, passkey MFA, and a login-tail 412 now enters the pending-MFA state (SPEC §16; ADR-126) (2026-12-02)
+
+**Added.** `realm.passkeys` (`support`, `register`, `list`, `rename`, `remove`, `signIn`, `autofill`, `reenrolSuggested`), `realm.mfa.verifyPasskey`, `realm.mfa.enrollPasskey`, `passkeySupport` and the WebAuthn helpers.
+
+**Added.** `StepUpAnswer` and `challenge.passkey`; `RealmConfig.stepUpPrompt`; the seven passkey `Endpoints` keys; request/response adapter slots; `PASSKEY_CODES` and the nine passkey error codes.
+
+**Changed (additive).** `StepUpPrompt` may resolve `StepUpAnswer`; `RequestAdapters.mfaVerify` canonical `code` is optional.
+
+**Changed (OWNER RULING 2026-12-02, behaviour change).** With no `gates` configured, a login-tail 412 `mfa_required` / `mfa_registration_required` (every sign-in method) now enters the pending-MFA state instead of surfacing `bad_request`.
+
 ## 0.14.0 — `realm.mfa.recover(code)` (SPEC §4.3b) and the OIDC nonce check (2026-11-23)
 
 **Added.** `realm.mfa.recover(code)` completes the pending MFA challenge with a single-use recovery code and resolves to the login response plus `reenrollRequired`, the backend's `reenroll_required` (true on a successful redeem). It posts `{ challengeToken, code }` to the new `Endpoints.mfaRecovery` (default `/mfa/recovery`); `RequestAdapters.mfaRecovery` reshapes the body. With no challenge pending it throws `RealmError("mfa_failed", "no challenge pending")` and sends nothing; a failed attempt keeps the challenge pending, and errors and lockout are the ones `mfa.verify` raises.
