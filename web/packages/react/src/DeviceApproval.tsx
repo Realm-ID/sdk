@@ -82,6 +82,7 @@ export function DeviceApproval(props: DeviceApprovalProps) {
   const [needChoice, setNeedChoice] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [mfaCode, setMfaCode] = useState("");
+  const [useCodeInstead, setUseCodeInstead] = useState(false);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
 
@@ -226,6 +227,17 @@ export function DeviceApproval(props: DeviceApprovalProps) {
           <a href={enrollHref} className={cx("realmid-device__button realmid-device__button--primary", k.primaryButton)}>Set up an authenticator</a>,
           secondary("Cancel", m.cancel),
         )}
+      </>);
+    }
+    if (m.passkey && !useCodeInstead) {
+      return root(<>
+        {title("Confirm it's you")}
+        {note("Use your passkey to approve this device.")}
+        {error?.code === "passkey_failed" && errLine(error.message)}
+        {actions(primary("Use a passkey", "button", () => { pending.current = "approved"; void m.passkey?.(); }), secondary("Cancel", m.cancel))}
+        <p>
+          <button type="button" className={cx("realmid-device__link", k.secondaryButton)} onClick={() => setUseCodeInstead(true)}>Use a code instead</button>
+        </p>
       </>);
     }
     return root(<>

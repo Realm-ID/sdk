@@ -20,7 +20,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { AuthState, LoginRequest, LoginResponse, Realm, TenantRef, UserSummary } from "@realm-id/web";
+import type { AuthState, LoginRequest, LoginResponse, Realm, RealmError, TenantRef, UserSummary } from "@realm-id/web";
 
 interface RealmContextValue {
   realm: Realm;
@@ -108,5 +108,29 @@ export type {
   DeviceSessionLimit,
   DeviceSessionRow,
 } from "./useDeviceApproval.js";
+/**
+ * Mounts `realm.passkeys.autofill` (SPEC §16.9) and stops it on unmount. Mounts nothing when the browser has no
+ * conditional mediation. After a modal sign-in aborts autofill it stays stopped; this hook does not restart it.
+ */
+export function usePasskeyAutofill(
+  realm: Realm,
+  handlers: { onSignedIn: (r: LoginResponse) => void; onError?: (e: RealmError) => void },
+): void {
+  const ref = useRef(handlers);
+  ref.current = handlers;
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void realm.passkeys.support().then((s) => {
+      if (gone || !s.conditional) return;
+      stop = realm.passkeys.autofill({
+        onSignedIn: (r) => ref.current.onSignedIn(r),
+        onError: (e) => ref.current.onError?.(e),
+      }).stop;
+    }, () => { /* support probe failed: no autofill */ });
+    return () => { gone = true; stop?.(); };
+  }, [realm]);
+}
+
 export { DeviceApproval } from "./DeviceApproval.js";
 export type { DeviceApprovalClassNames, DeviceApprovalOutcome, DeviceApprovalProps } from "./DeviceApproval.js";

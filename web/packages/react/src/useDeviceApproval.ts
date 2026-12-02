@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createRevocationSessions, type DeviceRequestView, type StepUpChallenge } from "@realm-id/web";
+import { createRevocationSessions, type DeviceRequestView, type StepUpAnswer, type StepUpChallenge } from "@realm-id/web";
 import { useRealm } from "./index.js";
 
 export type DeviceApprovalState =
@@ -39,6 +39,8 @@ export interface DeviceMfa {
   methods: string[];
   /** Absent for `enroll`: there is no code to collect. */
   submit?: (code: string) => Promise<void>;
+  /** Present only when the core challenge carries `passkey` (SPEC §16.9). Verifies, adopts and retries approve once. */
+  passkey?: () => Promise<void>;
   cancel: () => void;
 }
 
@@ -168,6 +170,29 @@ export function useDeviceApproval(userCode: string): DeviceApprovalApi {
           }
           await runRef.current(opts);
         };
+        if (step.passkey) {
+          const ceremony = step.passkey;
+          const failed = () => setS((q) => ({ ...q, error: { code: "passkey_failed", message: "That passkey didn't work. Try again, or use a code instead." } }));
+          mfa.passkey = async () => {
+            let answer: StepUpAnswer;
+            try {
+              answer = await ceremony();
+            } catch (err) {
+              const c = (err as { code?: string })?.code;
+              // Cancelled or aborted: the person changed their mind; stay at needs_mfa, no error line.
+              if (c === "passkey_cancelled" || c === "passkey_aborted") return;
+              failed();
+              return;
+            }
+            try {
+              await dev.completeStepUp(step, answer);
+            } catch {
+              failed();
+              return;
+            }
+            await runRef.current(opts);
+          };
+        }
       }
       return { ...p, state: "needs_mfa", mfa, error: null, sessionLimit: null };
     }

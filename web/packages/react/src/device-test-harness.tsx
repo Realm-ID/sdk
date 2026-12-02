@@ -116,5 +116,5 @@ export async function click(el: Element | null): Promise<void> {
 }
 
 export function button(m: Mounted, label: string): HTMLElement | null {
-  return Array.from(m.container.querySelectorAll("button, a")).find((b) => (b.textContent ?? "").trim() === label) as HTMLElement | null;
+  return Array.from(m.container.querySelectorAll("button, a")).find((b) => (b.textContent ?? "").trim() === label) as HTMLElement | undefined ?? null;
 }
