@@ -31,12 +31,21 @@ import { NOOP_LOGGER } from "./logger.js";
 import { tokenUnderLock, withSessionLock, type LockDeps } from "./session-lock.js";
 import { TokenManager, type TokenManagerOptions } from "./token-manager.js";
 import { paginate, readPage, type Paginated, type Page, type PageOpts } from "./pagination.js";
+import { mapCeremony, type PasskeyCeremony, type RawPasskeyCeremony } from "./passkeys.js";
 
-export type LoginMethod = "firebase" | "google";
+export type LoginMethod = "firebase" | "google" | "passkey";
 
 export interface LoginRequest {
+  /** `"passkey"` makes `login` IS `passkeyLogin` (SPEC §16.3): it takes `ceremonyId` + `credential` instead of `providerToken`. */
   method: LoginMethod;
-  providerToken: string;
+  /** Required for the provider methods; ignored for `"passkey"`. */
+  providerToken?: string;
+  /** Passkey sign-in inputs (`method: "passkey"`, SPEC §16.3). */
+  ceremonyId?: string;
+  /** The browser's AuthenticationResponseJSON, passed through byte for byte. */
+  credential?: unknown;
+  /** Passkey sign-in only: pins the org. */
+  tenantId?: string;
   /** Optional Origin header override (server resolves realm by host if set). */
   origin?: string;
   /**
@@ -95,6 +104,11 @@ export interface TenantRef {
    * apart, so closing the parity gap is a prerequisite, not a tidy-up.
    */
   mfaRequired?: boolean;
+  /**
+   * This org is domain-SSO, so a passkey is only a second factor here (SPEC §16.12). The issuer decides;
+   * the SDK never computes it. `undefined` = false.
+   */
+  passkeySecondFactorOnly?: boolean;
 }
 
 export interface UserSummary {
@@ -156,6 +170,15 @@ export interface LoginResponse {
    * re-enroll. `undefined` on every other lane.
    */
   reenrollRequired?: boolean;
+  /**
+   * Recovery codes, shown ONCE: present only when a passkey enrolment through `mfaVerify` became the
+   * person's first second factor (SPEC §16.2).
+   */
+  recoveryCodes?: string[];
+  /** Set only when `emailRecoveryCodes` was requested AND codes were issued; `false` means "not sent". */
+  recoveryCodesEmailed?: boolean;
+  /** The issuer's re-enrol signal (SPEC §16.13): an orphaned passkey and no active one. `undefined` = false. */
+  passkeyReenrolSuggested?: boolean;
   /**
    * ADR-104 R-e — the sessions the issuer ended as a side effect of this call;
    * set only by `passwordLogin` with `newPassword` (a change at sign-in ends the
@@ -341,9 +364,20 @@ export interface TokenResponse {
 
 export interface MfaVerifyRequest {
   challengeToken: string;
-  code: string;
-  /** Defaults to "totp". */
+  /** The TOTP / OTP code. Omit it when answering with a passkey `credential`. */
+  code?: string;
+  /** Defaults to "totp", or "passkey" when `credential` is set. */
   method?: string;
+  /**
+   * A passkey answer (SPEC §16.3) or enrolment: `ceremonyId` + `credential` (the browser's
+   * AuthenticationResponseJSON / RegistrationResponseJSON, passed through unchanged). `code` is then
+   * omitted from the wire; a `code` together with a `credential`, or `method: "passkey"` without one, is
+   * refused locally as `bad_request`.
+   */
+  ceremonyId?: string;
+  credential?: unknown;
+  /** The person's opt-in to have recovery codes emailed (enrol-scoped passkey verify only); sent only when true. */
+  emailRecoveryCodes?: boolean;
   /** Optional Origin header override. */
   origin?: string;
   /**
@@ -532,9 +566,24 @@ export type ListAuthenticatorsRequest = Record<string, never>;
  *  entries. created_at/confirmed_at are unix seconds (confirmed_at 0 until confirmed). */
 export interface Authenticator {
   type: string;
+  /** TOTP only: a `type: "passkey"` entry has NO `confirmed` flag (SPEC §16.11). */
   confirmed: boolean;
   created_at: number;
   confirmed_at: number;
+  // Passkey fields (type == "passkey"), all optional; timestamps are unix seconds.
+  id?: string;
+  name?: string;
+  aaguid?: string | null;
+  authenticator_name?: string | null;
+  last_used_at?: number;
+  backup_eligible?: boolean;
+  backup_state?: boolean;
+  transports?: string[];
+  /** "active" | "orphaned". */
+  state?: string;
+  rp_id?: string;
+  /** This passkey can sign its person in on its own right now. Display only. */
+  sign_in?: boolean;
   [k: string]: unknown;
 }
 
@@ -568,12 +617,15 @@ interface RawAuthResponse {
   expires_at?: string;
   initiated_by_user_id?: string;
   user: UserSummary;
-  tenants?: { tenant_id?: string; id?: string; role: string; display_name?: string; mfa_required?: boolean }[];
+  tenants?: { tenant_id?: string; id?: string; role: string; display_name?: string; mfa_required?: boolean; passkey_second_factor_only?: boolean }[];
   tenant_id?: string;
   role?: string;
   tenant_choice_required?: boolean;
   tenant_choices?: { tenant_id: string; display_name: string; is_owner?: boolean }[];
   reenroll_required?: boolean;
+  recovery_codes?: string[];
+  recovery_codes_emailed?: boolean | null;
+  passkey_reenrol_suggested?: boolean;
   /** ADR-104 R-e; only a password change at sign-in carries it. Unvalidated wire value. */
   revoked_sids?: unknown;
 }
@@ -698,6 +750,13 @@ export class AuthClient {
    * that class for why it is on the error rather than in the return value.
    */
   async login(req: LoginRequest): Promise<LoginResponse> {
+    if (req.method === "passkey") {
+      // SPEC §16.3: login with method "passkey" IS passkeyLogin (same tail).
+      return this.passkeyLogin({
+        ceremonyId: req.ceremonyId ?? "", credential: req.credential, tenantId: req.tenantId,
+        origin: req.origin, deviceName: req.deviceName, rolePermissions: req.rolePermissions,
+      });
+    }
     const headers = await this.originHeaders(req.origin);
     // ADR-062: the device label rides as a header on the USER grant only. The
     // platform bootstrap the transport performs before this call is an M2M mint
@@ -720,7 +779,7 @@ export class AuthClient {
         // all — the credential silently never reached the server.
         grant_type: "provider_token",
         provider: req.method,
-        token: req.providerToken,
+        token: req.providerToken ?? "",
         ...(req.rolePermissions !== undefined ? { role_permissions: req.rolePermissions } : {}),
       },
     });
@@ -1179,6 +1238,98 @@ export class AuthClient {
   }
 
   /**
+   * SPEC §16.3 — start a passkey sign-in: `POST /auth/passkeys/login/begin` (anonymous: platform bearer,
+   * no actor). The options carry an EMPTY allowCredentials (discoverable credentials). `tenantId` optionally
+   * pins an org; `onBehalfOfIp` is the end user's IP (`X-On-Behalf-Of-IP`). Typed refusal:
+   * `PasskeySignInDisabledError`.
+   */
+  async passkeyLoginOptions(req: { tenantId?: string; onBehalfOfIp?: string }): Promise<PasskeyCeremony> {
+    const headers: Record<string, string> = {};
+    if (req.onBehalfOfIp) headers["X-On-Behalf-Of-IP"] = req.onBehalfOfIp;
+    const raw = await this.http.request<RawPasskeyCeremony>({
+      method: "POST",
+      path: "/auth/passkeys/login/begin",
+      headers,
+      body: req.tenantId ? { tenant_id: req.tenantId } : {},
+    });
+    return mapCeremony(raw);
+  }
+
+  /**
+   * SPEC §16.3 — start the passkey answer to an MFA challenge: `POST /auth/mfa/passkey/begin`; the
+   * challenge token in the body is the credential. Finish with `mfaVerify({challengeToken, ceremonyId, credential})`.
+   */
+  async mfaPasskeyOptions(req: { challengeToken: string; onBehalfOfIp?: string }): Promise<PasskeyCeremony> {
+    const headers: Record<string, string> = {};
+    if (req.onBehalfOfIp) headers["X-On-Behalf-Of-IP"] = req.onBehalfOfIp;
+    const raw = await this.http.request<RawPasskeyCeremony>({
+      method: "POST",
+      path: "/auth/mfa/passkey/begin",
+      headers,
+      body: { mfa_challenge_token: req.challengeToken },
+    });
+    return mapCeremony(raw);
+  }
+
+  /**
+   * SPEC §16.3 — start enrolling a passkey as the FIRST MFA factor: `POST /auth/mfa/enroll/passkey/begin`.
+   * Refresh-authed like {@link selfEnrollMfa} (refresh token in the body; it does not rotate). `userToken`
+   * rides as `X-User-Token` when set (needed after first login). The answer carries an ENROLL-scoped
+   * `mfaChallengeToken`; finish with `mfaVerify({challengeToken, method: "passkey", ceremonyId, credential})`.
+   */
+  async mfaEnrollPasskeyOptions(req: { refreshToken: string; userToken?: string }): Promise<PasskeyCeremony> {
+    const raw = await this.http.request<RawPasskeyCeremony>({
+      method: "POST",
+      path: "/auth/mfa/enroll/passkey/begin",
+      headers: req.userToken ? { "X-User-Token": req.userToken } : {},
+      body: { refresh_token: req.refreshToken },
+    });
+    return mapCeremony(raw);
+  }
+
+  /**
+   * SPEC §16.3 — finish a passkey sign-in: `POST /auth/login` `grant_type=passkey`. The SAME tail as
+   * {@link passwordLogin} (login, then the product-roles mint once the tenant is settled; a mint failure
+   * rides a `LoginMintError`). Typed refusals: `PasskeySignInDisabledError`, `PasskeyWrongOrgError`,
+   * `PasskeySecondFactorOnlyError`. A credential is single-use: never retry it.
+   */
+  async passkeyLogin(req: {
+    ceremonyId: string;
+    /** The browser's AuthenticationResponseJSON, passed through unchanged. */
+    credential: unknown;
+    tenantId?: string;
+    onBehalfOfIp?: string;
+    origin?: string;
+    deviceName?: string;
+    /** See {@link LoginRequest.rolePermissions}. */
+    rolePermissions?: string[];
+  }): Promise<LoginResponse> {
+    const headers = await this.originHeaders(req.origin);
+    if (req.deviceName) {
+      const label = headerSafeDeviceName(req.deviceName);
+      if (label) headers["x-device-name"] = label;
+    }
+    if (req.onBehalfOfIp) headers["X-On-Behalf-Of-IP"] = req.onBehalfOfIp;
+    const raw = await this.http.request<RawAuthResponse>({
+      method: "POST",
+      path: "/auth/login",
+      headers,
+      body: {
+        realm_id: this.realmId,
+        grant_type: "passkey",
+        ceremony_id: req.ceremonyId,
+        credential: req.credential,
+        ...(req.tenantId ? { tenant_id: req.tenantId } : {}),
+        ...(req.rolePermissions !== undefined ? { role_permissions: req.rolePermissions } : {}),
+      },
+    });
+    const session = mapAuthResp(raw);
+    const settled = settledTenant(session);
+    if (settled) await this.mintOrThrowWithAnchor(session, settled, "login", req.rolePermissions);
+    return session;
+  }
+
+  /**
    * ADR-117 D6 — is an invitation sign-up link still usable? Anonymous: the
    * token is the credential, sent in the POST body only (never a URL) and never
    * logged. Writes and consumes nothing, so a page can show "invalid" BEFORE
@@ -1315,18 +1466,33 @@ export class AuthClient {
    */
   async mfaVerify(req: MfaVerifyRequest): Promise<LoginResponse> {
     return this.underSessionLock(req.refreshToken, async () => {
+      const hasCred = req.credential !== undefined && req.credential !== null;
+      const method = req.method ?? (hasCred ? "passkey" : "totp");
+      if ((hasCred && req.code) || (method === "passkey" && !hasCred)) {
+        throw new RealmError({
+          code: "bad_request",
+          message: "mfa verify: a passkey answer takes a credential and no code; a code answer takes no credential",
+        });
+      }
       const headers = await this.originHeaders(req.origin);
       if (req.onBehalfOfIp) headers["X-On-Behalf-Of-IP"] = req.onBehalfOfIp;
+      const body: Record<string, unknown> = {
+        realm_id: this.realmId,
+        mfa_challenge_token: req.challengeToken,
+        method,
+      };
+      if (hasCred) {
+        body["ceremony_id"] = req.ceremonyId;
+        body["credential"] = req.credential;
+        if (req.emailRecoveryCodes) body["email_recovery_codes"] = true;
+      } else {
+        body["code"] = req.code ?? "";
+      }
       const raw = await this.http.request<RawAuthResponse>({
         method: "POST",
         path: "/auth/mfa/verify",
         headers,
-        body: {
-          realm_id: this.realmId,
-          mfa_challenge_token: req.challengeToken,
-          code: req.code,
-          method: req.method ?? "totp",
-        },
+        body,
       });
       return this.finishMfaSession(raw, "mfa_verify");
     });
@@ -1686,8 +1852,12 @@ function mapAuthResp(r: RawAuthResponse): LoginResponse {
       role: t.role,
       displayName: t.display_name,
       mfaRequired: t.mfa_required,
+      ...(t.passkey_second_factor_only ? { passkeySecondFactorOnly: true } : {}),
     })),
     reenrollRequired: r.reenroll_required,
+    ...(r.recovery_codes && r.recovery_codes.length > 0 ? { recoveryCodes: r.recovery_codes } : {}),
+    ...(typeof r.recovery_codes_emailed === "boolean" ? { recoveryCodesEmailed: r.recovery_codes_emailed } : {}),
+    ...(r.passkey_reenrol_suggested ? { passkeyReenrolSuggested: true } : {}),
     // Both stay UNDEFINED when the server omits them: an ordinary login must
     // not grow a falsy picker field that a caller might render.
     tenantChoiceRequired: r.tenant_choice_required,

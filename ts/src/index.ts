@@ -40,6 +40,10 @@ export type { OrgSessionMode } from "./org-session.js";
 // R86: the ONE typed error for the server's `403 actor_required` and the SDK's local refusal.
 export { ActorRequiredError, isActorRequired } from "./actor-required.js";
 export { DeviceApprovalNotAllowedError, isDeviceApprovalNotAllowed } from "./device-approval-not-allowed.js";
+// SPEC §16 / §3.1 (ADR-126): the typed passkey errors and the passkey client types.
+export { PasskeySecondFactorOnlyError, PasskeySignInDisabledError, PasskeyAlreadyRegisteredError, PasskeyWrongOrgError } from "./passkey-errors.js";
+export { PasskeysClient } from "./passkeys.js";
+export type { Passkey, PasskeyCeremony, PasskeyRevokeResult, PasskeyRegisterRequest } from "./passkeys.js";
 export { RealmError, RefreshSupersededError, RefreshHandedOverError, isTokenStale, isKnownCode, ERROR_CODES, isUserSuspended, isEscortSuspended, isTenantDisabled, isRealmSuspended, isTenantSuspended, isInvalidChannelConfig, isChannelValidationFailed, isChannelNotConfigured, isPhoneOtpRateLimited, isSignInIpRateLimited, isDeliveryUnavailable } from "./errors.js";
 export type { ErrorCode } from "./errors.js";
 export { CustomClaimsError, CustomClaimKeyError } from "./custom-claims.js";

@@ -6,6 +6,7 @@
 import type { HttpClient } from "./http.js";
 import { unwrapData } from "./envelope.js";
 import type { PrincipalKind } from "./roles.js";
+import type { PasskeyRevokeResult } from "./passkeys.js";
 import { paginate, readPage, type Paginated, type PageOpts } from "./pagination.js";
 
 /** Tenant lifecycle status (issuer swagger `Tenant.status`). */
@@ -492,6 +493,20 @@ export class UsersClient {
       path: `/tenants/${encodeURIComponent(tenantId)}/users/${encodeURIComponent(userId)}/hand-back`,
       body: { from_user_id: fromUserId },
     });
+  }
+
+  /**
+   * SPEC §16.3 (ADR-126 D10) — delete every passkey ANCHORED AT the member's row in this org and end the
+   * sessions signed in with them: `POST /tenants/{t}/users/{u}/passkeys/revoke`, `users:manage` in the
+   * tenant. No fresh-MFA gate. Org-local, never realm-wide. The answer is BARE JSON.
+   */
+  async revokePasskeys(tenantId: string, userId: string): Promise<PasskeyRevokeResult> {
+    const raw = await this.http.request<{ revoked?: number; sessions_revoked?: number }>({
+      method: "POST",
+      path: `/tenants/${encodeURIComponent(tenantId)}/users/${encodeURIComponent(userId)}/passkeys/revoke`,
+      body: {},
+    });
+    return { revoked: raw.revoked ?? 0, sessionsRevoked: raw.sessions_revoked ?? 0 };
   }
 }
 

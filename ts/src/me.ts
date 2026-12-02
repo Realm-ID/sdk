@@ -15,6 +15,7 @@ import type { HttpClient } from "./http.js";
 import { unwrapData } from "./envelope.js";
 import { sessionIds } from "./auth.js";
 import { paginate, readPage, type PageOpts, type Paginated } from "./pagination.js";
+import { PasskeysClient } from "./passkeys.js";
 
 /** The end-user credential every `realm.me.*` call needs. */
 export interface MeAuth {
@@ -121,11 +122,16 @@ export interface ProvenContact {
 }
 
 export class MeClient {
+  /** The caller's own passkey self-service (SPEC §16.3). */
+  readonly passkeys: PasskeysClient;
+
   /** `revoke` writes session ids into the realm's session store (ADR-104 R-e); wired by `createRealm`. */
   constructor(
     private readonly http: HttpClient,
     private readonly revoke?: (sids: string[]) => Promise<void>,
-  ) {}
+  ) {
+    this.passkeys = new PasskeysClient(http);
+  }
 
   /**
    * Sets or changes the signed-in member's own password — `PUT /me/password`
