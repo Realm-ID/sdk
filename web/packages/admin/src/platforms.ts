@@ -17,6 +17,9 @@ import type {
   PlatformStats,
   RealmConfigPatch,
   RealmConfigResponse,
+  PasskeyRpCandidate,
+  PasskeyAuthenticatorModels,
+  RelatedOriginsResponse,
 } from "./types.js";
 import type { TenantOwner } from "@realm-id/sdk/internal";
 
@@ -177,18 +180,65 @@ export class PlatformsClient {
   async updateConfig(
     platformId: string,
     patch: RealmConfigPatch,
-    opts?: { confirmLockout?: boolean; acknowledgeMailboxRisk?: boolean },
+    opts?: { confirmLockout?: boolean; acknowledgeMailboxRisk?: boolean; confirmOrphans?: number },
   ): Promise<RealmConfigResponse> {
+    // ADR-117 D8: a QUERY parameter, never a header. It never escapes 503
+    // unique_kind_lockout_check_failed or any other refusal.
+    // SPEC §16.10: `confirm_orphans=N` answers `409 passkey_rp_id_orphans`; 0 is a count, not absence.
+    const query: Record<string, string> = {};
+    if (opts?.confirmLockout) query.confirm_lockout = "true";
+    if (opts?.confirmOrphans !== undefined) query.confirm_orphans = String(opts.confirmOrphans);
     return this.http.request<RealmConfigResponse>({
       method: "PATCH",
       path: `/platforms/${encodeURIComponent(platformId)}/config`,
-      // ADR-117 D8: a QUERY parameter, never a header. It never escapes 503
-      // unique_kind_lockout_check_failed or any other refusal.
-      query: opts?.confirmLockout ? { confirm_lockout: "true" } : undefined,
+      query: Object.keys(query).length ? query : undefined,
       // ADR-123 D3: `acknowledge_mailbox_risk` is a REQUEST-ONLY body field (swagger `allOf`), never a
       // config key, so it rides here and not in `RealmConfigPatch`. Required with
       // `email_otp_login_enabled: true`, else `400 acknowledgement_required`.
       body: opts?.acknowledgeMailboxRisk ? { ...patch, acknowledge_mailbox_risk: true } : patch,
+    });
+  }
+
+  /** GET /platforms/{id}/passkeys/rp-id-candidates — the only values `passkeys.rp_id` may take (SPEC §16.10). */
+  async passkeyRpCandidates(platformId: string): Promise<PasskeyRpCandidate[]> {
+    const raw = await this.http.request<{ candidates?: PasskeyRpCandidate[] }>({
+      method: "GET",
+      path: `/platforms/${encodeURIComponent(platformId)}/passkeys/rp-id-candidates`,
+    });
+    return raw.candidates ?? [];
+  }
+
+  /** GET /platforms/{id}/passkeys/authenticator-models — the approved-authenticators picker list (web-admin only). */
+  async passkeyAuthenticatorModels(platformId: string): Promise<PasskeyAuthenticatorModels> {
+    const raw = await this.http.request<{ list_version: string; models?: PasskeyAuthenticatorModels["models"] }>({
+      method: "GET",
+      path: `/platforms/${encodeURIComponent(platformId)}/passkeys/authenticator-models`,
+    });
+    return { listVersion: raw.list_version, models: raw.models ?? [] };
+  }
+
+  /** GET /platforms/{id}/passkeys/related-origins — the SAVED list; no outbound fetch. Unset RP ID still 200. */
+  async relatedOrigins(platformId: string): Promise<RelatedOriginsResponse> {
+    return this.http.request<RelatedOriginsResponse>({
+      method: "GET",
+      path: `/platforms/${encodeURIComponent(platformId)}/passkeys/related-origins`,
+    });
+  }
+
+  /** PUT /platforms/{id}/passkeys/related-origins — replace the list. */
+  async setRelatedOrigins(platformId: string, origins: string[]): Promise<RelatedOriginsResponse> {
+    return this.http.request<RelatedOriginsResponse>({
+      method: "PUT",
+      path: `/platforms/${encodeURIComponent(platformId)}/passkeys/related-origins`,
+      body: { origins },
+    });
+  }
+
+  /** POST /platforms/{id}/passkeys/related-origins/check — the ISSUER fetches the partner's file (audited). */
+  async checkRelatedOrigins(platformId: string): Promise<RelatedOriginsResponse> {
+    return this.http.request<RelatedOriginsResponse>({
+      method: "POST",
+      path: `/platforms/${encodeURIComponent(platformId)}/passkeys/related-origins/check`,
     });
   }
 

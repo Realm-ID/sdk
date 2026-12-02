@@ -17,11 +17,20 @@
 
 import { UsersClient, DriftReviewsClient } from "@realm-id/sdk/internal";
 import type { TenantsClient } from "@realm-id/sdk/internal";
+import type { User } from "@realm-id/sdk/internal";
 import type {
+  DelinkContactInput,
   DelinkContactResult,
+  DelinkReason,
+  DisownedLogin,
   HandBackResult,
   DriftRejectResult,
+  PasskeyRevokeResult,
+  UpdateContactResult,
 } from "./types.js";
+
+type WireDisowned = { method: string; provider_uid: string };
+const toDisowned = (d: WireDisowned): DisownedLogin => ({ method: d.method, providerUid: d.provider_uid });
 
 /** The nominal `HttpClient` type the bundled resource classes are built on. */
 type SdkHttp = ConstructorParameters<typeof TenantsClient>[0];
@@ -46,15 +55,80 @@ export class AdminUsersClient extends UsersClient {
    * bind on the next verified login. The explicit owner action that unblocks a
    * `contact_admin_required` login. Owner/admin only. Idempotent.
    */
+  // @ts-ignore TS2416: deliberately adds a REQUIRED 4th argument to the bundled base's signature (SPEC §16.1).
   async delinkContact(
     tenantId: string,
     userId: string,
     contactId: string,
+    input: DelinkContactInput,
   ): Promise<DelinkContactResult> {
-    return this._http.request<DelinkContactResult>({
+    // SPEC §16.1 / ADR-126 O-9: `reason` and `method` are REQUIRED, no defaults. `method` is NOT checked
+    // against the bindings here; the issuer answers `delink_method_not_linkable` where it must.
+    const raw = await this._http.request<{
+      status: string;
+      contact_id: string;
+      revoked_bindings: number;
+      reason?: string;
+      passkeys_revoked?: number;
+      sessions_revoked?: number;
+      disowned?: WireDisowned | null;
+    }>({
       method: "POST",
       path: `/tenants/${enc(tenantId)}/users/${enc(userId)}/contacts/${enc(contactId)}/delink`,
+      body: { reason: input.reason, method: input.method },
     });
+    return {
+      status: raw.status,
+      contact_id: raw.contact_id,
+      revoked_bindings: raw.revoked_bindings,
+      reason: raw.reason ?? input.reason,
+      passkeysRevoked: raw.passkeys_revoked ?? 0,
+      sessionsRevoked: raw.sessions_revoked ?? 0,
+      disowned: raw.disowned ? toDisowned(raw.disowned) : null,
+    };
+  }
+
+  /**
+   * PATCH /tenants/{id}/users/{uid} — change a member's email/phone. BREAKING (owner ruling 2026-11-30):
+   * returns {@link UpdateContactResult}, not the bare `User`. `reason` is OPTIONAL; when sent, the
+   * logins the old address proved are disowned and their passkeys/sessions revoked. The answer is FLAT
+   * (the User fields beside `passkeys_revoked`, `sessions_revoked`, `disowned`), so `user` is built from
+   * the flat object; a missing or null `disowned` becomes `[]`.
+   */
+  // @ts-ignore TS2416: deliberately widens the bundled base's `Promise<User>` (owner ruling 2026-11-30).
+  async updateContact(
+    tenantId: string,
+    userId: string,
+    body: { email?: string; phone?: string; reason?: DelinkReason },
+  ): Promise<UpdateContactResult> {
+    const raw = await this._http.request<
+      User & { passkeys_revoked?: number; sessions_revoked?: number; disowned?: WireDisowned[] | null }
+    >({
+      method: "PATCH",
+      path: `/tenants/${enc(tenantId)}/users/${enc(userId)}`,
+      body,
+    });
+    const { passkeys_revoked, sessions_revoked, disowned, ...user } = raw;
+    return {
+      user: user as User,
+      passkeysRevoked: passkeys_revoked ?? 0,
+      sessionsRevoked: sessions_revoked ?? 0,
+      disowned: (disowned ?? []).map(toDisowned),
+    };
+  }
+
+  /**
+   * POST /tenants/{tid}/users/{uid}/passkeys/revoke — remove the member's passkeys for this org and end
+   * the sessions signed in with them (SPEC §16.10, ADR-126 P4). `users:manage` in the tenant; answers
+   * bare JSON; `0` counts when there were none.
+   */
+  async revokePasskeys(tenantId: string, userId: string): Promise<PasskeyRevokeResult> {
+    const raw = await this._http.request<{ revoked?: number; sessions_revoked?: number }>({
+      method: "POST",
+      path: `/tenants/${enc(tenantId)}/users/${enc(userId)}/passkeys/revoke`,
+      body: {},
+    });
+    return { revoked: raw.revoked ?? 0, sessionsRevoked: raw.sessions_revoked ?? 0 };
   }
 
   /**
@@ -101,10 +175,17 @@ export class AdminDriftReviewsClient extends DriftReviewsClient {
     tenantId: string,
     reviewId: string,
   ): Promise<DriftRejectResult> {
-    return this._http.request<DriftRejectResult>({
+    const raw = await this._http.request<
+      Omit<DriftRejectResult, "passkeysRevoked" | "sessionsRevoked"> & {
+        passkeys_revoked?: number;
+        sessions_revoked?: number;
+      }
+    >({
       method: "POST",
       path: `/tenants/${enc(tenantId)}/contact-drift-reviews/${enc(reviewId)}/reject`,
       body: { hard: true },
     });
+    const { passkeys_revoked, sessions_revoked, ...rest } = raw;
+    return { ...rest, passkeysRevoked: passkeys_revoked ?? 0, sessionsRevoked: sessions_revoked ?? 0 };
   }
 }

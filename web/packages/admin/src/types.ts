@@ -1,4 +1,4 @@
-import type { AuditEvent } from "@realm-id/sdk/internal";
+import type { AuditEvent, User } from "@realm-id/sdk/internal";
 import type { PhoneOtpConfig, EmailOtpConfig } from "@realm-id/sdk";
 
 /**
@@ -228,6 +228,46 @@ export interface DelinkContactResult {
   status: string;
   contact_id: string;
   revoked_bindings: number;
+  /** SPEC §16.1: the reason the caller sent, echoed. */
+  reason: string;
+  /** Passkeys removed with the disowned login (0 when none). */
+  passkeysRevoked: number;
+  /** Sessions ended with them (0 when none). */
+  sessionsRevoked: number;
+  /** The provider login this delink disowned; `null` when it was a no-op. */
+  disowned: DisownedLogin | null;
+}
+
+/** A provider login disowned by a delink or a reasoned address edit (SPEC §16.1). */
+export interface DisownedLogin {
+  method: string;
+  providerUid: string;
+}
+
+/** The only `reason` the issuer accepts today (SPEC §16.1). */
+export type DelinkReason = "not_this_person";
+
+/** REQUIRED body of `delinkContact`; no defaults, and `method` is not checked against the bindings. */
+export interface DelinkContactInput {
+  reason: DelinkReason;
+  method: string;
+}
+
+/**
+ * Result of `AdminUsersClient.updateContact` (SPEC §16.1, owner ruling 2026-11-30, BREAKING: it
+ * used to return the bare `User`). `disowned` is an ARRAY, `[]` (never null) when no reason was sent.
+ */
+export interface UpdateContactResult {
+  user: User;
+  passkeysRevoked: number;
+  sessionsRevoked: number;
+  disowned: DisownedLogin[];
+}
+
+/** Result of `tenants.users.revokePasskeys` (SPEC §16.10). */
+export interface PasskeyRevokeResult {
+  revoked: number;
+  sessionsRevoked: number;
 }
 
 /**
@@ -254,6 +294,10 @@ export interface DriftRejectResult {
   mode: "soft" | "hard";
   parked?: boolean;
   revoked_bindings?: number;
+  /** ADR-126 J: passkeys removed by a hard reject (0 on a soft one). */
+  passkeysRevoked: number;
+  /** ADR-126 J: sessions ended by it. */
+  sessionsRevoked: number;
 }
 
 /**
@@ -263,9 +307,25 @@ export interface DriftRejectResult {
  */
 export interface Authenticator {
   type: string;
-  confirmed: boolean;
+  /** TOTP entries only; a passkey entry has NO `confirmed` flag (SPEC §16.11). */
+  confirmed?: boolean;
+  /** Unix seconds, TOTP and passkey alike. */
   created_at: number;
-  confirmed_at: number;
+  confirmed_at?: number;
+  // Passkey entries (`type: "passkey"`, swagger `Passkey`, SPEC §16.11).
+  id?: string;
+  name?: string;
+  aaguid?: string | null;
+  authenticator_name?: string;
+  /** Unix seconds; ABSENT when never used. */
+  last_used_at?: number;
+  backup_eligible?: boolean;
+  backup_state?: boolean;
+  transports?: string[];
+  state?: "active" | "orphaned";
+  rp_id?: string;
+  /** Whether this passkey can sign its person in on its own right now; display only. */
+  sign_in?: boolean;
 }
 
 /**
@@ -464,6 +524,48 @@ export interface RealmConfigPatch {
    * `updateConfig(…, { confirmLockout: true })`) or `503 unique_kind_lockout_check_failed`.
    */
   contacts?: { unique_kinds?: UniqueContactKind[] | null };
+  /**
+   * ADR-126 / SPEC §16.10: passkey settings. A partial object patches only the keys it names.
+   * Changing a set `rp_id` answers `409 passkey_rp_id_orphans`; re-send with
+   * `updateConfig(…, { confirmOrphans: N })`.
+   */
+  passkeys?: PasskeysConfig;
+}
+
+/** swagger `PasskeysConfig`. `enabled` null or absent = ON. */
+export interface PasskeysConfig {
+  enabled?: boolean | null;
+  /** Chosen only from `passkeyRpCandidates`; "" empties it (an RP ID change). */
+  rp_id?: string;
+  attestation?: "none" | "required";
+  /** Applies only when `attestation` is `"required"`; stored but ignored under `none`. */
+  aaguid_allow_list?: string[];
+}
+
+/** `source` of a passkey RP-ID candidate. */
+export type PasskeyRpSource = "domain_mapping" | "hosted_subdomain" | "hosted_apex";
+
+export interface PasskeyRpCandidate {
+  rp_id: string;
+  source: PasskeyRpSource;
+}
+
+export interface PasskeyAuthenticatorModels {
+  listVersion: string;
+  models: { aaguid: string; name: string }[];
+}
+
+export interface RelatedOrigin {
+  origin: string;
+  status: "pending" | "served" | "not_served";
+  checked_at?: string;
+  failure?: string;
+}
+
+/** The related-origins answers (read, PUT, check). `well_known_json` is absent/null while no RP ID is set. */
+export interface RelatedOriginsResponse {
+  origins: RelatedOrigin[];
+  well_known_json?: { origins: string[] } | null;
 }
 
 /** A contact kind that can identify a person in a realm (ADR-117). */
@@ -480,6 +582,7 @@ export type RealmConfigView = Omit<
   | "phone_otp"
   | "email_otp"
   | "contacts"
+  | "passkeys"
   | "mfa_policy"
   | "session_eviction_policy"
   | "signing_key_rotation_mode"
@@ -499,6 +602,8 @@ export type RealmConfigView = Omit<
   contacts?: { unique_kinds: UniqueContactKind[] };
   /** Absent from an older issuer. Read side only; the patch has no such field. */
   user_api_keys?: UserApiKeysConfigView;
+  /** Absent from an issuer older than the passkeys release. */
+  passkeys?: PasskeysConfig;
 };
 
 /** The realm's user-API-key policy as read (issuer `user_api_key_config.go`). */
