@@ -15,6 +15,20 @@ that affect every SDK at once are recorded under a shared heading.
 - Middleware: `handleLogin` accepts `method: "passkey"`; opt-in `PasskeyLoginOptionsPath` / `MFAPasskeyOptionsPath` (no default); the MFA-verify route forwards `ceremonyId` + `credential`; login and MFA-verify answers carry `recovery_codes`, `recovery_codes_emailed`, `passkey_reenrol_suggested` when present.
 - `realmid.PasskeyHandlers(realm, opts)` (Go only): the five browser routes at `DefaultPasskeyPaths`.
 
+### go — delink, update-user and hard-reject (SPEC §16.1, §3.1; issuer ADR-126 D10)
+
+#### Breaking
+
+- `UsersClient.DelinkContact` is now `(ctx, tenantID, userID, contactID string, reason DelinkReason, method string)`: both new arguments are REQUIRED, no defaults, sent as `{"reason","method"}`. The SDK does not check `method` against the contact's bindings.
+- `TenantsClient.UpdateUserContact` returns `*UpdateContactResult` (`User`, `PasskeysRevoked`, `SessionsRevoked`, `Disowned`) instead of `*User` (owner ruling 2026-11-30); read the user at `.User`.
+
+#### Added
+
+- `DelinkReason` and `DelinkReasonNotThisPerson`; `DisownedLogin{Method, ProviderUID}`; `DelinkContactResult` gains `Reason`, `PasskeysRevoked`, `SessionsRevoked`, `Disowned` (nil on the issuer's no-op).
+- `UpdateContactInput.Reason` (optional); `UpdateContactResult.Disowned` is empty, never nil, when no reason was sent.
+- `DriftRejectResult` gains `PasskeysRevoked` and `SessionsRevoked` (hard reject).
+- Registered, not typed, codes `ErrCodeReasonRequired`, `ErrCodeInvalidReason`, `ErrCodeDelinkMethodRequired`, `ErrCodeDelinkMethodNotLinkable`.
+
 > **Tag forms — read this before `go get`.** The Go module is a
 > subdirectory module (`github.com/Realm-ID/sdk/go`), so its release
 > tags MUST use the **slash** form `go/vX.Y.Z` — that is the only form
