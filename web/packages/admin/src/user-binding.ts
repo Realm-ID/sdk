@@ -55,7 +55,6 @@ export class AdminUsersClient extends UsersClient {
    * bind on the next verified login. The explicit owner action that unblocks a
    * `contact_admin_required` login. Owner/admin only. Idempotent.
    */
-  // @ts-ignore TS2416: deliberately adds a REQUIRED 4th argument to the bundled base's signature (SPEC §16.1).
   async delinkContact(
     tenantId: string,
     userId: string,
@@ -95,7 +94,6 @@ export class AdminUsersClient extends UsersClient {
    * (the User fields beside `passkeys_revoked`, `sessions_revoked`, `disowned`), so `user` is built from
    * the flat object; a missing or null `disowned` becomes `[]`.
    */
-  // @ts-ignore TS2416: deliberately widens the bundled base's `Promise<User>` (owner ruling 2026-11-30).
   async updateContact(
     tenantId: string,
     userId: string,

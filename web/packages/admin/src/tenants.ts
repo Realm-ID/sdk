@@ -49,7 +49,6 @@ export interface AdminTransferOwnerOptions {
 }
 
 export class AdminTenantsClient extends TenantsClient {
-  // @ts-ignore TS2416: AdminUsersClient deliberately changes updateContact/delinkContact (SPEC §16.1).
   declare readonly users: AdminUsersClient;
   declare readonly driftReviews: AdminDriftReviewsClient;
 
