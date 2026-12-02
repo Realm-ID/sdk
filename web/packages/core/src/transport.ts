@@ -1,4 +1,4 @@
-import { RealmError, classifyHttpStatus, extractMessage, pluckPath, DEFAULT_CODE_PATHS } from "./errors.js";
+import { RealmError, classifyHttpStatus, classifyKeepingServerCode, extractMessage, pluckPath, DEFAULT_CODE_PATHS } from "./errors.js";
 import type { CSRFConfig, Endpoints, GateCode, GateRule, RealmConfig } from "./types.js";
 import { DEFAULT_ENDPOINTS } from "./types.js";
 
@@ -13,6 +13,8 @@ export interface TransportOptions {
   headers?: Record<string, string>;
   /** When set, do not throw on these matching gate rules — return them as a typed RealmError to the caller. */
   gates?: GateRule[];
+  /** Passkey sign-in / MFA / enrol calls (SPEC §16.7): an unmapped server code survives as `error.code`. */
+  keepServerCode?: boolean;
   /** Default true. POST/PUT/PATCH/DELETE inject the CSRF header (if configured). */
   applyCsrf?: boolean;
 }
@@ -95,7 +97,7 @@ export class Transport {
     }
 
     if (!res.ok) {
-      const code = classifyHttpStatus(res.status, parsed);
+      const code = opts.keepServerCode ? classifyKeepingServerCode(res.status, parsed) : classifyHttpStatus(res.status, parsed);
       const msg = extractMessage(parsed) || `${method} ${path} → ${res.status}`;
       throw new RealmError(code, msg, res.status, parsed);
     }

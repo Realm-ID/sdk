@@ -736,3 +736,75 @@ test("SPEC16_7 Endpoints: DEFAULT_ENDPOINTS gains the seven per-call passkey key
   assert.equal(d.passkeyList, "/passkeys");
   assert.equal(d.passkeyItem, "/passkeys");
 });
+
+// ---------------------------------------------------------------- server code kept (SPEC §16.7, owner ruling 2026-12-02)
+
+const kept = (code: string, status: number) => ({ status, body: { error: { code, message: "m" } } });
+
+for (const [code, status] of [["passkey_needs_fresh_sign_in", 403], ["passkeys_disabled", 403], ["passkey_rp_id_unset", 409], ["passkey_origins_unset", 409], ["passkey_not_offered", 400]] as const) {
+  test(`SPEC16_7_server_code_kept: passkeys.signIn options refusal ${code} (${status}) keeps the server's code`, async () => {
+    const b = installBrowser();
+    const { realm } = realmWith((c) => (pathOf(c) === "/passkey/login/options" ? kept(code, status) : std(c)));
+    try {
+      await assert.rejects(() => realm.passkeys.signIn(), (e: any) => e instanceof sdk.RealmError && e.code === code && e.status === status);
+    } finally { realm.close(); b.restore(); }
+  });
+}
+
+test("SPEC16_7_server_code_kept: passkeys.signIn login-tail refusal keeps an unlisted server code", async () => {
+  const b = installBrowser();
+  const { realm } = realmWith((c) => (pathOf(c) === "/login" ? kept("passkeys_disabled", 403) : std(c)));
+  try {
+    await assert.rejects(() => realm.passkeys.signIn(), (e: any) => e.code === "passkeys_disabled" && e.status === 403);
+  } finally { realm.close(); b.restore(); }
+});
+
+test("SPEC16_7_server_code_kept: mfa.verifyPasskey options and verify refusals keep an unlisted server code", async () => {
+  for (const at of ["/mfa/passkey/options", "/mfa/verify"]) {
+    const b = installBrowser();
+    const { realm } = realmWith((c) => (pathOf(c) === "/login" && c.body?.method === "google" ? MFA_412 : pathOf(c) === at ? kept("passkey_needs_fresh_sign_in", 403) : std(c)));
+    try {
+      await assert.rejects(() => realm.login({ method: "google", providerToken: "g" }), (e: any) => e.code === "mfa_required");
+      await assert.rejects(() => realm.mfa.verifyPasskey(), (e: any) => e.code === "passkey_needs_fresh_sign_in" && e.status === 403, at);
+    } finally { realm.close(); b.restore(); }
+  }
+});
+
+test("SPEC16_7_server_code_kept: mfa.enrollPasskey options and verify refusals keep an unlisted server code", async () => {
+  for (const at of ["/mfa/enroll/passkey/options", "/mfa/verify"]) {
+    const b = installBrowser();
+    const { realm } = realmWith((c) => {
+      const p = pathOf(c);
+      if (p === at) return kept("passkey_needs_fresh_sign_in", 403);
+      if (p === "/mfa/enroll/passkey/options") return { body: { ...OPTIONS, ceremonyId: "ce", challengeToken: "enrol-chal" } };
+      return std(c);
+    });
+    try {
+      await realm.ready();
+      await assert.rejects(() => realm.mfa.enrollPasskey({ sessionToken: "PENDING", tenantId: "t1" }), (e: any) => e.code === "passkey_needs_fresh_sign_in" && e.status === 403, at);
+    } finally { realm.close(); b.restore(); }
+  }
+});
+
+test("SPEC16_7_server_code_kept: codes the SDK already maps are unchanged (token_stale, session_expired, passkey_wrong_org, bare 403)", async () => {
+  const cases: Array<[number, unknown, string]> = [
+    [401, { error: { code: "token_stale", message: "m" } }, "token_stale"],
+    [401, { error: { code: "whatever", message: "session expired" } }, "session_expired"],
+    [403, { error: { code: "passkey_wrong_org", message: "m" } }, "passkey_wrong_org"],
+    [403, { error: { message: "no code" } }, "forbidden"],
+  ];
+  for (const [status, body, want] of cases) {
+    const b = installBrowser();
+    const { realm } = realmWith((c) => (pathOf(c) === "/passkey/login/options" ? { status, body } : std(c)));
+    try {
+      await assert.rejects(() => realm.passkeys.signIn(), (e: any) => e.code === want, want);
+    } finally { realm.close(); b.restore(); }
+  }
+});
+
+test("SPEC16_7_server_code_kept: a non-passkey call keeps the status classification (provider login, 403 unlisted code)", async () => {
+  const { realm } = realmWith((c) => (pathOf(c) === "/login" ? kept("some_other_code", 403) : std(c)));
+  try {
+    await assert.rejects(() => realm.login({ method: "google", providerToken: "g" }), (e: any) => e.code === "forbidden");
+  } finally { realm.close(); }
+});

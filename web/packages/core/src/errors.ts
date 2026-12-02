@@ -138,6 +138,25 @@ export function classifyHttpStatus(status: number, body?: unknown): ErrorCode {
   return "unknown";
 }
 
+/** The classifications `classifyHttpStatus` falls back to from the STATUS alone; a body code may replace these. */
+const STATUS_ONLY_CODES: readonly ErrorCode[] = ["unauthorized", "forbidden", "tenant_not_found", "bad_request", "server_error", "unknown"];
+
+/**
+ * `classifyHttpStatus`, except that a server code the SDK has no mapping for survives (SPEC §16.7):
+ * when the status classification is only a status-class fallback and the body carries its own string
+ * code, that code is the answer. Codes the SDK already maps (token_stale, session_*, PASSKEY_CODES)
+ * are untouched. Used by the passkey sign-in, MFA and enrol calls only.
+ */
+export function classifyKeepingServerCode(status: number, body?: unknown): ErrorCode {
+  const base = classifyHttpStatus(status, body);
+  if (!STATUS_ONLY_CODES.includes(base)) return base;
+  for (const path of DEFAULT_CODE_PATHS) {
+    const wire = pluckPath(body, path);
+    if (typeof wire === "string" && wire.length > 0) return wire as ErrorCode;
+  }
+  return base;
+}
+
 export function extractMessage(body: unknown): string {
   if (!body || typeof body !== "object") return "";
   const b = body as Record<string, unknown>;

@@ -508,11 +508,12 @@ export class Realm {
     return this.loginVia("/auth/invitations/accept", wire, { method: "password" });
   }
 
-  private async loginVia(endpoint: string, wireBody: unknown, req: LoginRequest): Promise<LoginResponse> {
+  private async loginVia(endpoint: string, wireBody: unknown, req: LoginRequest, keepServerCode = false): Promise<LoginResponse> {
     try {
       const res = await this.transport.request<unknown>("POST", endpoint, {
         body: wireBody,
         gates: this.gates,
+        keepServerCode,
       });
       const body = this.adaptLogin(res.body, res.status, res.headers);
       return this.handleLoginResponse(body);
@@ -719,6 +720,7 @@ export class Realm {
       const res = await this.transport.request<unknown>("POST", this.transport.endpoints.mfaVerify, {
         body: wireBody,
         gates: this.gates,
+        keepServerCode: true,
       });
       const adapted = this.adaptLogin(res.body, res.status, res.headers);
       this.mfaPending = null;
@@ -756,6 +758,7 @@ export class Realm {
       const res = await this.transport.request<unknown>("POST", this.transport.endpoints.mfaVerify, {
         body: wireBody,
         gates: this.gates,
+        keepServerCode: true,
         accessToken: o.sessionToken,
       });
       const raw = (res.body ?? {}) as Record<string, unknown>;
@@ -913,6 +916,7 @@ export class Realm {
     const res = await this.transport.request<unknown>("POST", this.transport.endpoints[key], {
       body: ra ? ra(canonical) : canonical,
       gates: this.gates,
+      keepServerCode: true,
       accessToken,
       signal,
     });
@@ -922,7 +926,7 @@ export class Realm {
 
   private finishPasskeyLogin(ceremonyId: string, credential: unknown, tenantId?: string): Promise<LoginResponse> {
     const req: LoginRequest = { method: "passkey", ceremonyId, credential, ...(tenantId ? { tenantId } : {}) };
-    return this.loginVia(this.loginEndpoint, this.requestAdapters.login ? this.requestAdapters.login(req) : req, req);
+    return this.loginVia(this.loginEndpoint, this.requestAdapters.login ? this.requestAdapters.login(req) : req, req, true);
   }
 
   /** A session-bearing JSON call through `this.fetch`: bearer, refresh-on-401 and the step-up wrapper. */
