@@ -293,7 +293,18 @@ test("SPEC16_4_opt_in_routes: off without a configured path; on forwards the IP;
     "/auth/login": () => loginBody(),
   });
   const off = await mw(realm, "/passkey/login/options", {});
-  assert.equal(off.fell, true, "route must be OFF with no configured path");
+  // Route OFF with no configured path: not served as a passkey route (the issuer is never asked) and the
+  // answer is exactly what the same middleware gives an arbitrary unconfigured path. (Not `fell`: the ts
+  // middleware answers 401 to any non-exempt unauthenticated request rather than calling next().)
+  const control = await mw(realm, "/not-a-route", {});
+  const offMfa = await mw(realm, "/mfa/passkey/options", { challengeToken: "chal" });
+  const begins = () => calls.filter((c) => c.path === "/auth/passkeys/login/begin" || c.path === "/auth/mfa/passkey/begin").length;
+  assert.equal(begins(), 0, "route must be OFF with no configured path");
+  for (const r of [off, offMfa]) {
+    assert.equal(r.res.statusCode, control.res.statusCode, "route must be OFF with no configured path");
+    assert.equal(r.res.body, control.res.body);
+    assert.equal(r.fell, control.fell);
+  }
 
   const on = { passkeyLoginOptionsPath: "/passkey/login/options", mfaPasskeyOptionsPath: "/mfa/passkey/options" };
   const a = await mw(realm, "/passkey/login/options", { tenantId: "t1" }, on);
