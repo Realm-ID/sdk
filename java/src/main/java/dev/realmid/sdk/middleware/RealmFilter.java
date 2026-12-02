@@ -14,6 +14,9 @@ import dev.realmid.sdk.auth.LoginMintException;
 import dev.realmid.sdk.auth.MFAVerifyRequest;
 import dev.realmid.sdk.auth.RedeemRecoveryCodeRequest;
 import dev.realmid.sdk.auth.RefreshHandedOverException;
+import dev.realmid.sdk.passkeys.MFAPasskeyOptionsRequest;
+import dev.realmid.sdk.passkeys.PasskeyCeremony;
+import dev.realmid.sdk.passkeys.PasskeyLoginOptionsRequest;
 import dev.realmid.sdk.session.RefreshOutcome;
 import dev.realmid.sdk.auth.Session;
 import dev.realmid.sdk.auth.TokenRequest;
@@ -108,6 +111,12 @@ public class RealmFilter implements Filter {
                 && refuseOrigin(req, res)) {
             return;
         }
+        // The two opt-in passkey ceremony routes (SPEC 16.4) are Origin-guarded like the other anonymous ingress.
+        boolean pkLogin = "POST".equals(method) && optIn(cfg.passkeyLoginOptionsPath) && ingressMatch(req, path, "passkeyLoginOptionsPath", cfg.passkeyLoginOptionsPath);
+        boolean pkMfa = "POST".equals(method) && optIn(cfg.mfaPasskeyOptionsPath) && ingressMatch(req, path, "mfaPasskeyOptionsPath", cfg.mfaPasskeyOptionsPath);
+        if ((pkLogin || pkMfa) && refuseOrigin(req, res)) return;
+        if (pkLogin) { handlePasskeyLoginOptions(req, res); return; }
+        if (pkMfa) { handleMfaPasskeyOptions(req, res); return; }
 
         // 2-5. Auth ingress.
         if ("POST".equals(method) && ingressMatch(req, path, "loginPath", cfg.loginPath)) { handleLogin(req, res); return; }
@@ -289,13 +298,21 @@ public class RealmFilter implements Filter {
         String providerToken = String.valueOf(body.getOrDefault("provider_token",
                 body.getOrDefault("providerToken", "")));
         try {
-            Session s = cfg.realm.auth().login(new LoginRequest(method, providerToken, null));
+            LoginRequest lr = new LoginRequest(method, providerToken, null);
+            if ("passkey".equals(method)) {
+                // SPEC 16.4: dispatches to passkeyLogin through the same login path.
+                JsonNode cred = bodyNode(req, "credential");
+                lr = LoginRequest.passkey(stringField(body, "ceremonyId", "ceremony_id"), cred)
+                        .withTenantId(stringField(body, "tenantId", "tenant_id"));
+            }
+            Session s = cfg.realm.auth().login(lr);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("access_token", s.accessToken());
             out.put("expires_in", s.expiresIn());
             out.put("user", s.user());
             out.put("tenants", s.tenants());
             out.put("org_session_mode", orgSessionMode(s.accessToken()));
+            passkeyResponseFields(out, s);
             deliverRefresh(res, out, s.refreshToken());
             sendJson(res, 200, out);
         } catch (RealmException e) {
@@ -647,6 +664,11 @@ public class RealmFilter implements Filter {
         if (ct == null) ct = body.get("challengeToken");
         String challenge = ct == null ? "" : String.valueOf(ct);
         String code = String.valueOf(body.getOrDefault("code", ""));
+        // SPEC 16.4: forward ceremonyId + credential (opaque JSON); an empty code is dropped when a credential is present.
+        final String ceremonyId = stringField(body, "ceremonyId", "ceremony_id");
+        final JsonNode credential = recovery ? null : bodyNode(req, "credential");
+        final String bodyMethod = body.get("method") instanceof String m && !m.isEmpty() && credential != null ? m : null;
+        final boolean emailCodes = !recovery && Boolean.TRUE.equals(body.get("emailRecoveryCodes"));
         List<String> candidates = readRefreshCandidates(req);
         if (cfg.tokenDelivery == TokenDelivery.BODY) {
             Object br = body.get("refresh_token");
@@ -676,7 +698,9 @@ public class RealmFilter implements Filter {
                 // same 10 s budget as refresh. Partner hooks still run on this thread.
                 s = Detached.bounded(Duration.ofSeconds(MINT_BOUND_SECONDS), () -> recovery
                         ? cfg.realm.auth().redeemRecoveryCode(RedeemRecoveryCodeRequest.of(challenge, code).withOnBehalfOfIp(ip))
-                        : cfg.realm.auth().mfaVerify(MFAVerifyRequest.of(challenge, code).withOnBehalfOfIp(ip)));
+                        : cfg.realm.auth().mfaVerify(MFAVerifyRequest.of(challenge, credential != null ? null : code)
+                                .withMethod(bodyMethod).withCeremonyId(ceremonyId).withCredential(credential)
+                                .withEmailRecoveryCodes(emailCodes).withOnBehalfOfIp(ip)));
             } catch (LoginMintException e) {
                 // The issuer rotated, then the derived-claims mint failed: the rotation already
                 // happened, so a waiting refresh must adopt the new token, and the client keeps it.
@@ -712,6 +736,7 @@ public class RealmFilter implements Filter {
             out.put("tenants", s.tenants());
             out.put("org_session_mode", orgSessionMode(s.accessToken()));
             if (recovery) out.put("reenroll_required", s.reenrollRequired());
+            else passkeyResponseFields(out, s);
             deliverRefresh(res, out, s.refreshToken());
             sendJson(res, 200, out);
         } catch (RealmException e) {
@@ -852,6 +877,74 @@ public class RealmFilter implements Filter {
         return all.isEmpty() ? null : all.get(0);
     }
 
+    /** Opt-in: an unset path matches nothing, not the empty path. */
+    private static boolean optIn(String path) { return path != null && !path.isEmpty(); }
+
+    private static final String BODY_TREE_ATTR = "dev.realmid.sdk.middleware.bodyTree";
+
+    /** One top-level key of the body {@link #readJson} parsed, as JSON; null when absent or JSON null. */
+    private static JsonNode bodyNode(HttpServletRequest req, String key) {
+        Object t = req.getAttribute(BODY_TREE_ATTR);
+        if (!(t instanceof JsonNode tree)) return null;
+        JsonNode v = tree.get(key);
+        return v == null || v.isNull() ? null : v;
+    }
+
+    private static String stringField(Map<String, Object> body, String... keys) {
+        for (String k : keys) {
+            if (body.get(k) instanceof String s && !s.isEmpty()) return s;
+        }
+        return "";
+    }
+
+    /** SPEC 16.4: the passkey-specific answers on a login or MFA-verify body, only when present. */
+    private static void passkeyResponseFields(Map<String, Object> out, Session s) {
+        if (s.recoveryCodes() != null && !s.recoveryCodes().isEmpty()) out.put("recovery_codes", s.recoveryCodes());
+        if (s.recoveryCodesEmailed() != null) out.put("recovery_codes_emailed", s.recoveryCodesEmailed());
+        if (s.passkeyReenrolSuggested()) out.put("passkey_reenrol_suggested", true);
+    }
+
+    /** The BFF-to-browser camelCase shape of a passkey ceremony (SPEC 16.4); publicKey is not re-cased. */
+    private static Map<String, Object> ceremonyBody(PasskeyCeremony c) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ceremonyId", c.ceremonyId());
+        out.put("publicKey", c.publicKey());
+        out.put("expiresAt", c.expiresAt() == null ? null : c.expiresAt().toString());
+        if (c.mfaChallengeToken() != null && !c.mfaChallengeToken().isEmpty()) out.put("mfaChallengeToken", c.mfaChallengeToken());
+        return out;
+    }
+
+    private String endUserIp(HttpServletRequest req) {
+        return cfg.clientIp != null ? cfg.clientIp.apply(req) : req.getRemoteAddr();
+    }
+
+    /** Serves passkeyLoginOptionsPath: anonymous, forwards the end user's IP. */
+    private void handlePasskeyLoginOptions(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        Map<String, Object> body = readJson(req);
+        try {
+            PasskeyCeremony c = cfg.realm.auth().passkeyLoginOptions(PasskeyLoginOptionsRequest.of()
+                    .withTenantId(stringField(body, "tenantId", "tenant_id")).withOnBehalfOfIp(endUserIp(req)));
+            sendJson(res, 200, ceremonyBody(c));
+        } catch (RealmException e) {
+            relayRetryAfter(res, e);
+            sendError(res, relayStatus(e), e.getCode().wire(), e.getMessage(), e.getDetails());
+        }
+    }
+
+    /** Serves mfaPasskeyOptionsPath: authorised by the challenge token in the body. */
+    private void handleMfaPasskeyOptions(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        Map<String, Object> body = readJson(req);
+        try {
+            PasskeyCeremony c = cfg.realm.auth().mfaPasskeyOptions(MFAPasskeyOptionsRequest
+                    .of(stringField(body, "challengeToken", "challenge_token", "mfa_challenge_token"))
+                    .withOnBehalfOfIp(endUserIp(req)));
+            sendJson(res, 200, ceremonyBody(c));
+        } catch (RealmException e) {
+            relayRetryAfter(res, e);
+            sendError(res, relayStatus(e), e.getCode().wire(), e.getMessage(), e.getDetails());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> readJson(HttpServletRequest req) throws IOException {
         BufferedReader r = req.getReader();
@@ -864,6 +957,8 @@ public class RealmFilter implements Filter {
         try {
             JsonNode node = mapper.readTree(sb.toString());
             if (node == null || !node.isObject()) return new LinkedHashMap<>();
+            // Kept so an opaque WebAuthn `credential` reaches the issuer as parsed JSON, not re-typed through a Map.
+            req.setAttribute(BODY_TREE_ATTR, node);
             return mapper.convertValue(node, Map.class);
         } catch (IOException e) {
             return new LinkedHashMap<>();

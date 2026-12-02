@@ -22,6 +22,9 @@ public final class MiddlewareConfig {
     final String mfaVerifyPath;
     /** SPEC 10.1 step 5a: the recovery-code route. NO default; null or empty = route off. */
     final String recoveryPath;
+    /** SPEC 16.4: the passkey ceremony-start routes. NO default; null or empty = route off. */
+    final String passkeyLoginOptionsPath;
+    final String mfaPasskeyOptionsPath;
     /** The end user's IP for X-On-Behalf-Of-IP on MFA verify/recovery (SPEC 10.1 steps 5, 5a); null = getRemoteAddr(). */
     final Function<jakarta.servlet.http.HttpServletRequest, String> clientIp;
     final TokenDelivery tokenDelivery;
@@ -68,6 +71,8 @@ public final class MiddlewareConfig {
         this.refreshPath = b.refreshPath;
         this.mfaVerifyPath = b.mfaVerifyPath;
         this.recoveryPath = b.recoveryPath;
+        this.passkeyLoginOptionsPath = b.passkeyLoginOptionsPath;
+        this.mfaPasskeyOptionsPath = b.mfaPasskeyOptionsPath;
         this.clientIp = b.clientIp;
         this.tokenDelivery = b.tokenDelivery;
         this.originEnforcement = b.originEnforcement;
@@ -89,6 +94,10 @@ public final class MiddlewareConfig {
     public String mfaVerifyPath() { return mfaVerifyPath; }
     /** The recovery-code route, or null when it is off (the default). */
     public String recoveryPath() { return recoveryPath; }
+    /** The passkey login-options route, or null when it is off (the default). */
+    public String passkeyLoginOptionsPath() { return passkeyLoginOptionsPath; }
+    /** The MFA passkey-options route, or null when it is off (the default). */
+    public String mfaPasskeyOptionsPath() { return mfaPasskeyOptionsPath; }
     /** The end-user IP hook, or null for the container's {@code getRemoteAddr()}. */
     public Function<jakarta.servlet.http.HttpServletRequest, String> clientIp() { return clientIp; }
     public TokenDelivery tokenDelivery() { return tokenDelivery; }
@@ -109,6 +118,8 @@ public final class MiddlewareConfig {
         private String refreshPath = "/token";
         private String mfaVerifyPath = "/mfa/verify";
         private String recoveryPath;
+        private String passkeyLoginOptionsPath;
+        private String mfaPasskeyOptionsPath;
         private Function<jakarta.servlet.http.HttpServletRequest, String> clientIp;
         private TokenDelivery tokenDelivery = TokenDelivery.COOKIE;
         private OriginEnforcement originEnforcement = OriginEnforcement.AUTO;
@@ -174,6 +185,18 @@ public final class MiddlewareConfig {
          * route it never asked for. Takes the same per-session lock as the MFA-verify route.
          */
         public Builder recoveryPath(String v) { this.recoveryPath = v; return this; }
+        /**
+         * Mounts the passkey login-options route (SPEC 16.4). OPT-IN with NO default (the recoveryPath
+         * precedent): an anonymous ceremony-minting route is exactly what a partner that does not use
+         * passkeys must not get unasked. Partners SHOULD use {@code /passkey/login/options}. Forwards the
+         * end user's IP ({@link #clientIp}); answered without a bearer.
+         */
+        public Builder passkeyLoginOptionsPath(String v) { this.passkeyLoginOptionsPath = v; return this; }
+        /**
+         * Mounts the MFA passkey-options route (SPEC 16.4). OPT-IN with NO default; partners SHOULD use
+         * {@code /mfa/passkey/options}. Authorised by the challenge token in the body.
+         */
+        public Builder mfaPasskeyOptionsPath(String v) { this.mfaPasskeyOptionsPath = v; return this; }
         /**
          * The END USER's IP, forwarded as {@code X-On-Behalf-Of-IP} on the MFA verify and recovery
          * calls (SPEC 10.1 steps 5, 5a) so the issuer's per-IP limiter counts the user, not this

@@ -367,6 +367,8 @@ public final class HttpTransport {
         if (code == ErrorCode.DEVICE_APPROVAL_NOT_ALLOWED) {
             return new dev.realmid.sdk.DeviceApprovalNotAllowedException(message, status, details);
         }
+        RealmException pk = RealmException.passkeyTyped(code, message, status, details);
+        if (pk != null) return pk;
         return new RealmException(code, message, status, details, null, retryAfter);
     }
 

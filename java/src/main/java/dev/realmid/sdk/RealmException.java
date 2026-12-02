@@ -74,6 +74,27 @@ public class RealmException extends RuntimeException {
         }
     }
 
+    /**
+     * The typed passkey exception for {@code code} (SPEC 3.1), or null when the code is not one of
+     * the four typed ones. Used where the HTTP error is built AND where a replayed refresh outcome
+     * rebuilds an error from its code alone, so {@code instanceof} holds for the loser of a refresh race.
+     */
+    public static RealmException passkeyTyped(ErrorCode code, String message, int httpStatus, Map<String, Object> details) {
+        if (code == ErrorCode.PASSKEY_SECOND_FACTOR_ONLY) {
+            return new dev.realmid.sdk.passkeys.PasskeySecondFactorOnlyException(message, httpStatus, details);
+        }
+        if (code == ErrorCode.PASSKEY_SIGN_IN_DISABLED) {
+            return new dev.realmid.sdk.passkeys.PasskeySignInDisabledException(message, httpStatus, details);
+        }
+        if (code == ErrorCode.PASSKEY_ALREADY_REGISTERED) {
+            return new dev.realmid.sdk.passkeys.PasskeyAlreadyRegisteredException(message, httpStatus, details);
+        }
+        if (code == ErrorCode.PASSKEY_WRONG_ORG) {
+            return new dev.realmid.sdk.passkeys.PasskeyWrongOrgException(message, httpStatus, details);
+        }
+        return null;
+    }
+
     public ErrorCode getCode() { return code; }
 
     /** 0 if not network-originated. */

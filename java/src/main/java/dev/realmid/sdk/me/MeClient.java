@@ -38,7 +38,13 @@ public final class MeClient {
     public MeClient(HttpTransport http, Consumer<String> sessionRevoker) {
         this.http = http;
         this.sessionRevoker = sessionRevoker;
+        this.passkeys = new dev.realmid.sdk.passkeys.PasskeysClient(http);
     }
+
+    private final dev.realmid.sdk.passkeys.PasskeysClient passkeys;
+
+    /** The caller's own passkey self-service (SPEC 16.3). */
+    public dev.realmid.sdk.passkeys.PasskeysClient passkeys() { return passkeys; }
 
     /**
      * Sets or changes the signed-in member's own password — {@code PUT /me/password} (ADR-104

@@ -11,6 +11,11 @@ import dev.realmid.sdk.http.HttpTransport;
 import dev.realmid.sdk.pagination.Page;
 import dev.realmid.sdk.pagination.PageReader;
 import dev.realmid.sdk.pagination.Paginated;
+import dev.realmid.sdk.passkeys.MFAEnrollPasskeyRequest;
+import dev.realmid.sdk.passkeys.MFAPasskeyOptionsRequest;
+import dev.realmid.sdk.passkeys.PasskeyCeremony;
+import dev.realmid.sdk.passkeys.PasskeyLoginOptionsRequest;
+import dev.realmid.sdk.passkeys.PasskeyLoginRequest;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -192,6 +197,11 @@ public final class AuthClient {
      * return value.
      */
     public Session login(LoginRequest req) {
+        if ("passkey".equals(req.method())) {
+            // SPEC 16.3: login with method "passkey" IS passkeyLogin (same tail).
+            return passkeyLogin(PasskeyLoginRequest.of(req.ceremonyId(), req.credential())
+                    .withTenantId(req.tenantId()).withOrigin(req.origin()).withDeviceName(req.deviceName()));
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("realm_id", realmId);
         // ADR-051: the issuer's loginReq reads grant_type/provider/token —
@@ -638,6 +648,13 @@ public final class AuthClient {
      * SPEC §4.2: once the held token differs from the one the caller sent, every error carries it
      * ({@link RefreshHandedOverException}), except a token-level one (refresh_invalid, any 401).
      */
+    /** A stored refresh outcome rebuilt as an error; the typed passkey exception is re-derived from the code (SPEC 3.1). */
+    private static RealmException replayed(ErrorCode code, dev.realmid.sdk.session.RefreshOutcome oc) {
+        ErrorCode c = code == null ? ErrorCode.SERVER_ERROR : code;
+        RealmException typed = RealmException.passkeyTyped(c, oc.message(), oc.status(), oc.details());
+        return typed != null ? typed : new RealmException(c, oc.message(), oc.status(), oc.details());
+    }
+
     private static RuntimeException carryAfterHandOver(RuntimeException e, String sent, String held) {
         if (held == null || held.isEmpty() || held.equals(sent)) return e;
         if (e instanceof RefreshSupersededException || e instanceof RefreshHandedOverException) return e;
@@ -770,8 +787,7 @@ public final class AuthClient {
             // request gets the error WITH the token; another request retries on the live token.
             if (fp.equals(oc.fp())) {
                 ErrorCode code = ErrorCode.fromWire(oc.code());
-                throw new RefreshHandedOverException(new RealmException(
-                        code == null ? ErrorCode.SERVER_ERROR : code, oc.message(), oc.status(), oc.details()),
+                throw new RefreshHandedOverException(replayed(code, oc),
                         oc.refreshToken(), oc.accessToken());
             }
             next[0] = oc.refreshToken();
@@ -780,7 +796,7 @@ public final class AuthClient {
         if (!oc.ok()) {
             if (fp.equals(oc.fp()) || tokenLevel(oc)) {
                 ErrorCode code = ErrorCode.fromWire(oc.code());
-                throw new RealmException(code == null ? ErrorCode.SERVER_ERROR : code, oc.message(), oc.status(), oc.details());
+                throw replayed(code, oc);
             }
             // Another request's shape-specific failure says nothing about this one. Every issuer
             // 4xx on /auth/token is returned before the rotation is written, so the token is still
@@ -939,8 +955,22 @@ public final class AuthClient {
         // [mfa_challenge_token, code]). Go (sdk/go/auth.go) and TS
         // (sdk/ts/src/auth.ts) send the same key.
         body.put("mfa_challenge_token", req.challengeToken());
-        body.put("code", req.code());
-        body.put("method", req.method() == null ? "totp" : req.method());
+        boolean hasCred = req.credential() != null && !req.credential().isNull() && !req.credential().isMissingNode();
+        String method = req.method() == null || req.method().isEmpty() ? (hasCred ? "passkey" : "totp") : req.method();
+        boolean hasCode = req.code() != null && !req.code().isEmpty();
+        if ((hasCred && hasCode) || ("passkey".equals(method) && !hasCred)) {
+            throw new RealmException(ErrorCode.BAD_REQUEST,
+                    "mfa verify: a passkey answer takes a credential and no code; a code answer takes no credential");
+        }
+        if (hasCred) {
+            body.put("method", method);
+            body.put("ceremony_id", req.ceremonyId());
+            body.put("credential", req.credential()); // JsonNode: serialised verbatim
+            if (req.emailRecoveryCodes()) body.put("email_recovery_codes", true);
+        } else {
+            body.put("code", req.code());
+            body.put("method", method);
+        }
         HttpTransport.Request r = HttpTransport.Request.of("POST", "/auth/mfa/verify").body(body);
         attachOrigin(r, req.origin());
         if (req.onBehalfOfIp() != null && !req.onBehalfOfIp().isEmpty()) r.header("x-on-behalf-of-ip", req.onBehalfOfIp());
@@ -1063,6 +1093,64 @@ public final class AuthClient {
         HttpTransport.Request r = HttpTransport.Request.of("POST", "/auth/login").body(body).noRetry();
         attachOrigin(r, req.origin());
         return finishPasswordGrant(issuer(r), req.origin());
+    }
+
+    /**
+     * SPEC 16.3: finishes a passkey sign-in via {@code POST /auth/login grant_type=passkey}. It runs the SAME
+     * tail as {@link #passwordLogin} (login, then the product-roles mint once the tenant is settled; a mint
+     * failure hands the session back as {@link LoginMintException}). Typed refusals:
+     * {@code PasskeySignInDisabledException}, {@code PasskeyWrongOrgException},
+     * {@code PasskeySecondFactorOnlyException}. A credential is single-use: it is never retried.
+     */
+    public Session passkeyLogin(PasskeyLoginRequest req) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("realm_id", realmId);
+        body.put("grant_type", "passkey");
+        body.put("ceremony_id", req.ceremonyId());
+        body.put("credential", req.credential()); // JsonNode: serialised verbatim
+        if (req.tenantId() != null && !req.tenantId().isEmpty()) body.put("tenant_id", req.tenantId());
+        HttpTransport.Request r = HttpTransport.Request.of("POST", "/auth/login").body(body).noRetry();
+        attachOrigin(r, req.origin());
+        String label = headerSafeDeviceName(req.deviceName());
+        if (!label.isEmpty()) r.header("x-device-name", label);
+        if (req.onBehalfOfIp() != null && !req.onBehalfOfIp().isEmpty()) r.header("x-on-behalf-of-ip", req.onBehalfOfIp());
+        return finishPasswordGrant(issuer(r), req.origin());
+    }
+
+    private PasskeyCeremony ceremony(String path, Map<String, Object> body, String ip, String userToken) {
+        HttpTransport.Request r = HttpTransport.Request.of("POST", path).body(body);
+        if (ip != null && !ip.isEmpty()) r.header("x-on-behalf-of-ip", ip);
+        if (userToken != null && !userToken.isEmpty()) r.header("x-user-token", userToken);
+        return http.mapper().convertValue(issuer(r), PasskeyCeremony.class);
+    }
+
+    /**
+     * SPEC 16.3: starts a passkey sign-in, {@code POST /auth/passkeys/login/begin} (anonymous: platform
+     * bearer, no actor). The options carry an EMPTY allowCredentials (discoverable credentials).
+     */
+    public PasskeyCeremony passkeyLoginOptions(PasskeyLoginOptionsRequest req) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (req.tenantId() != null && !req.tenantId().isEmpty()) body.put("tenant_id", req.tenantId());
+        return ceremony("/auth/passkeys/login/begin", body, req.onBehalfOfIp(), null);
+    }
+
+    /** SPEC 16.3: starts the passkey answer to an MFA challenge, {@code POST /auth/mfa/passkey/begin}. */
+    public PasskeyCeremony mfaPasskeyOptions(MFAPasskeyOptionsRequest req) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("mfa_challenge_token", req.challengeToken());
+        return ceremony("/auth/mfa/passkey/begin", body, req.onBehalfOfIp(), null);
+    }
+
+    /**
+     * SPEC 16.3: starts enrolling a passkey as the first MFA factor, {@code POST /auth/mfa/enroll/passkey/begin}.
+     * Like {@link #enrollMfa} it is refresh-authed (refresh token in the body, no per-session lock: it does not
+     * rotate). The answer carries an ENROLL-scoped {@code mfaChallengeToken}; finish with
+     * {@link #mfaVerify} (method "passkey", ceremonyId, credential).
+     */
+    public PasskeyCeremony mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest req) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("refresh_token", req.refreshToken());
+        return ceremony("/auth/mfa/enroll/passkey/begin", body, null, req.userToken());
     }
 
     /**

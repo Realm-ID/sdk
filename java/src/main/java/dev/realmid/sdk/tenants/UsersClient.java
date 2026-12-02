@@ -220,6 +220,18 @@ public final class UsersClient {
     }
 
     /**
+     * SPEC 16.3 (ADR-126 D10): deletes every passkey ANCHORED AT the member's row in this org and ends the
+     * sessions signed in with them ({@code POST /tenants/{tid}/users/{uid}/passkeys/revoke}; needs
+     * {@code users:manage} in {@code tenantId}). No fresh-MFA gate. Org-local, never realm-wide.
+     */
+    public dev.realmid.sdk.passkeys.PasskeyRevokeResult revokePasskeys(String tenantId, String userId) {
+        JsonNode raw = http.request(HttpTransport.Request.of(
+                "POST", "/tenants/" + enc(tenantId) + "/users/" + enc(userId) + "/passkeys/revoke")
+                .body(new LinkedHashMap<String, Object>()));
+        return http.mapper().convertValue(raw, dev.realmid.sdk.passkeys.PasskeyRevokeResult.class);
+    }
+
+    /**
      * Hand an account back (ADR-080 Part 3, POST
      * /tenants/{id}/users/{uid}/hand-back): the OLD account ({@code userId},
      * currently deactivated) is reactivated and the mistakenly-created NEW

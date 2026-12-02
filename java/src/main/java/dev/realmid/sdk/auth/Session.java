@@ -76,8 +76,27 @@ public record Session(
         // partner needs no action; exposed for audit. Never null: empty when none ended or the
         // issuer predates the field. Filled by AuthClient from the raw body, not by Jackson, so a
         // malformed value cannot fail the login (and it is never re-serialised, like Go's json:"-").
-        @JsonIgnore List<String> revokedSids
+        @JsonIgnore List<String> revokedSids,
+        // SPEC 16.2 (F4) - shown ONCE; present only when a passkey enrolment through mfaVerify became the
+        // person's first second factor. Empty when absent.
+        @JsonProperty("recovery_codes") @JsonAlias("recoveryCodes") List<String> recoveryCodes,
+        // Set only when emailRecoveryCodes was requested AND codes were issued; a non-null false means "not sent".
+        @JsonProperty("recovery_codes_emailed") @JsonAlias("recoveryCodesEmailed") Boolean recoveryCodesEmailed,
+        // SPEC 16.13 - the issuer's re-enrol signal (an orphaned passkey and no active one). false when absent.
+        @JsonProperty("passkey_reenrol_suggested") @JsonAlias("passkeyReenrolSuggested") boolean passkeyReenrolSuggested
 ) {
+
+    /** Pre-passkey constructor: no recovery codes, no re-enrol signal. */
+    public Session(String accessToken, String refreshToken, long expiresIn, long refreshExp, long idleTtl,
+                   String expiresAt, String initiatedByUserId, Map<String, Object> user, List<TenantRef> tenants,
+                   String id, String createdAt, String lastUsedAt, String userAgent, String ip, String deviceName,
+                   boolean tenantChoiceRequired, List<TenantChoice> tenantChoices, String tenantId, String role,
+                   boolean reenrollRequired, List<String> revokedSids) {
+        this(accessToken, refreshToken, expiresIn, refreshExp, idleTtl, expiresAt, initiatedByUserId, user,
+                tenants, id, createdAt, lastUsedAt, userAgent, ip, deviceName, tenantChoiceRequired,
+                tenantChoices, tenantId, role, reenrollRequired, revokedSids, null, null, false);
+    }
+
 
     /** Never prints a credential. */
     @Override
@@ -88,6 +107,7 @@ public record Session(
 
     public Session {
         revokedSids = revokedSids == null ? List.of() : List.copyOf(revokedSids);
+        recoveryCodes = recoveryCodes == null ? List.of() : List.copyOf(recoveryCodes);
     }
 
     /** Pre-R-e constructor: {@code revokedSids} is empty. */
@@ -105,7 +125,8 @@ public record Session(
     public Session withRevokedSids(List<String> sids) {
         return new Session(accessToken, refreshToken, expiresIn, refreshExp, idleTtl, expiresAt,
                 initiatedByUserId, user, tenants, id, createdAt, lastUsedAt, userAgent, ip, deviceName,
-                tenantChoiceRequired, tenantChoices, tenantId, role, reenrollRequired, sids);
+                tenantChoiceRequired, tenantChoices, tenantId, role, reenrollRequired, sids,
+                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested);
     }
 
     /** Pre-§4.3a constructor: {@code reenrollRequired} is false. */
@@ -180,7 +201,8 @@ public record Session(
         return new Session(
                 null, refreshToken, 0, refreshExp, idleTtl, expiresAt, initiatedByUserId, user, tenants, id,
                 createdAt, lastUsedAt, userAgent, ip, deviceName,
-                tenantChoiceRequired, tenantChoices, tenantId, role, reenrollRequired, revokedSids);
+                tenantChoiceRequired, tenantChoices, tenantId, role, reenrollRequired, revokedSids,
+                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested);
     }
 
     public Session withMint(TokenResponse mint, String settledTenantId) {
@@ -198,7 +220,8 @@ public record Session(
                 mint.refreshExp() != 0 ? mint.refreshExp() : refreshExp,
                 idleTtl, expiresAt, initiatedByUserId, user, tenants, id, createdAt,
                 lastUsedAt, userAgent, ip, deviceName,
-                tenantChoiceRequired, tenantChoices, settledTenantId, r, reenrollRequired, revokedSids);
+                tenantChoiceRequired, tenantChoices, settledTenantId, r, reenrollRequired, revokedSids,
+                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested);
     }
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TenantRef(
@@ -217,7 +240,19 @@ public record Session(
              * tell those two states apart, so closing the parity gap is a
              * prerequisite, not a tidy-up.
              */
-            @JsonProperty("mfa_required") @JsonAlias("mfaRequired") boolean mfaRequired) {}
+            @JsonProperty("mfa_required") @JsonAlias("mfaRequired") boolean mfaRequired,
+            /**
+             * SPEC 16.12: this org is domain-SSO, so a passkey is only a second factor here. The issuer
+             * decides; the SDK never computes it. false when absent.
+             */
+            @JsonProperty("passkey_second_factor_only") @JsonAlias("passkeySecondFactorOnly")
+            boolean passkeySecondFactorOnly) {
+
+        /** Pre-passkey constructor. */
+        public TenantRef(String id, String role, String displayName, boolean mfaRequired) {
+            this(id, role, displayName, mfaRequired, false);
+        }
+    }
 
     /** One option in the ADR-092 D5 single-tenant picker. */
     @JsonIgnoreProperties(ignoreUnknown = true)

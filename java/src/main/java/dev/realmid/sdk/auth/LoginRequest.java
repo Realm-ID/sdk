@@ -40,7 +40,31 @@ public record LoginRequest(
          * narrowing is per-org — so a multi-org key can mint in one org and be refused
          * in another. The error names the org.
          */
-        java.util.List<String> rolePermissions) {
+        java.util.List<String> rolePermissions,
+        /**
+         * SPEC 16.3 - the passkey sign-in inputs, read ONLY when {@code method} is {@code "passkey"}:
+         * {@code login} with that method IS {@code passkeyLogin}. {@code credential} is the browser's
+         * AuthenticationResponseJSON, passed through unchanged; {@code tenantId} optionally pins an org.
+         */
+        String ceremonyId,
+        com.fasterxml.jackson.databind.JsonNode credential,
+        String tenantId) {
+
+    /** Without passkey inputs. */
+    public LoginRequest(String method, String providerToken, String origin, String deviceName,
+                        java.util.List<String> rolePermissions) {
+        this(method, providerToken, origin, deviceName, rolePermissions, null, null, null);
+    }
+
+    /** A passkey sign-in as a {@code LoginRequest} (same as {@code passkeyLogin}). */
+    public static LoginRequest passkey(String ceremonyId, com.fasterxml.jackson.databind.JsonNode credential) {
+        return new LoginRequest("passkey", null, null, null, null, ceremonyId, credential, null);
+    }
+
+    /** A copy pinning the org for a passkey sign-in. */
+    public LoginRequest withTenantId(String tenantId) {
+        return new LoginRequest(method, providerToken, origin, deviceName, rolePermissions, ceremonyId, credential, tenantId);
+    }
 
     /** Never prints a credential. */
     @Override
@@ -65,11 +89,11 @@ public record LoginRequest(
 
     /** Returns a copy carrying the ADR-062 device label. */
     public LoginRequest withDeviceName(String deviceName) {
-        return new LoginRequest(method, providerToken, origin, deviceName, rolePermissions);
+        return new LoginRequest(method, providerToken, origin, deviceName, rolePermissions, ceremonyId, credential, tenantId);
     }
 
     /** Returns a copy carrying the ADR-100 role permission list. */
     public LoginRequest withRolePermissions(java.util.List<String> rolePermissions) {
-        return new LoginRequest(method, providerToken, origin, deviceName, rolePermissions);
+        return new LoginRequest(method, providerToken, origin, deviceName, rolePermissions, ceremonyId, credential, tenantId);
     }
 }
