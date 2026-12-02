@@ -7452,15 +7452,18 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   header refuses the step-up verify and its passkey options call, and a cross-origin BFF cookie is not
   sent (a same-origin one still travels). The bodies are the fixed snake-case ones, never the
   `mfaPasskeyOptions` / `mfaVerify` adapter output. Whether `realm.fetch` should apply `csrf` is open.
-- **Known limit, not yet ruled: error names on the transport calls.** The nine named passkey codes
+- **Error names on the transport calls keep the server's own code** (owner ruling 2026-12-02; sdk
+  `4398f0a`). The nine named passkey codes
   (`PASSKEY_CODES` in `core/src/errors.ts`: `passkey_cancelled`, `passkey_aborted`,
   `passkey_origin_mismatch`, `passkey_unsupported`, `passkey_failed`, `passkey_already_registered`,
   `passkey_second_factor_only`, `passkey_sign_in_disabled`, `passkey_wrong_org`) keep their own name through
-  `classifyHttpStatus` [V], as does `token_stale` on a `401`. On `passkeys.signIn`, `mfa.verifyPasskey`,
-  `mfa.enrollPasskey` and the options calls (all on the transport) any other server code is classified by
-  its HTTP status, so `passkeys.signIn` on a realm with passkeys off throws `forbidden`, not
-  `passkeys_disabled`, and the two `409` begin codes `passkey_origins_unset` and `passkey_not_offered`
-  (§3.1, not in `PASSKEY_CODES`) are classified by their status too. A matching `gates` rule wins before classification. The
+  `classifyHttpStatus` [V], as does `token_stale` on a `401`. On `realm.passkeys.signIn` (and autofill),
+  `realm.mfa.verifyPasskey` and `realm.mfa.enrollPasskey` (their options and verify calls), a refusal whose
+  server error code the SDK does not itself map is thrown with that server code as `RealmError.code`: on a
+  realm with passkeys off `passkeys.signIn` throws `passkeys_disabled`, a stale session at first-login setup
+  gets `passkey_needs_fresh_sign_in`, and the two `409` begin codes `passkey_origins_unset` and
+  `passkey_not_offered` (§3.1) keep their names. Codes the SDK already maps keep their mapping, and every
+  other transport call keeps its status-class classification. A matching `gates` rule wins before classification. The
   `realm.passkeys` management calls (`register`, `list`, `rename`, `remove`) read the error envelope's
   `code` first and keep every server code's own name.
 - **A login-tail MFA `412` that no configured gate rule matched is a pending challenge** (owner ruling
