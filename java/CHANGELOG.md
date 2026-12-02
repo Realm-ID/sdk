@@ -10,6 +10,7 @@ Combined release with go `0.80.0` and ts `0.67.0`; the root `../CHANGELOG.md` ca
 
 **Added.**
 - Passkeys (SPEC 16): auth().passkeyLoginOptions/passkeyLogin/mfaPasskeyOptions/mfaEnrollPasskeyOptions; MFAVerifyRequest ceremonyId/credential/emailRecoveryCodes; me().passkeys(); tenants().users().revokePasskeys; Session.recoveryCodes/recoveryCodesEmailed/passkeyReenrolSuggested; TenantRef.passkeySecondFactorOnly; Authenticator passkey fields + AuthenticatorList.passkeys(); typed Passkey{SecondFactorOnly,SignInDisabled,AlreadyRegistered,WrongOrg}Exception; 18 passkey ErrorCodes; middleware passkeyLoginOptionsPath/mfaPasskeyOptionsPath opt-in; login/MFA-verify routes forward passkey fields.
+- `MFAEnrollPasskeyRequest` gains `onBehalfOfIp` / `withOnBehalfOfIp(ip)`, sent as `X-On-Behalf-Of-IP` like `MFAPasskeyOptionsRequest`; the 3-arg constructor still compiles (additive).
 - `AuthFlow.PASSKEY` (`"passkey"`, owner ruling 2026-12-02): a passkey sign-in reports its own flow to the `onIdentityResolved` hook and the product-roles resolver.
 - Registered codes `passkey_origins_unset`, `passkey_not_offered`, `reason_required`, `invalid_reason`, `delink_method_required`, `delink_method_not_linkable` (`ErrorCode`).
 - `DelinkReason`, `DisownedLogin(method, providerUid)`, `UpdateContactResult`, `UpdateContactInput.withReason`; `DelinkContactResult` gains `reason`, `passkeysRevoked`, `sessionsRevoked`, `disowned` (null on the issuer's no-op); `DriftRejectResult` gains `passkeysRevoked` and `sessionsRevoked` (hard reject).

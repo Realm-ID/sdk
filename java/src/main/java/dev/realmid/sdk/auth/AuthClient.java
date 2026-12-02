@@ -1156,7 +1156,7 @@ public final class AuthClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("refresh_token", req.refreshToken());
         body.put("tenant_id", req.tenantId());
-        return ceremony("/auth/mfa/enroll/passkey/begin", body, null, req.userToken());
+        return ceremony("/auth/mfa/enroll/passkey/begin", body, req.onBehalfOfIp(), req.userToken());
     }
 
     /**

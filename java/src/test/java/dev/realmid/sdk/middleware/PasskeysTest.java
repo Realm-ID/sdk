@@ -127,6 +127,16 @@ class PasskeysTest {
     }
 
     @Test
+    void SPEC16_3_enrol_passkey_forwards_on_behalf_of_ip() {
+        fs.on("POST /auth/mfa/enroll/passkey/begin", (ex, b) -> FakeServer.Reply.json(200, CEREMONY));
+        Realm r = realm();
+        r.auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest.of("rt-1", "t-1").withOnBehalfOfIp("198.51.100.7"));
+        assertEquals("198.51.100.7", fs.last().header("x-on-behalf-of-ip"));
+        r.auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest.of("rt-1", "t-1"));
+        assertNull(fs.last().header("x-on-behalf-of-ip"), "absent when unset");
+    }
+
+    @Test
     void SPEC16_wire_error_codes_origins_and_not_offered() {
         assertEquals("passkey_origins_unset", ErrorCode.PASSKEY_ORIGINS_UNSET.wire());
         assertEquals("passkey_not_offered", ErrorCode.PASSKEY_NOT_OFFERED.wire());
