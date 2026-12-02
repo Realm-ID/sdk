@@ -691,7 +691,8 @@ func hasConfirmed(l *AuthenticatorList) bool {
 		return false
 	}
 	for _, a := range l.Authenticators {
-		if a.Confirmed {
+		// SPEC §16.6: a passkey entry carries no `confirmed`; an ACTIVE one counts, an orphaned one does not.
+		if a.Confirmed || (a.Type == "passkey" && a.State == "active") {
 			return true
 		}
 	}

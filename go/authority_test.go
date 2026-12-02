@@ -480,6 +480,9 @@ func TestMiddlewareIngressLanesAreDerivedAndUngated(t *testing.T) {
 		"RefreshPath":   "/token",
 		"MFAVerifyPath": "/mfa/verify",
 		"RecoveryPath":  "/mfa/recovery",
+		// SPEC §16.4: the two passkey ceremony-start lanes, opt-in like RecoveryPath.
+		"PasskeyLoginOptionsPath": "/passkey/login/options",
+		"MFAPasskeyOptionsPath":   "/mfa/passkey/options",
 	}
 	var unexercised []string
 	for _, f := range declared {
@@ -520,7 +523,8 @@ func TestMiddlewareIngressLanesAreDerivedAndUngated(t *testing.T) {
 	})
 	// RecoveryPath is opt-in (no default), so the guard sets it: the lane
 	// must still be proven ungated whenever a partner turns it on.
-	mw := r.Middleware(MiddlewareOptions{TokenDelivery: "body", RecoveryPath: exercised["RecoveryPath"]})
+	mw := r.Middleware(MiddlewareOptions{TokenDelivery: "body", RecoveryPath: exercised["RecoveryPath"],
+		PasskeyLoginOptionsPath: exercised["PasskeyLoginOptionsPath"], MFAPasskeyOptionsPath: exercised["MFAPasskeyOptionsPath"]})
 	h := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
 
 	// A stale token, presented on every lane.
@@ -530,11 +534,13 @@ func TestMiddlewareIngressLanesAreDerivedAndUngated(t *testing.T) {
 	})
 
 	bodies := map[string]string{
-		"/login":        `{"grant_type":"provider_token","provider_token":"pt"}`,
-		"/logout":       `{"refresh_token":"rtok"}`,
-		"/token":        `{"refresh_token":"rtok"}`,
-		"/mfa/verify":   `{"mfa_challenge_token":"ct","code":"000000"}`,
-		"/mfa/recovery": `{"mfa_challenge_token":"ct","code":"abcd-efgh"}`,
+		"/login":                 `{"grant_type":"provider_token","provider_token":"pt"}`,
+		"/logout":                `{"refresh_token":"rtok"}`,
+		"/token":                 `{"refresh_token":"rtok"}`,
+		"/mfa/verify":            `{"mfa_challenge_token":"ct","code":"000000"}`,
+		"/mfa/recovery":          `{"mfa_challenge_token":"ct","code":"abcd-efgh"}`,
+		"/passkey/login/options": `{}`,
+		"/mfa/passkey/options":   `{"challengeToken":"ct"}`,
 	}
 	for field, path := range exercised {
 		t.Run(field, func(t *testing.T) {

@@ -397,6 +397,59 @@ const (
 	ErrCodeLastMachineCredential           ErrorCode = "last_machine_credential"
 )
 
+// Passkey codes (SPEC §16, §3.1; issuer ADR-126). Registered so the code survives on RealmError.Code;
+// the four that a client must branch on are also typed (ErrPasskey* below).
+const (
+	ErrCodePasskeysDisabled               ErrorCode = "passkeys_disabled"
+	ErrCodePasskeyRPIDUnset               ErrorCode = "passkey_rp_id_unset"
+	ErrCodePasskeyRPIDNotProven           ErrorCode = "passkey_rp_id_not_proven"
+	ErrCodePasskeyRPIDOrphans             ErrorCode = "passkey_rp_id_orphans"
+	ErrCodePasskeyCeremonyInvalid         ErrorCode = "passkey_ceremony_invalid"
+	ErrCodePasskeyVerificationFailed      ErrorCode = "passkey_verification_failed"
+	ErrCodePasskeyNeedsFreshSignIn        ErrorCode = "passkey_needs_fresh_sign_in"
+	ErrCodePasskeyAlreadyRegistered       ErrorCode = "passkey_already_registered"
+	ErrCodePasskeyNotForServiceAccounts   ErrorCode = "passkey_not_for_service_accounts"
+	ErrCodePasskeyAttestationRequired     ErrorCode = "passkey_attestation_required"
+	ErrCodePasskeyAuthenticatorNotAllowed ErrorCode = "passkey_authenticator_not_allowed"
+	ErrCodePasskeyMetadataUnavailable     ErrorCode = "passkey_metadata_unavailable"
+	ErrCodePasskeyRelatedOriginNotProven  ErrorCode = "passkey_related_origin_not_proven"
+	ErrCodePasskeyNotFound                ErrorCode = "passkey_not_found"
+	ErrCodePasskeySecondFactorOnly        ErrorCode = "passkey_second_factor_only"
+	ErrCodePasskeySignInDisabled          ErrorCode = "passkey_sign_in_disabled"
+	ErrCodePasskeyWrongOrg                ErrorCode = "passkey_wrong_org"
+	ErrCodeLastMFAFactor                  ErrorCode = "last_mfa_factor"
+)
+
+// Typed passkey errors (SPEC §3.1). Each is the Cause of the decoded RealmError for its code, so
+// errors.Is works and IsCode / RealmError.Details stay available.
+var (
+	// ErrPasskeySecondFactorOnly: the passkey's org is domain-SSO, so a passkey cannot open it alone.
+	// The org is in RealmError.Details["tenant_id"].
+	ErrPasskeySecondFactorOnly = errors.New("realmid: this passkey is a second factor only in its organization")
+	// ErrPasskeySignInDisabled: the realm's password sign-in is off; offer another method.
+	ErrPasskeySignInDisabled = errors.New("realmid: passkey sign-in is switched off in this realm")
+	// ErrPasskeyAlreadyRegistered: the credential already exists in the realm.
+	ErrPasskeyAlreadyRegistered = errors.New("realmid: this passkey is already registered")
+	// ErrPasskeyWrongOrg: the passkey belongs to a different org than the one named. The error names
+	// NO org, by design (SPEC §16.12): never fill one in.
+	ErrPasskeyWrongOrg = errors.New("realmid: this passkey cannot be used here")
+)
+
+// passkeyCause maps a code to its typed sentinel, or nil.
+func passkeyCause(c ErrorCode) error {
+	switch c {
+	case ErrCodePasskeySecondFactorOnly:
+		return ErrPasskeySecondFactorOnly
+	case ErrCodePasskeySignInDisabled:
+		return ErrPasskeySignInDisabled
+	case ErrCodePasskeyAlreadyRegistered:
+		return ErrPasskeyAlreadyRegistered
+	case ErrCodePasskeyWrongOrg:
+		return ErrPasskeyWrongOrg
+	}
+	return nil
+}
+
 // IsDeviceApprovalNotAllowed reports whether err is, or wraps, ErrDeviceApprovalNotAllowed (declared in
 // device_handlers.go, SPEC §15.3): the decoded `403 device_approval_not_allowed` carries it as Cause. Safe on nil.
 func IsDeviceApprovalNotAllowed(err error) bool {
@@ -701,6 +754,14 @@ var knownCodes = map[ErrorCode]struct{}{
 	ErrCodeAcknowledgementRequired: {}, ErrCodeEmailOTPRequiresIdentifyingMail: {}, ErrCodeEmailOTPRateLimited: {},
 	ErrCodeLastBrowserSignIn: {}, ErrCodeLastMachineCredential: {},
 	ErrCodeActorRequired: {}, ErrCodeUnpinnedKID: {},
+	// SPEC §16 / §3.1 (ADR-126): passkeys.
+	ErrCodePasskeysDisabled: {}, ErrCodePasskeyRPIDUnset: {}, ErrCodePasskeyRPIDNotProven: {},
+	ErrCodePasskeyRPIDOrphans: {}, ErrCodePasskeyCeremonyInvalid: {}, ErrCodePasskeyVerificationFailed: {},
+	ErrCodePasskeyNeedsFreshSignIn: {}, ErrCodePasskeyAlreadyRegistered: {},
+	ErrCodePasskeyNotForServiceAccounts: {}, ErrCodePasskeyAttestationRequired: {},
+	ErrCodePasskeyAuthenticatorNotAllowed: {}, ErrCodePasskeyMetadataUnavailable: {},
+	ErrCodePasskeyRelatedOriginNotProven: {}, ErrCodePasskeyNotFound: {}, ErrCodePasskeySecondFactorOnly: {},
+	ErrCodePasskeySignInDisabled: {}, ErrCodePasskeyWrongOrg: {}, ErrCodeLastMFAFactor: {},
 	// SPEC §14.9 (R91-R95): local split-signing codes.
 	ErrCodeShareLoadFailed: {}, ErrCodeShareSourceReadOnly: {},
 }

@@ -4,6 +4,17 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
+## Unreleased
+
+### go — passkeys (WebAuthn) client surface (SPEC §16; issuer ADR-126; target `0.80.0`, `const Version` NOT yet bumped)
+
+- `Auth.PasskeyLoginOptions`, `Auth.PasskeyLogin` (same login tail as `PasswordLogin`; `Auth.Login` with `Method: "passkey"` dispatches to it), `Auth.MFAPasskeyOptions`, `Auth.MFAEnrollPasskeyOptions`; `MFAVerifyRequest` gains `CeremonyID`, `Credential` (`json.RawMessage`, passed byte for byte; `Method` defaults to `"passkey"`, `code` omitted, a `Code` with a `Credential` is a local `bad_request`) and `EmailRecoveryCodes`.
+- `Session` gains `RecoveryCodes`, `RecoveryCodesEmailed`, `PasskeyReenrolSuggested`; `TenantRef` gains `PasskeySecondFactorOnly`.
+- `realm.Me.Passkeys` (`RegisterOptions`, `RegisterFinish`, `List`, `Rename`, `Delete`) and `Tenants.Users.RevokePasskeys`; `Authenticator` gains the passkey fields (all `omitempty`), `AuthenticatorList.Passkeys()`; device-approval `hasConfirmed` counts an active passkey.
+- Typed errors `ErrPasskeySecondFactorOnly`, `ErrPasskeySignInDisabled`, `ErrPasskeyAlreadyRegistered`, `ErrPasskeyWrongOrg`; 18 new registered codes (`ErrCodePasskey*`, `ErrCodeLastMFAFactor`). The typed cause also survives a refresh-race replay.
+- Middleware: `handleLogin` accepts `method: "passkey"`; opt-in `PasskeyLoginOptionsPath` / `MFAPasskeyOptionsPath` (no default); the MFA-verify route forwards `ceremonyId` + `credential`; login and MFA-verify answers carry `recovery_codes`, `recovery_codes_emailed`, `passkey_reenrol_suggested` when present.
+- `realmid.PasskeyHandlers(realm, opts)` (Go only): the five browser routes at `DefaultPasskeyPaths`.
+
 > **Tag forms — read this before `go get`.** The Go module is a
 > subdirectory module (`github.com/Realm-ID/sdk/go`), so its release
 > tags MUST use the **slash** form `go/vX.Y.Z` — that is the only form

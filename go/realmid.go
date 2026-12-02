@@ -359,6 +359,7 @@ func NewRealm(cfg Config) (*Realm, error) {
 	r.FederationBindings = &FederationBindingsClient{realm: r}
 	r.Sessions = &SessionsClient{realm: r}
 	r.Me = &MeClient{realm: r}
+	r.Me.Passkeys = &PasskeysClient{me: r.Me}
 
 	return r, nil
 }

@@ -17,6 +17,8 @@ import (
 // there is no UserID mode here.
 type MeClient struct {
 	realm *Realm
+	// Passkeys is the caller's own passkey self-service (SPEC §16.3).
+	Passkeys *PasskeysClient
 }
 
 // MeAuth is the end-user credential every realm.Me call needs. UserToken is
@@ -25,6 +27,11 @@ type MeAuth struct {
 	// UserToken is the user's verified access JWT forwarded as `X-User-Token`
 	// alongside the platform bearer (BFF mode, ADR-056).
 	UserToken string
+
+	// relayWithoutActor lets PasskeyHandlers (SPEC §16.5) forward a request whose verified claims are
+	// present but whose bearer header is not: the call goes out with the platform bearer alone and the
+	// ISSUER answers `403 actor_required`, instead of the SDK refusing locally. Unexported on purpose.
+	relayWithoutActor bool
 }
 
 // TenantChoiceRequest settles the ADR-092 D5 picker. TenantID is the
@@ -63,7 +70,7 @@ type MembershipResult struct {
 // realm.Me call. With no user token anywhere it refuses as ErrActorRequired
 // before any request is made (R61, R86).
 func (c *MeClient) bearer(ctx ctxpkg.Context, a MeAuth) (string, map[string]string, error) {
-	if a.UserToken == "" && userTokenFrom(ctx) == "" {
+	if a.UserToken == "" && userTokenFrom(ctx) == "" && !a.relayWithoutActor {
 		return "", nil, newActorRequired()
 	}
 	tok, err := c.realm.platformToken.get(ctx)

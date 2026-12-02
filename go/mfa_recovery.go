@@ -8,11 +8,29 @@ import (
 // AuthClient.ListAuthenticators. Today only TOTP is supported, so the list
 // has 0 or 1 entries; the shape is forward-compatible with multiple factors.
 // CreatedAt / ConfirmedAt are unix seconds (ConfirmedAt is 0 until confirmed).
+//
+// One decoder reads every entry (SPEC §16.11): a `type: "passkey"` entry fills the passkey fields below
+// and has NO `confirmed` flag (read it with Passkey.Active / hasConfirmed, never `Confirmed` alone); a
+// TOTP entry leaves them empty. Every timestamp is unix seconds; LastUsedAt 0 = never used.
 type Authenticator struct {
 	Type        string `json:"type"`
 	Confirmed   bool   `json:"confirmed"`
 	CreatedAt   int64  `json:"created_at"`
 	ConfirmedAt int64  `json:"confirmed_at"`
+
+	// Passkey fields (type == "passkey"), all optional.
+	ID                string   `json:"id,omitempty"`
+	Name              string   `json:"name,omitempty"`
+	AAGUID            string   `json:"aaguid,omitempty"`
+	AuthenticatorName string   `json:"authenticator_name,omitempty"`
+	LastUsedAt        int64    `json:"last_used_at,omitempty"`
+	BackupEligible    bool     `json:"backup_eligible,omitempty"`
+	BackupState       bool     `json:"backup_state,omitempty"`
+	Transports        []string `json:"transports,omitempty"`
+	State             string   `json:"state,omitempty"` // "active" | "orphaned"
+	RPID              string   `json:"rp_id,omitempty"`
+	// SignIn: this passkey can sign its person in on its own right now. Display only.
+	SignIn bool `json:"sign_in,omitempty"`
 }
 
 // AuthenticatorList is the response from AuthClient.ListAuthenticators: the
@@ -21,6 +39,17 @@ type Authenticator struct {
 type AuthenticatorList struct {
 	Authenticators       []Authenticator `json:"authenticators"`
 	BackupCodesRemaining int             `json:"backup_codes_remaining"`
+}
+
+// Passkeys returns the `type == "passkey"` entries of the list (SPEC §16.11).
+func (l AuthenticatorList) Passkeys() []Passkey {
+	var out []Passkey
+	for _, a := range l.Authenticators {
+		if a.Type == "passkey" {
+			out = append(out, passkeyFromAuthenticator(a))
+		}
+	}
+	return out
 }
 
 // ListAuthenticatorsRequest carries UserID / OnBehalfOfIP only; there is no request body.

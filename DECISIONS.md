@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-197 entries total — 142 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+198 entries total — 143 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-02 — Go passkeys client: choices the SPEC left open (SPEC §16, ADR-126)](#2026-12-02--go-passkeys-client-choices-the-spec-left-open-spec-16-adr-126)
 - [2026-12-01 — Self-tests scrub inherited GIT_DIR (hook leaked tags and config into the real repo)](#2026-12-01--self-tests-scrub-inherited-git_dir-hook-leaked-tags-and-config-into-the-real-repo)
 - [2026-11-30 — `updateContact` returns `UpdateContactResult`, not `User` (ADR-126 OQ-i)](#2026-11-30--updatecontact-returns-updatecontactresult-not-user-adr-126-oq-i)
 - [2026-11-28 — Passkeys spec ahead of code (ADR-126)](#2026-11-28--passkeys-spec-ahead-of-code-adr-126)
@@ -209,6 +210,21 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-02 — Go passkeys client: choices the SPEC left open (SPEC §16, ADR-126)
+
+**Problem.** SPEC §16 leaves a few Go details open, and the red tests force some of them.
+
+**Decisions (go, passkeys).**
+- The middleware ceremony routes answer the BFF camelCase shape (`ceremonyId`, `publicKey`, `expiresAt`, `mfaChallengeToken` only on enrol) and read `tenantId` / `challengeToken` (snake_case accepted too).
+- The login and MFA-verify routes also return `recovery_codes`, `recovery_codes_emailed` and `passkey_reenrol_suggested` when present, and the MFA-verify route forwards an `emailRecoveryCodes: true` opt-in. Recovery codes are shown once and the enrol verify is the only place they arrive, so dropping them in the middleware would lose them.
+- `PasskeyHandlers`: `TestSPEC16_5_step_up_relayed` drives `DELETE` with verified claims but no `Authorization` header and expects the issuer's `409` back, so the set demands CLAIMS only (401 without them) and relays a missing bearer with no actor (the issuer then answers `actor_required`). The middleware always sets both in production. Implemented as an unexported `MeAuth.relayWithoutActor`, so no public caller can skip the local `ErrActorRequired` check.
+- Ceremony begin bodies follow the swagger (`{tenant_id?}`, `{mfa_challenge_token}`, `{refresh_token}`) and do not carry `realm_id`.
+- Typed passkey sentinels are set in `errorFromEnvelope` and re-derived in `storedErr.realmError`, because the refresh-race outcome store rebuilds the error from its code alone and would otherwise drop the `errors.Is` cause.
+- `authority_test.go` (`TestMiddlewareIngressLanesAreDerivedAndUngated`) was extended with the two new lanes, as the guard itself instructs; `errors_taxonomy_test.go` lists the 18 new codes.
+- The SPEC wins over the brief and the older design note: ceremony field names are `CeremonyID` / `PublicKey` (not `ChallengeID` / `Options`), and the two ceremony routes have NO default path.
+
+**Consequence.** `scripts/taxonomy-parity.py` fails until ts and java declare the same codes.
 
 ## 2026-12-01 — Self-tests scrub inherited GIT_DIR (hook leaked tags and config into the real repo)
 

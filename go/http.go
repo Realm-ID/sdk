@@ -320,6 +320,9 @@ func errorFromEnvelope(status int, raw []byte, defaultMessage string) *RealmErro
 	if code == ErrCodeDeviceApprovalNotAllowed {
 		re.Cause = ErrDeviceApprovalNotAllowed
 	}
+	if c := passkeyCause(code); c != nil {
+		re.Cause = c
+	}
 	if code == ErrCodeActorRequired {
 		re.Cause = ErrActorRequired
 		if !strings.Contains(message, "X-User-Token") {

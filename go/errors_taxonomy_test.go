@@ -136,6 +136,14 @@ func TestEveryDeclaredCodeIsKnown(t *testing.T) {
 		// ADR-123, ADR-124.
 		ErrCodeAcknowledgementRequired, ErrCodeEmailOTPRequiresIdentifyingMail, ErrCodeEmailOTPRateLimited,
 		ErrCodeLastBrowserSignIn, ErrCodeLastMachineCredential,
+		// ADR-126 (SPEC §16, §3.1 passkeys).
+		ErrCodePasskeysDisabled, ErrCodePasskeyRPIDUnset, ErrCodePasskeyRPIDNotProven,
+		ErrCodePasskeyRPIDOrphans, ErrCodePasskeyCeremonyInvalid, ErrCodePasskeyVerificationFailed,
+		ErrCodePasskeyNeedsFreshSignIn, ErrCodePasskeyAlreadyRegistered,
+		ErrCodePasskeyNotForServiceAccounts, ErrCodePasskeyAttestationRequired,
+		ErrCodePasskeyAuthenticatorNotAllowed, ErrCodePasskeyMetadataUnavailable,
+		ErrCodePasskeyRelatedOriginNotProven, ErrCodePasskeyNotFound, ErrCodePasskeySecondFactorOnly,
+		ErrCodePasskeySignInDisabled, ErrCodePasskeyWrongOrg, ErrCodeLastMFAFactor,
 	}
 	// This list is hand-written and so could itself rot — but it can only rot
 	// SHORT, and a short list is caught here: taxonomy-parity.py reads the

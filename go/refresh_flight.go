@@ -46,8 +46,10 @@ type storedErr struct {
 }
 
 func (s *storedErr) realmError() *RealmError {
+	// A stored outcome is a replay of the issuer's answer, so the typed passkey sentinel (SPEC §3.1)
+	// is re-derived from the code, or errors.Is would fail for a loser of the refresh race.
 	return &RealmError{Code: ErrorCode(s.Code), Message: s.Message, HTTPStatus: s.Status, Details: s.Details,
-		RetryAfter: time.Duration(s.RetryAfterSeconds) * time.Second}
+		RetryAfter: time.Duration(s.RetryAfterSeconds) * time.Second, Cause: passkeyCause(ErrorCode(s.Code))}
 }
 
 // refreshFingerprint is tenant_id alone (SPEC10_1_4a_fingerprint): a request

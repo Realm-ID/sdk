@@ -2,6 +2,7 @@ package realmid
 
 import (
 	ctxpkg "context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
@@ -24,6 +25,9 @@ const (
 	LoginFirebase  LoginMethod = "firebase"
 	LoginGoogle    LoginMethod = "google"
 	LoginMicrosoft LoginMethod = "microsoft"
+	// LoginPasskey is a WebAuthn sign-in (SPEC §16.3): Login with this method IS PasskeyLogin and takes
+	// CeremonyID + Credential instead of ProviderToken.
+	LoginPasskey LoginMethod = "passkey"
 )
 
 // Canonical /auth/login grant_type values (ADR-051). The SDK sends these
@@ -39,6 +43,8 @@ const (
 	// the wire since ADR-051 and refused with 400 unknown_method until ADR-104
 	// supplied the verifier.
 	grantPassword = "password"
+	// grantPasskey is the ADR-126 WebAuthn sign-in grant (SPEC §16.2).
+	grantPasskey = "passkey"
 )
 
 // otpMethodMFA is the /auth/mfa/verify method arm for an OTP second factor —
@@ -85,7 +91,11 @@ const (
 type LoginRequest struct {
 	Method        LoginMethod
 	ProviderToken string
-	Origin        string // optional override of the SDK-derived Origin header
+	// CeremonyID and Credential are the passkey sign-in inputs (Method == LoginPasskey, SPEC §16.3);
+	// Credential is the browser's AuthenticationResponseJSON, passed through byte for byte.
+	CeremonyID string
+	Credential json.RawMessage
+	Origin     string // optional override of the SDK-derived Origin header
 	// DeviceName, when set, is sent as the X-Device-Name header and recorded
 	// on the created session as a human-readable device label (e.g. a CLI
 	// hostname), surfaced in Sessions.List so a user can tell sessions apart
@@ -138,6 +148,9 @@ type TenantRef struct {
 	// uses it to tell an unminted-because-MFA login apart from an
 	// unminted-because-multi-tenant one.
 	MFARequired bool `json:"mfa_required,omitempty"`
+	// PasskeySecondFactorOnly: this org is domain-SSO, so a passkey is only a second factor here
+	// (SPEC §16.12). The issuer decides; the SDK never computes it. Absent = false.
+	PasskeySecondFactorOnly bool `json:"passkey_second_factor_only,omitempty"`
 }
 
 // UserSummary is the verified-user payload returned from Login / MFAVerify.
@@ -180,9 +193,18 @@ type Session struct {
 	InitiatedByUserID string `json:"initiated_by_user_id,omitempty"`
 	// ReenrollRequired is true on a recovery-code redeem (SPEC §4.3a): the code
 	// is consumed and the old authenticator cleared, so the user must re-enroll.
-	ReenrollRequired bool        `json:"reenroll_required,omitempty"`
-	User             UserSummary `json:"user"`
-	Tenants          []TenantRef `json:"tenants"`
+	ReenrollRequired bool `json:"reenroll_required,omitempty"`
+	// RecoveryCodes are shown ONCE, present only when a passkey enrolment through MFAVerify became the
+	// person's first second factor (SPEC §16.2, F4).
+	RecoveryCodes []string `json:"recovery_codes,omitempty"`
+	// RecoveryCodesEmailed is set only when EmailRecoveryCodes was requested AND codes were issued;
+	// a non-nil false means "not sent".
+	RecoveryCodesEmailed *bool `json:"recovery_codes_emailed,omitempty"`
+	// PasskeyReenrolSuggested is the issuer's re-enrol signal (SPEC §16.13): an orphaned passkey and no
+	// active one. Absent = false.
+	PasskeyReenrolSuggested bool        `json:"passkey_reenrol_suggested,omitempty"`
+	User                    UserSummary `json:"user"`
+	Tenants                 []TenantRef `json:"tenants"`
 	// TenantChoiceRequired (ADR-092 D5, the picker) reports that the caller
 	// holds more than one ACTIVE membership in a realm that requires
 	// single-tenant membership and must give the extras up. The REQUIREMENT
@@ -372,7 +394,15 @@ type MintResult struct {
 type MFAVerifyRequest struct {
 	ChallengeToken string
 	Code           string
-	Method         string // defaults to "totp"
+	Method         string // defaults to "totp", or "passkey" when Credential is set
+	// CeremonyID and Credential answer a passkey challenge or enrol a passkey (SPEC §16.3). With a
+	// Credential, Method defaults to "passkey" and `code` is omitted from the wire. A Code together with
+	// a Credential, or Method "passkey" without one, is refused locally as bad_request.
+	CeremonyID string
+	Credential json.RawMessage
+	// EmailRecoveryCodes is the person's opt-in to have recovery codes emailed (enrol-scoped passkey
+	// verify only); sent only when true, never defaulted on.
+	EmailRecoveryCodes bool
 	// OnBehalfOfIP forwards the end-user's IP to the issuer via
 	// X-On-Behalf-Of-IP so per-IP rate limits on /auth/mfa/verify see the
 	// SPA's IP rather than the BFF's egress (ADR-050 plan §8.2).
@@ -549,6 +579,13 @@ type MFAChallengeRequest struct {
 // one extra refresh-token ROTATION (the token login minted inline is
 // immediately superseded). Both are per-login, not per-request.
 func (a *AuthClient) Login(ctx ctxpkg.Context, req LoginRequest) (*Session, error) {
+	if req.Method == LoginPasskey {
+		// SPEC §16.3: Login with Method "passkey" IS PasskeyLogin (same tail, same hooks upstream).
+		return a.PasskeyLogin(ctx, PasskeyLoginRequest{
+			CeremonyID: req.CeremonyID, Credential: req.Credential, TenantID: req.TenantID,
+			Origin: req.Origin, DeviceName: req.DeviceName,
+		})
+	}
 	tok, err := a.realm.platformToken.get(ctx)
 	if err != nil {
 		return nil, err
@@ -1209,12 +1246,26 @@ func (a *AuthClient) mfaVerify(ctx ctxpkg.Context, req MFAVerifyRequest) (*Sessi
 	method := req.Method
 	if method == "" {
 		method = "totp"
+		if len(req.Credential) > 0 {
+			method = "passkey"
+		}
+	}
+	if (len(req.Credential) > 0 && req.Code != "") || (method == "passkey" && len(req.Credential) == 0) {
+		return nil, &RealmError{Code: ErrCodeBadRequest, Message: "mfa verify: a passkey answer takes a credential and no code; a code answer takes no credential"}
 	}
 	body := map[string]any{
 		"realm_id":            a.realm.realmID,
 		"mfa_challenge_token": req.ChallengeToken,
-		"code":                req.Code,
 		"method":              method,
+	}
+	if len(req.Credential) > 0 {
+		body["ceremony_id"] = req.CeremonyID
+		body["credential"] = req.Credential // json.RawMessage: marshalled verbatim
+		if req.EmailRecoveryCodes {
+			body["email_recovery_codes"] = true
+		}
+	} else {
+		body["code"] = req.Code
 	}
 	headers := map[string]string{}
 	if req.OnBehalfOfIP != "" {

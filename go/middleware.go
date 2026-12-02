@@ -127,6 +127,13 @@ type MiddlewareOptions struct {
 	// (owner ruling 2026-10-02): empty serves nothing, so a partner that does not
 	// use recovery codes gets no route it never asked for.
 	RecoveryPath string // no default; empty = route off
+	// PasskeyLoginOptionsPath and MFAPasskeyOptionsPath start a passkey ceremony (SPEC §16.4). Both are
+	// OPT-IN with NO default (the RecoveryPath precedent): an anonymous ceremony-minting route is exactly
+	// the kind a partner that does not use passkeys must not get unasked. Empty = route off. Partners
+	// SHOULD use "/passkey/login/options" and "/mfa/passkey/options", the browser SDK's defaults. Both
+	// forward the end user's IP (ClientIP) and are answered without a bearer.
+	PasskeyLoginOptionsPath string // no default; empty = route off
+	MFAPasskeyOptionsPath   string // no default; empty = route off
 
 	// ClientIP returns the end user's IP, forwarded as X-On-Behalf-Of-IP on the
 	// MFA verify and recovery calls (SPEC §10.1 steps 5, 5a) so the issuer's
@@ -475,6 +482,24 @@ func (r *Realm) buildMiddleware(opts MiddlewareOptions) func(http.Handler) http.
 					}
 					r.handleMFARecovery(w, req, &opts)
 					return
+				case opts.PasskeyLoginOptionsPath:
+					if opts.PasskeyLoginOptionsPath == "" {
+						break // opt-in: an unset path must match nothing
+					}
+					if !r.enforceOrigin(w, req, &opts) {
+						return
+					}
+					r.handlePasskeyLoginOptions(w, req, &opts)
+					return
+				case opts.MFAPasskeyOptionsPath:
+					if opts.MFAPasskeyOptionsPath == "" {
+						break // opt-in: an unset path must match nothing
+					}
+					if !r.enforceOrigin(w, req, &opts) {
+						return
+					}
+					r.handleMFAPasskeyOptions(w, req, &opts)
+					return
 				}
 			}
 
@@ -580,6 +605,12 @@ func (r *Realm) handleLogin(w http.ResponseWriter, req *http.Request, opts *Midd
 		ProviderToken: provider,
 		TenantID:      tenantID,
 	}
+	if method == string(LoginPasskey) {
+		// SPEC §16.4: dispatches to PasskeyLogin through the same LoginRequest path, so BeforeLogin,
+		// the MFA gate and OnSessionSuccess behave as for a provider login.
+		lr.CeremonyID = stringField(body, "ceremonyId", "ceremony_id")
+		lr.Credential = rawBodyField(req, "credential")
+	}
 	if opts.BeforeLogin != nil {
 		if err := opts.BeforeLogin(req.Context(), &lr); err != nil {
 			r.respondAuthFail(w, req, opts, stageBeforeLogin, hookError(err))
@@ -618,6 +649,7 @@ func (r *Realm) handleLogin(w http.ResponseWriter, req *http.Request, opts *Midd
 		"tenants":          out.Tenants,
 		"org_session_mode": r.orgSessionModeOf(req.Context(), out.AccessToken),
 	}
+	passkeyResponseFields(resp, out)
 	if opts.TokenDelivery == "body" {
 		resp["refresh_token"] = out.RefreshToken
 	} else {
@@ -690,6 +722,16 @@ func (r *Realm) handleMFAVerify(w http.ResponseWriter, req *http.Request, opts *
 		ct, _ = body["challengeToken"].(string)
 	}
 	code, _ := body["code"].(string)
+	// SPEC §16.4: forward ceremonyId + credential (opaque, byte for byte); an empty code is dropped
+	// by MFAVerify when a credential is present.
+	vreq := MFAVerifyRequest{ChallengeToken: ct, Code: code, OnBehalfOfIP: opts.endUserIP(req),
+		CeremonyID: stringField(body, "ceremonyId", "ceremony_id"), Credential: rawBodyField(req, "credential")}
+	if m, _ := body["method"].(string); m != "" && len(vreq.Credential) > 0 {
+		vreq.Method = m
+	}
+	if b, _ := body["emailRecoveryCodes"].(bool); b {
+		vreq.EmailRecoveryCodes = true
+	}
 
 	lockKey, release, ok := r.lockForMFAVerify(w, req, opts)
 	if !ok {
@@ -698,7 +740,7 @@ func (r *Realm) handleMFAVerify(w http.ResponseWriter, req *http.Request, opts *
 	defer release()
 
 	wctx, wcancel := r.lockedWorkCtx(req.Context())
-	out, err := r.Auth.MFAVerify(wctx, MFAVerifyRequest{ChallengeToken: ct, Code: code, OnBehalfOfIP: opts.endUserIP(req)})
+	out, err := r.Auth.MFAVerify(wctx, vreq)
 	wcancel()
 	if lockKey != "" {
 		// A refresh loser waiting on this key is handed the rotated token, also
@@ -727,6 +769,7 @@ func (r *Realm) handleMFAVerify(w http.ResponseWriter, req *http.Request, opts *
 		"tenants":          out.Tenants,
 		"org_session_mode": r.orgSessionModeOf(req.Context(), out.AccessToken),
 	}
+	passkeyResponseFields(resp, out)
 	if opts.TokenDelivery == "body" {
 		resp["refresh_token"] = out.RefreshToken
 	} else {
