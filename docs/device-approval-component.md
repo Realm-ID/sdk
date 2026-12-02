@@ -141,7 +141,8 @@ out of `withStepUpRetry` (SPEC §15.8), so a host's global step-up modal does no
   approve this device.", Primary "Use a passkey", Secondary "Cancel", and a "Use a code instead" link.
   The code form is hidden until the link is clicked, then the layout above applies. A failed ceremony
   shows "That passkey didn't work. Try again, or use a code instead." A cancelled or aborted ceremony
-  (`passkey_cancelled`, `passkey_aborted`) shows nothing and stays in `needs_mfa`.
+  (`passkey_cancelled`, `passkey_aborted`) adds no error line and stays in `needs_mfa`; it does not clear
+  an error line left by an earlier failed attempt.
 
 ### 4.8 At the session limit (`ready`, `error.code = "session_limit_reached"`, self case, Q3)
 - Notice: "You're signed in on the most devices this workspace allows. Sign out of one to connect this

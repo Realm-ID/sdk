@@ -719,7 +719,9 @@ keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePas
 `ErrCodePasskeyNotForServiceAccounts`, `ErrCodePasskeyAttestationRequired`,
 `ErrCodePasskeyAuthenticatorNotAllowed`, `ErrCodePasskeyMetadataUnavailable`,
 `ErrCodePasskeyRelatedOriginNotProven`, `ErrCodePasskeyNotFound`, `ErrCodePasskeySecondFactorOnly`,
-`ErrCodePasskeySignInDisabled`, `ErrCodeLastMFAFactor`. java `ErrorCode.<CODE IN UPPER_SNAKE>` (`ErrorCode.PASSKEYS_DISABLED`,
+`ErrCodePasskeySignInDisabled`, `ErrCodeLastMFAFactor`, `ErrCodePasskeyOriginsUnset`,
+`ErrCodePasskeyNotOffered` (the last two registered, not typed; dispatcher-attributed amendment,
+2026-12-02; implemented in sdk `b67bb16` go, `fbeeef8` ts, java when its passkey surface lands). java `ErrorCode.<CODE IN UPPER_SNAKE>` (`ErrorCode.PASSKEYS_DISABLED`,
 `ErrorCode.PASSKEY_RP_ID_UNSET`, … `ErrorCode.LAST_MFA_FACTOR`). ts the code string itself.
 
 | Code | HTTP | Where | Meaning |
@@ -740,6 +742,8 @@ keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePas
 | `passkey_not_found` | 404 | `PATCH` / `DELETE /auth/passkeys/{id}` | The id is not one of the caller's own passkeys (ADR-126 D1.9); never `403`. |
 | `passkey_second_factor_only` | 403 | `POST /auth/login` `grant_type: passkey` (after the assertion verified; no session is created); `POST /auth/token` mint or refresh from an existing passkey session; device approval from one | The passkey's org, named in `details.tenant_id` (wire `error.tenant_id`), holds an `active` or `suspended` domain grant, so a passkey cannot open it alone (R7, §16.12). Sign in with the org's own account, then use the passkey at the MFA step. The login-time refusal was RULED by the owner on 2026-11-29, second round (R7, ADR-126 D1.7). On a page pinned to ANOTHER org the answer is `passkey_wrong_org` instead, which names no org. |
 | `passkey_sign_in_disabled` | 403 | `POST /auth/passkeys/login/begin` (no ceremony written), `POST /auth/login` `grant_type: passkey` (before the assertion), and a first-factor mint from an existing passkey session | The realm's password sign-in (`password_login_enabled`) is off, so a passkey is a second factor only there (ADR-126 D1.6). Offer another sign-in method; the passkey still answers the MFA step. No `tenant_id`. Discovery predicts it (`passkey.sign_in: false`, §16.1). |
+| `passkey_origins_unset` | 409 | every ceremony begin (ADR-126 error table: "any ceremony when the realm has an RP ID but no accepted origin"); also the realm config PATCH and the identity-provider edit that would leave passkeys on with no accepted origin (swagger `0.71.0`) | The realm has an RP ID but no enabled web origin under it, so no ceremony can run (owner ruling Q-W3c-7, 2026-12-01); an admin adds the origin first. Registered, not typed. |
+| `passkey_not_offered` | 409 | `POST /auth/mfa/passkey/begin` | The challenged row has no usable passkey, so none can answer (owner ruling 2026-12-01, Q-W3c-2); the challenge's `methods` would not have listed `passkey`. Registered, not typed. |
 | `last_mfa_factor` | 409 | `DELETE /auth/passkeys/{id}` | It is the person's last MFA factor and MFA is required for them (realm `enforced` or the org's `required_for_all`). Add another factor first. New: no issuer code sends it today. |
 | `passkey_wrong_org` | 403 | `POST /auth/login` `grant_type: passkey` with a `tenant_id` | The request named an org and the passkey belongs to a different one (ADR-126 D1.7, owner 2026-11-29 round 2). Answered after the assertion verified; no session is created. The error object carries `code` and `message` ONLY: it never names the passkey's org, and an SDK must not add one (no `details.tenant_id`, nothing derived from the credential). It is checked before `passkey_second_factor_only`, so a domain-SSO org's passkey presented on another org's page gets this code. Copy: "This passkey can't be used here. Use another passkey or sign in another way." |
 | `reason_required` | 400 | `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` | The delink was sent with no body or no `reason` (ADR-126 D10; R3-Q1 ruled A, 2026-11-30). The SDK delink methods always send one, so this means an old SDK or a hand-built call. |
@@ -1459,6 +1463,12 @@ Rules:
    next mint instead": for a credential-bootstrapped principal the hook never
    fires, for the whole life of that session and of every session the same
    credential re-presents into.
+
+6. **Each lane reports its own flow** (Go `AuthFlow`, ts `AuthFlow`): `login`, `otp`, `password`,
+   `mfa_verify`, `tenant_choice`, recovery (`FlowMFARecovery`, §4.3a), `refresh`, and `passkey` for a
+   passkey sign-in (`PasskeyLogin`, §16.3). `passkey` is its own value, not `password` (owner ruling
+   2026-12-02; implemented in sdk `b67bb16` go, `fbeeef8` ts). A hook that switches only on `FlowPassword`
+   / `"password"` does not match a passkey sign-in; one that alerts on sign-in methods adds the case.
 
 Design and the full reasoning: `docs/design/pre-mint-hook.md`.
 
@@ -6860,6 +6870,9 @@ here) on 2026-11-28; `[W]` = checked against the issuer wire (swagger `0.71.0` /
 2026-11-28 fix pass) on 2026-11-28; unmarked wire claims in §16.2 and §16.10 are `[W]`; `[P]` = an issuer
 change ruled but not yet in ADR-126 / the swagger (none remains in this block today);
 `[B]` = a BFF route or shape, which the issuer swagger does not describe; `[I]` = inferred, not checked.
+"(dispatcher-attributed amendment, date; implemented in sdk `<commit>`)" marks text written after the fact
+to match what the code at that commit does, without a separate owner ruling; "(owner ruling, date)"
+marks a decision the owner made.
 
 **Version targets** (no tag, no publish in this work; tags only after the issuer swagger is frozen): go
 `0.80.0` (`const Version` is `0.79.0` today, `go/realmid.go:281` [V]), ts `0.67.0`, java `0.64.0`,
@@ -6955,7 +6968,9 @@ browser's own `navigator.credentials` and `PublicKeyCredential`, nothing else.
   **Deactivating a member deletes nothing**: the passkeys stop working while the row is deactivated and
   work again when it is reactivated (owner, 2026-11-29). Delink and hard reject answer with two extra
   counts, `passkeysRevoked` and `sessionsRevoked` (wire `passkeys_revoked`, `sessions_revoked`; the delink
-  also echoes `reason`), which every SDK decodes. **The delink also answers `disowned` (ADR-126 RQ-B,
+  also echoes `reason`), which every SDK decodes. **`delinkContact` decodes `reason` exactly as the issuer
+  sends it; the request is never echoed back** (dispatcher-attributed amendment, 2026-12-02; implemented in
+  sdk `3fe0142`, web-admin). **The delink also answers `disowned` (ADR-126 RQ-B,
   ruled 2026-11-30):** the login it disowned and recorded (P13) as `{method, provider_uid}`, or `null`
   when the named `method` matched no binding, approved or pending (the R3-Q3 no-op, OQ-b ruled B:
   `revoked_bindings` is `0`, nothing revoked, deleted or recorded; a pending-only method is disowned,
@@ -7143,11 +7158,18 @@ person's opt-in, never defaulted on by an SDK. The `.txt` / PDF downloads are cl
   §14.1), the MFA gate, `productRoles` (§4.1.2), `onIdentityResolved` (§4.1.7), the session limit, and the
   §4.1.6 hand-back when the mint fails after a session exists. `LoginMethod` gains `"passkey"` and
   `LoginRequest` gains `CeremonyID` and `Credential`, so `Auth.Login` with `Method: "passkey"` is
-  `PasskeyLogin` and a `BeforeLogin` hook sees passkey logins like every other.
+  `PasskeyLogin` and a `BeforeLogin` hook sees passkey logins like every other. **A passkey sign-in
+  reports its own flow, `passkey`, to the `onIdentityResolved` hook and the product-roles resolver** (Go
+  `FlowPasskey`, `go/identity_resolved.go:57-59`; ts `"passkey"`, `ts/src/identity-resolved.ts:81`; java
+  the same once its passkey surface lands); every other lane keeps its value (§4.1.7 rule 6). A hook that
+  switches only on `FlowPassword` does not match it (owner ruling 2026-12-02; implemented in sdk
+  `b67bb16` go, `fbeeef8` ts).
 - **`MFAVerifyRequest` with a `Credential`:** `Method` defaults to `"passkey"` (still `"totp"` without
   one, `go/auth.go:375` [V]) and `code` is OMITTED from the body. A request with BOTH a `Code` and a
-  `Credential`, or `Method: "passkey"` with no `Credential`, is refused locally as `bad_request` and the
-  issuer is not called. The §4.3 per-session lock (`RefreshToken`) applies unchanged.
+  `Credential`, a `Credential` with a `Method` other than `passkey`, or `Method: "passkey"` with no
+  `Credential`, is refused locally as `bad_request` and the
+  issuer is not called (Go `go/auth.go:1259`, ts `ts/src/auth.ts:1471`; java when its passkey surface
+  lands; dispatcher-attributed amendment, 2026-12-02; implemented in sdk `b67bb16`, `fbeeef8`). The §4.3 per-session lock (`RefreshToken`) applies unchanged.
 - **`Me.Passkeys.*` carries the person's token as `X-User-Token`** beside the platform bearer, like every
   `realm.Me` call (`go/me.go:22-28` [V]); an empty `MeAuth.UserToken` falls back to `WithUserToken(ctx, …)`
   as there. The ts placement under `me` follows §6.15 (ts `readonly me: MeClient`, `ts/src/realm.ts:275`
@@ -7181,10 +7203,12 @@ person's opt-in, never defaulted on by an SDK. The `.txt` / PDF downloads are cl
   RealmID's BFF adds `POST /auth/mfa/enroll/passkey/options` beside `/auth/mfa/enroll` [B], same bearer,
   same refresh unsealing. The finish is the ordinary MFA-verify route above.
 - **An unconfigured passkey-options path is not served by the ts middleware** (dispatcher-attributed
-  amendment, 2026-12-02; implemented in sdk `ffca27a`, test `SPEC16_4_opt_in_routes`). The request gets
-  exactly what the middleware gives any other unknown path (`401` when unauthenticated, since the ts
-  middleware answers every non-exempt unauthenticated request that way instead of calling `next()`;
-  `ts/src/middleware.ts:271-281` [V]), and the issuer is not called.
+  amendment, 2026-12-02; implemented in sdk `5ebfc81`, pinned by `ffca27a`'s test
+  `SPEC16_4_opt_in_routes`). The request gets
+  exactly what the middleware gives any other unknown path (`401` when unauthenticated, or whatever the
+  partner's `onAuthFailure` hook answers instead, since the ts middleware answers every non-exempt
+  unauthenticated request that way instead of calling `next()`; a request carrying a bearer falls through
+  to `next()`; `ts/src/middleware.ts:271-281` [V]), and the issuer is not called.
 - **TS and java get these routes and the client calls, but no handler set** (decision 9). A TS or java
   partner that lets people manage passkeys mounts its own routes on `me.passkeys.*`.
 
@@ -7290,7 +7314,10 @@ realm.passkeys.reenrolSuggested(): Promise<boolean>                       // §1
 ```
 
 - `register`, `list`, `rename` and `remove` go through `this.fetch`, so they carry the bearer and the
-  host-wide step-up wrapper (`withStepUpRetry`) answers an issuer `412` for them.
+  host-wide step-up wrapper (`withStepUpRetry`), or `RealmConfig.stepUpPrompt` (below), answers an issuer
+  `412` for them, **except `register`'s finish call, which carries `realmidStepUp: "caller"`: a step-up
+  `412` there is never replayed (the ceremony is single-use); it surfaces as the thrown error, nothing is
+  saved, and the caller restarts** (owner ruling 2026-12-02; implemented in sdk `8fe6876`).
 - `signIn` runs options → `navigator.credentials.get` → the existing `loginVia` tail with
   `{ method: "passkey", ceremonyId, credential }` (`core/src/realm.ts:478` [V]), so `mfa_required`,
   `tenants_required` and the session limit behave as for every login.
@@ -7323,11 +7350,15 @@ realm.passkeys.reenrolSuggested(): Promise<boolean>                       // §1
   aaguid?: string | null; authenticatorName: string; createdAt: number; lastUsedAt?: number;
   backupEligible: boolean; backupState: boolean; transports: string[]; state: "active" | "orphaned";
   rpId: string; recoveryCodes?: string[] }`; both timestamps are unix seconds (§16.11).
-- **Adapter slot names equal the `Endpoints` keys** (dispatcher-attributed amendment, 2026-12-02; required by the W2b red tests). The request adapter slots are
+- **Adapter slot names equal the `Endpoints` keys** (dispatcher-attributed amendment, 2026-12-02; implemented
+  in sdk `484d0f4`). The request adapter slots are
   `passkeyLoginOptions`, `mfaPasskeyOptions`, `mfaEnrollPasskeyOptions` and `passkeyRegisterFinish`. The
   response adapter slots are those four plus `passkeyRegisterOptions`, `passkeyList` and `passkeyItem`
   (`core/src/types.ts`, `RequestAdapters` / `ResponseAdapters` [V]). A slot is read by the call whose
-  endpoint key it shares, and an absent slot is the identity.
+  endpoint key it shares. An absent slot is the identity; ceremony answers (the options calls) are then
+  normalized, in either casing (`ceremony_id` / `ceremonyId`, `public_key` / `publicKey`,
+  `mfa_challenge_token` / `mfaChallengeToken` / `challengeToken`), and an answer missing the id or the key
+  is refused with `server_error` (`core/src/realm.ts:1238-1245` [V]), so a snake_case answer needs no adapter.
 
 **`realm.mfa.verifyPasskey(): Promise<LoginResponse>`** fetches the MFA options (sends the pending
 `challengeToken`), runs `get`, and posts `{ challengeToken, method: "passkey", ceremonyId, credential }` to
@@ -7335,16 +7366,23 @@ realm.passkeys.reenrolSuggested(): Promise<boolean>                       // §1
 `RequestAdapters.mfaVerify` input (`core/src/types.ts:246` [V]) gains `ceremonyId?` and `credential?`,
 and its `code` becomes optional.
 
-**`realm.mfa.enrollPasskey(o: { sessionToken: string; tenantId?: string }): Promise<MfaEnrollPasskeyResult>`**
+**`realm.mfa.enrollPasskey(o: { sessionToken: string; tenantId: string; emailRecoveryCodes?: boolean }): Promise<MfaEnrollPasskeyResult>`**
 — first-login enforced enrolment with a passkey (ADR-126 D4, issuer route in v1). `@realm-id/web` has NO
 TOTP enrol call today: RealmID's console hand-rolls it (`ui/web/src/api.ts:170` `selfEnrollMfa`, `:189`
 `verifyMfa`, both `bffCall` to the BFF's `/auth/mfa/enroll` and `/auth/mfa/verify` bearing the
 pending-MFA `session_token` [V]). The passkey enrol is built in the SDK instead, so the console never
 touches `navigator.credentials`:
 1. `POST Endpoints.mfaEnrollPasskeyOptions` with `Authorization: Bearer <sessionToken>` (the pending-MFA
-   session token of `mfa_registration_required`, as the TOTP enrol bears it) and `{tenantId?}`. The BFF
+   session token of `mfa_registration_required`, as the TOTP enrol bears it) and `{tenantId}`. **`tenantId`
+   is required (owner ruling Q-W3c-1, 2026-12-01); a missing or empty one is refused locally with
+   `bad_request` before any request** (implemented in sdk `9f542b6`; the issuer requires `tenant_id` on the
+   enrol begin and never guesses it). The BFF
    unseals the refresh and calls the issuer's `POST /auth/mfa/enroll/passkey/begin` (§16.4). Answer:
-   `{ceremonyId, publicKey, expiresAt, challengeToken}` (the enrol-scoped token).
+   `{ceremonyId, publicKey, expiresAt, challengeToken}` (the enrol-scoped token). The token may arrive as
+   `challengeToken`, `mfaChallengeToken` (the name §16.3's ts `PasskeyCeremony` carries) or
+   `mfa_challenge_token` (the issuer's wire name); an answer without one is refused with
+   `server_error` BEFORE `navigator.credentials.create`, so no passkey is created that could never be
+   confirmed (dispatcher-attributed amendment, 2026-12-02; implemented in sdk `6481e5a`).
 2. `navigator.credentials.create()` on `publicKey` (`toCreationOptions`), then `credentialToJSON`.
 3. `POST Endpoints.mfaVerify` `{challengeToken, method: "passkey", ceremonyId, credential}` with the same
    bearer, so the BFF can evict the pending placeholder on success, as `verifyMfa` does. A bad
@@ -7378,33 +7416,66 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   way. Every existing prompt and `verifyStepUp` caller compiles and behaves unchanged.
 - **Default choice** (decision 9): when `challenge.passkey` is present the prompt SHOULD offer the passkey
   first, with a code one action away.
-- **`RealmConfig.stepUpPrompt`** (dispatcher-attributed amendment, 2026-12-02; required by the W2b red tests). When it is set, `realm.fetch` (and so every authenticated
-  call, including `realm.passkeys.*`) answers a step-up `412` itself: it parses the challenge, asks the
-  prompt, verifies the answer, adopts the verified session, and replays the original request ONCE with the
-  new bearer. The replay goes through the raw fetch, never back through the wrapper, so a second `412` is
-  returned to the caller as is and cannot loop. When the prompt answers `null` (including for an enrol
-  challenge), or the verify call fails, the ORIGINAL `412` response is returned to the caller. A call
-  that opts out with the `realmidStepUp: "caller"` marker (§15.8) is passed through untouched. When
-  `stepUpPrompt` is unset nothing changes: the host-wide `withStepUpRetry` wrapper remains available and
-  is still how a host wires its own prompt.
-- **Known limit, not yet ruled:** the passkey management calls (`register`, `list`, `rename`, `remove`)
-  go through the realm's `authedJson` helper, which, like `realm.device`, does not add the CSRF header.
-- **Known limit, not yet ruled:** only the nine named passkey codes (`PASSKEY_CODES` in
-  `core/src/errors.ts`: `passkey_cancelled`, `passkey_aborted`, `passkey_origin_mismatch`,
-  `passkey_unsupported`, `passkey_failed`, `passkey_already_registered`, `passkey_second_factor_only`,
-  `passkey_sign_in_disabled`, `passkey_wrong_org`) keep their own name through `classifyHttpStatus`
-  [V]; any other server code is classified by its HTTP status.
-- **No `gates` configured: a login-tail MFA `412` is a pending challenge** (owner ruling 2026-12-02). With no
-  `gates` configured, a `412` `mfa_required` or `mfa_registration_required` on the shared login tail
-  (password, provider token, OTP, invitation accept and passkey) enters the pending-MFA state
-  (`mfa_required` plus `mfaPending`) instead of surfacing `bad_request`, so `mfa.verifyPasskey` and
-  `mfa.verify` can answer it. An app with `gates` configured is unaffected. This is a behaviour change for
-  `0.15.0` and the `@realm-id/web` changelog lists it under Changed.
+- **`RealmConfig.stepUpPrompt`** (dispatcher-attributed amendment, 2026-12-02; implemented in sdk
+  `484d0f4`, refined by `6481e5a`, `d7e3875`). When it is set, `realm.fetch` (every call made through it:
+  the `realm.passkeys` management calls, `bffCall`, and so on) answers a step-up `412` itself: it parses
+  the challenge, asks the prompt, verifies the answer, adopts the verified session, and replays the
+  original request ONCE with the new bearer. Calls made on the transport directly (`me`, `switchTenant`,
+  logout, the ceremony begin calls) and calls sent `anonymous` never reach it. The replay goes through the
+  raw fetch, never back through the wrapper, so a second `412` is returned to the caller as is and cannot
+  loop. A call that opts out with the `realmidStepUp: "caller"` marker (§15.8) is passed through
+  untouched. When `stepUpPrompt` is unset nothing changes: the host-wide `withStepUpRetry` wrapper remains
+  available and is still how a host wires its own prompt. Outcomes:
+  - The prompt answers `null` (including for an enrol challenge), or the verify call fails: the ORIGINAL
+    `412` response is returned to the caller.
+  - **The prompt throws `passkey_cancelled` or `passkey_aborted`** (for example it called
+    `challenge.passkey()` and the person cancelled): a declined answer, the same as `null`, so the
+    ORIGINAL `412` is returned (owner ruling 2026-12-02). **Any other error the prompt throws
+    propagates** to the caller. **A failure after a successful verify** (adopting the minted session when
+    there is no tenant or user to adopt it into) throws `mfa_failed`, never the `412`. The cancel rule
+    lives in the shared `withStepUpRetry`, so it applies to a host-wired wrapper too.
+  - **Stacking.** When `RealmConfig.fetch` is already a `withStepUpRetry` wrapper, the realm wraps the
+    fetch underneath it (`unwrapStepUp`), so the host wrapper's prompt never runs for realm calls, the
+    `realmidStepUp: "caller"` marker is honoured, and at most one replay happens (dispatcher-attributed
+    amendment, 2026-12-02; implemented in sdk `6481e5a`).
+- **Known limit, not yet ruled: `realm.fetch` never applies `RealmConfig.csrf`.** Only the realm's own
+  transport calls add the CSRF header, so the `realm.passkeys` management calls that write (`register`,
+  `rename`, `remove`), `bffCall` writes and `realm.device` send none: a partner BFF that enforces a CSRF
+  header refuses them. The step-up passkey path (the ceremony options fetched by `challenge.passkey()` and
+  the verify call, `core/src/stepup.ts` `runPasskeyStepUp`, `verifyStepUp`) goes the same way: it calls the
+  raw fetch directly, so it skips the request and response adapters, the CSRF header and
+  `credentials: "include"` too. What breaks for a partner with CSRF configured: a BFF that enforces the
+  header refuses the step-up verify and its passkey options call, and a cross-origin BFF cookie is not
+  sent (a same-origin one still travels). The bodies are the fixed snake-case ones, never the
+  `mfaPasskeyOptions` / `mfaVerify` adapter output. Whether `realm.fetch` should apply `csrf` is open.
+- **Known limit, not yet ruled: error names on the transport calls.** The nine named passkey codes
+  (`PASSKEY_CODES` in `core/src/errors.ts`: `passkey_cancelled`, `passkey_aborted`,
+  `passkey_origin_mismatch`, `passkey_unsupported`, `passkey_failed`, `passkey_already_registered`,
+  `passkey_second_factor_only`, `passkey_sign_in_disabled`, `passkey_wrong_org`) keep their own name through
+  `classifyHttpStatus` [V], as does `token_stale` on a `401`. On `passkeys.signIn`, `mfa.verifyPasskey`,
+  `mfa.enrollPasskey` and the options calls (all on the transport) any other server code is classified by
+  its HTTP status, so `passkeys.signIn` on a realm with passkeys off throws `forbidden`, not
+  `passkeys_disabled`, and the two `409` begin codes `passkey_origins_unset` and `passkey_not_offered`
+  (§3.1, not in `PASSKEY_CODES`) are classified by their status too. A matching `gates` rule wins before classification. The
+  `realm.passkeys` management calls (`register`, `list`, `rename`, `remove`) read the error envelope's
+  `code` first and keep every server code's own name.
+- **A login-tail MFA `412` that no configured gate rule matched is a pending challenge** (owner ruling
+  2026-12-02). When the `412` `mfa_required` or `mfa_registration_required` on the shared login tail
+  (password, provider token, OTP, invitation accept and passkey) matches NO configured `gates` rule (no
+  `gates` at all, or none for these codes), it enters the pending-MFA state instead of surfacing
+  `bad_request`: the thrown `RealmError` carries the wire code (`mfa_required` or
+  `mfa_registration_required`) and `realm.mfa.pending()` holds the challenge. `mfa.verify` and
+  `mfa.verifyPasskey` answer an `mfa_required`; `mfa.enrollPasskey` (or the TOTP enrol) answers an
+  `mfa_registration_required`. An app whose `gates` match these codes is unaffected. This is a behaviour
+  change for `0.15.0` and the `@realm-id/web` changelog lists it under Changed.
+- **MFA verify refuses a mismatched credential locally** (dispatcher-attributed amendment, 2026-12-02;
+  implemented in sdk `b67bb16` go, `fbeeef8` ts): a `credential` sent with a `method` other than `passkey`
+  is refused as `bad_request` before any call, like a `code` together with a `credential` (§16.3).
 
 ### 16.8 `@realm-id/web-bff-realmid` `0.10.0`
 
 - The `mfaVerify` adapter sends `method`, `ceremony_id` and `credential` when present, and drops `code` when
-  it is empty. **This body is built field by field** (`bff-realmid/src/index.ts:300` [V]): a missing line
+  it is empty. **This body is built field by field** (`bff-realmid/src/index.ts:367` [V]): a missing line
   silently drops the credential, the same trap `new_password` hit. A test asserts each field reaches the wire.
 - The `login` adapter adds `ceremony_id` and `credential`.
 - **RealmID BFF wire, the two session-minting routes [B]** (the BFF's own shape, `api/internal/handlers`;
@@ -7430,10 +7501,12 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
     "mfa_challenge_token"?}}` in issuer snake_case (`public_key` byte for byte); the enrol one never
     carries a refresh token. The `web-bff-realmid` adapters below re-case them.
 - **Two request adapters are not in the table below** (dispatcher-attributed amendment, 2026-12-02;
-  implemented in sdk `7debb3d`). The `passkeyLoginOptions` request adapter maps `tenantId` to
-  `tenant_id` and sends `{}` when there is none (`bff-realmid/src/index.ts:379` [V]).
-  `mfaEnrollPasskeyOptions` sends an empty body `{}`; the pending-MFA `session_token` is the bearer
-  (`index.ts:381-382` [V]; the core passes it as `accessToken`, `core/src/realm.ts:736,894-903` [V]).
+  implemented in sdk `7debb3d`, the enrol one corrected in `bf8aef8`). The `passkeyLoginOptions` request
+  adapter maps `tenantId` to `tenant_id` and sends `{}` when there is none (`bff-realmid/src/index.ts:379`
+  [V]). `mfaEnrollPasskeyOptions` sends `{ tenant_id }`; the pending-MFA `session_token` is the bearer
+  (`index.ts:383` [V]; the core passes it as `accessToken`, `core/src/realm.ts:741,906-918` [V]).
+  `tenant_id` is required on the issuer's enrol begin and the issuer never guesses it (owner ruling
+  Q-W3c-1, 2026-12-01), which is why `realm.mfa.enrollPasskey` requires `tenantId` (§16.7).
 - `realmidBffEndpoints` adds one path per §16.7 key. RealmID's BFF does NOT mount `PasskeyHandlers`; the
   management calls ride its `/api/` passthrough, which forwards the issuer's own paths with the platform
   token and the session's `X-User-Token`, so every path below is the ISSUER's route under `/api` and the
@@ -7443,7 +7516,7 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   |---|---|---|---|
   | `passkeyLoginOptions` | `/auth/passkey/login/options` [B: typed route, pre-session] | `POST /auth/passkeys/login/begin` | response snake → camel |
   | `mfaPasskeyOptions` | `/auth/mfa/passkey/options` [B: typed route, pre-session] | `POST /auth/mfa/passkey/begin` | request `challengeToken` → `mfa_challenge_token`; response snake → camel |
-  | `mfaEnrollPasskeyOptions` | `/auth/mfa/enroll/passkey/options` [B: typed route beside `/auth/mfa/enroll`, §16.4] | `POST /auth/mfa/enroll/passkey/begin` | response snake → camel, `mfa_challenge_token` → `challengeToken` |
+  | `mfaEnrollPasskeyOptions` | `/auth/mfa/enroll/passkey/options` [B: typed route beside `/auth/mfa/enroll`, §16.4] | `POST /auth/mfa/enroll/passkey/begin` | request `tenantId` → `tenant_id` (required); response snake → camel, `mfa_challenge_token` → `challengeToken` |
   | `passkeyRegisterOptions` | `/api/auth/passkeys/register/begin` | `POST /auth/passkeys/register/begin` | response snake → camel |
   | `passkeyRegisterFinish` | `/api/auth/passkeys/register/finish` | `POST /auth/passkeys/register/finish` | request `ceremonyId` → `ceremony_id`; response Passkey snake → camel |
   | `passkeyList` | `/api/auth/mfa/authenticators` | `GET /auth/mfa/authenticators` (there is NO `GET /auth/passkeys`) | keep `type == "passkey"` entries, each snake → camel, wrapped as `{passkeys}` |
@@ -7457,16 +7530,18 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
 ### 16.9 `@realm-id/web-react` `0.7.0`
 
 - `useDeviceApproval` (§15.9): in `needs_mfa`, `mfa.passkey?: () => Promise<void>`, present only when the
-  challenge's `passkey` is. It verifies, adopts and retries approve once, as `submit(code)` does.
-  `passkey_cancelled` keeps the state at `needs_mfa`.
+  challenge's `passkey` is. It verifies, adopts and retries approve once, as `submit(code)` does. A
+  cancelled or aborted ceremony (`passkey_cancelled`, `passkey_aborted`) keeps the state at `needs_mfa`
+  and adds no error line (below).
 - **`<DeviceApproval/>` passkey screen** (dispatcher-attributed amendment, 2026-12-02; implemented in sdk
   `a30aa08`). `mfa.passkey` exists only when the challenge carries `passkey`
   (`useDeviceApproval.ts:173-176` [V]). When it is set the component shows the passkey screen first:
   the note "Use your passkey to approve this device.", a primary "Use a passkey", a secondary "Cancel"
   and a "Use a code instead" link. The code form stays hidden until that link is clicked
   (`DeviceApproval.tsx:232-242` [V]). A failed ceremony shows "That passkey didn't work. Try again, or
-  use a code instead." (`useDeviceApproval.ts:175` [V]). `passkey_cancelled` and `passkey_aborted` are
-  silent: no error line, and the state stays `needs_mfa` (`useDeviceApproval.ts:183-185` [V]).
+  use a code instead." (`useDeviceApproval.ts:175` [V]). `passkey_cancelled` and `passkey_aborted` ADD no
+  error line and the state stays `needs_mfa` (`useDeviceApproval.ts:183` [V]); they do not clear one, so
+  the "didn't work" line from an earlier failed attempt stays on screen through a later cancel.
   This copy is builder-chosen, pending owner review. The full text is in
   `docs/device-approval-component.md` §4.7.
 - New `usePasskeyAutofill(realm, { onSignedIn })` mounts `realm.passkeys.autofill` and calls `stop()` on
@@ -7582,10 +7657,14 @@ is one such reader; §16.6 changes it. Any partner code testing `a.Confirmed` to
 factor" needs the same change. Test `SPEC16_11_mixed_list`.
 
 **The ts / web-admin `Authenticator` type** (dispatcher-attributed amendment, 2026-12-02; implemented in
-sdk `06cd5be`, `web/packages/admin/src/types.ts`): the passkey-only fields are optional, and
-`confirmed` and `confirmed_at` became optional too, because a passkey entry has no `confirmed` flag.
-Code that reads `a.confirmed` as a boolean now sees `undefined` on a passkey entry. This is listed under
-Breaking in web-admin `0.31.0` (`web/packages/admin/CHANGELOG.md:13` [V]).
+sdk `06cd5be` for web-admin, `web/packages/admin/src/types.ts`, and `fbeeef8` for ts, `ts/src/auth.ts`): the
+passkey-only fields are optional, and `confirmed` and `confirmed_at` became optional too in BOTH, because a
+passkey entry has no `confirmed` flag. Code that reads `a.confirmed` as a boolean now sees `undefined` on a
+passkey entry. This is listed under Breaking in the ts and web-admin changelogs (web-admin `0.31.0`,
+`web/packages/admin/CHANGELOG.md:13` [V]). **Go is different on purpose:** `Authenticator` keeps the
+non-pointer `Confirmed bool` and `ConfirmedAt int64`, so an absent field decodes as `false` / `0`. That is
+safe because "confirmed" is derived as `confirmed` OR (`type == "passkey"` AND `state == "active"`), never
+from `Confirmed` alone (the decode note above).
 
 `Passkey` (the §16.3 return type) is this entry. `Me.Passkeys.List` returns only `type == "passkey"`
 entries.
