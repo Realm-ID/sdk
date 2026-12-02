@@ -483,4 +483,3 @@ module hash and demands a version bump (see the note at the top of this file).
 - [ ] `ts/tsconfig.test.json` — 33 ts test files are excluded from the test typecheck because of existing type errors; fix them, then drop the exclude list.
 - [ ] `web/packages/admin/CHANGELOG.md`, `CHANGELOG.md` — the `0.29.0` and `0.30.0` headings name versions never published to npm (0.30.1 carries them); mark them "not published; shipped in 0.30.1".
 - [ ] `ts/src/r9-contacts.test.ts`, `ts/tsconfig.test.json` — the test filename carries a private id; rename it by what it tests.
-- [ ] `go/passkeys.go:173`, `ts/src/auth.ts` — server-SDK `MFAEnrollPasskeyOptions` / `mfaEnrollPasskeyOptions` send only `refresh_token`; issuer 0.71.0 requires `tenant_id` on `/auth/mfa/enroll/passkey/begin` (owner ruling Q-W3c-1), so a server-SDK enrol begin gets `400 missing_tenant_id`; add a required tenant argument in go/ts/java and SPEC §16.3 (noticed in the F3 SPEC pass 2026-12-02).
