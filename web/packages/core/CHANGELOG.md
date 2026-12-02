@@ -24,6 +24,8 @@ records cross-cutting items affecting every SDK at once.
 
 **Changed (OWNER RULING 2026-12-02, behaviour change).** With no `gates` configured, a login-tail 412 `mfa_required` / `mfa_registration_required` (every sign-in method) now enters the pending-MFA state instead of surfacing `bad_request`.
 
+**Changed.** `realm.mfa.enrollPasskey({ sessionToken, tenantId })`: `tenantId` is now REQUIRED (owner ruling Q-W3c-1: the issuer never guesses the membership). A missing or empty one throws `bad_request` locally, before any request.
+
 **Fixed.** `RealmConfig.stepUpPrompt` on a `fetch` that is already a `withStepUpRetry` wrapper no longer stacks two wrappers: the `realmidStepUp: "caller"` marker survives (a `realm.device.*` call never fires the host prompt, R41) and a gate that keeps refusing is replayed at most once. New export `unwrapStepUp`.
 
 **Fixed.** `realm.mfa.enrollPasskey` accepts the camelCase `mfaChallengeToken` in the options answer (what the Go and ts SDK middleware emit), and refuses with `server_error` BEFORE `navigator.credentials.create` when the answer carries no challenge token, so no passkey is created on the device that could never be confirmed.

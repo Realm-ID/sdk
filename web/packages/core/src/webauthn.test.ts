@@ -537,6 +537,20 @@ test("SPEC16_7_enrol_passkey: no WebAuthn refuses locally with passkey_unsupport
   } finally { realm.close(); b.restore(); }
 });
 
+test("enrol_passkey: a missing or empty tenantId is refused locally (bad_request) before any request (Q-W3c-1)", async () => {
+  const b = installBrowser();
+  const { realm, calls } = realmWith(std);
+  try {
+    await realm.ready();
+    const before = calls.length;
+    for (const tenantId of [undefined, ""]) {
+      await assert.rejects(() => realm.mfa.enrollPasskey({ sessionToken: "PENDING", tenantId }), (e: any) => e instanceof sdk.RealmError && e.code === "bad_request");
+    }
+    assert.equal(calls.length, before);
+    assert.equal(b.createCalls.length, 0);
+  } finally { realm.close(); b.restore(); }
+});
+
 test("enrol_passkey: the camelCase mfaChallengeToken (what the Go/ts middleware emits) is accepted", async () => {
   const b = installBrowser();
   const { realm, calls } = realmWith((c) => {

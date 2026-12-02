@@ -730,10 +730,13 @@ export class Realm {
      */
     enrollPasskey: async (o: {
       sessionToken: string;
-      tenantId?: string;
+      tenantId: string;
       emailRecoveryCodes?: boolean;
     }): Promise<MfaEnrollPasskeyResult> => {
       this.requireWebauthn();
+      // Owner ruling Q-W3c-1: the issuer requires tenant_id on the enrol begin and never guesses the
+      // membership, so refuse here rather than send a request it must reject.
+      if (!o.tenantId) throw new RealmError("bad_request", "mfa.enrollPasskey requires tenantId");
       const cer = await this.ceremonyOptions("mfaEnrollPasskeyOptions", { tenantId: o.tenantId }, o.sessionToken);
       // The verify cannot succeed without the enrol-scoped token: refuse BEFORE a passkey is created on
       // the person's device that could never be confirmed.
