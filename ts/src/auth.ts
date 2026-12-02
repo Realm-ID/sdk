@@ -1274,15 +1274,24 @@ export class AuthClient {
   /**
    * SPEC §16.3 — start enrolling a passkey as the FIRST MFA factor: `POST /auth/mfa/enroll/passkey/begin`.
    * Refresh-authed like {@link selfEnrollMfa} (refresh token in the body; it does not rotate). `userToken`
-   * rides as `X-User-Token` when set (needed after first login). The answer carries an ENROLL-scoped
+   * rides as `X-User-Token` when set (needed after first login). `tenantId` is REQUIRED (the issuer never
+   * guesses the membership); empty is refused locally as `bad_request`. The answer carries an ENROLL-scoped
    * `mfaChallengeToken`; finish with `mfaVerify({challengeToken, method: "passkey", ceremonyId, credential})`.
    */
-  async mfaEnrollPasskeyOptions(req: { refreshToken: string; userToken?: string }): Promise<PasskeyCeremony> {
+  async mfaEnrollPasskeyOptions(req: { refreshToken: string; userToken?: string; tenantId: string }): Promise<PasskeyCeremony> {
+    if (!req.tenantId) {
+      throw new RealmError({
+        code: "bad_request",
+        httpStatus: 400,
+        message: "tenantId is required to enrol a passkey as an MFA factor",
+        details: { server_code: "missing_tenant_id" },
+      });
+    }
     const raw = await this.http.request<RawPasskeyCeremony>({
       method: "POST",
       path: "/auth/mfa/enroll/passkey/begin",
       headers: req.userToken ? { "X-User-Token": req.userToken } : {},
-      body: { refresh_token: req.refreshToken },
+      body: { refresh_token: req.refreshToken, tenant_id: req.tenantId },
     });
     return mapCeremony(raw);
   }

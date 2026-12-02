@@ -100,17 +100,30 @@ test("SPEC16_3_mfa_credential: credential replaces code; both set is refused loc
   assert.equal(calls.filter((c) => c.path === "/auth/mfa/verify").pop()!.body.method, "totp");
 });
 
+test("SPEC16_3_enrol_passkey_requires_tenant: refused locally, no HTTP call", async () => {
+  const { realm, calls } = rig({
+    "/auth/mfa/enroll/passkey/begin": () => ceremony({ ceremony_id: "ce", mfa_challenge_token: "enrol-chal" }),
+  });
+  const before = calls.length;
+  await assert.rejects(
+    () => realm.auth.mfaEnrollPasskeyOptions({ refreshToken: "rt-1", tenantId: "" }),
+    (e: unknown) => e instanceof RealmError && e.code === "bad_request" && e.details?.server_code === "missing_tenant_id",
+  );
+  assert.equal(calls.length, before);
+});
+
 test("SPEC16_3_enrol_passkey: begin with refresh token, then verify; recovery codes decoded", async () => {
   const { realm, calls } = rig({
     "/auth/mfa/enroll/passkey/begin": () => ceremony({ ceremony_id: "ce", mfa_challenge_token: "enrol-chal" }),
     "/auth/mfa/verify": () => loginBody({ recovery_codes: ["r1", "r2"], recovery_codes_emailed: true }),
   });
-  const o = await realm.auth.mfaEnrollPasskeyOptions({ refreshToken: "rt-1", userToken: "ut-1" });
+  const o = await realm.auth.mfaEnrollPasskeyOptions({ refreshToken: "rt-1", userToken: "ut-1", tenantId: "t-1" });
   assert.equal(o.mfaChallengeToken, "enrol-chal");
   const b = calls.find((c) => c.path === "/auth/mfa/enroll/passkey/begin")!;
   assert.equal(b.headers["authorization"], "Bearer pt_x");
   assert.equal(b.headers["x-user-token"], "ut-1");
   assert.equal(b.body.refresh_token, "rt-1");
+  assert.equal(b.body.tenant_id, "t-1");
   const s = await realm.auth.mfaVerify({ challengeToken: o.mfaChallengeToken!, method: "passkey", ceremonyId: "ce", credential: CRED, emailRecoveryCodes: true });
   assert.deepEqual(s.recoveryCodes, ["r1", "r2"]);
   // W2b row F (ADR-126 D4 F4 rule 8, UX Q5): opt-in sent as email_recovery_codes, answer decoded.
