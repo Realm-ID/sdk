@@ -22,7 +22,7 @@ records cross-cutting items affecting every SDK at once.
 
 **Changed (additive).** `StepUpPrompt` may resolve `StepUpAnswer`; `RequestAdapters.mfaVerify` canonical `code` is optional.
 
-**Changed (OWNER RULING 2026-12-02, behaviour change).** With no `gates` configured, a login-tail 412 `mfa_required` / `mfa_registration_required` (every sign-in method) now enters the pending-MFA state instead of surfacing `bad_request`.
+**Changed (OWNER RULING 2026-12-02, behaviour change).** On the shared login tail (password, provider token, OTP, invitation accept, passkey), a 412 `mfa_required` / `mfa_registration_required` that NO configured `gates` rule matched (no gates at all, or none for these codes) now enters the pending-MFA state instead of surfacing `bad_request`: the thrown `RealmError` carries the wire code and `realm.mfa.pending()` holds the challenge. An app whose `gates` already match these codes is unaffected.
 
 **Changed.** `realm.mfa.enrollPasskey({ sessionToken, tenantId })`: `tenantId` is now REQUIRED (owner ruling Q-W3c-1: the issuer never guesses the membership). A missing or empty one throws `bad_request` locally, before any request.
 
