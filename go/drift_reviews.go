@@ -49,6 +49,10 @@ type DriftRejectResult struct {
 	Mode            string `json:"mode"`
 	Parked          bool   `json:"parked,omitempty"`
 	RevokedBindings int64  `json:"revoked_bindings,omitempty"`
+	// PasskeysRevoked / SessionsRevoked count what a hard reject revoked
+	// (SPEC §16.1); zero on a soft reject.
+	PasskeysRevoked int64 `json:"passkeys_revoked,omitempty"`
+	SessionsRevoked int64 `json:"sessions_revoked,omitempty"`
 }
 
 // DriftReviewsClient is realm.Tenants.DriftReviews (SPEC §6.8).

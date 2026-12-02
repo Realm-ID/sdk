@@ -420,6 +420,15 @@ const (
 	ErrCodeLastMFAFactor                  ErrorCode = "last_mfa_factor"
 )
 
+// Delink codes (SPEC §3.1, ADR-126 D10): registered, not typed. The SDK passes `method` through
+// unchecked, so a partner can see both method codes.
+const (
+	ErrCodeReasonRequired          ErrorCode = "reason_required"
+	ErrCodeInvalidReason           ErrorCode = "invalid_reason"
+	ErrCodeDelinkMethodRequired    ErrorCode = "delink_method_required"
+	ErrCodeDelinkMethodNotLinkable ErrorCode = "delink_method_not_linkable"
+)
+
 // Typed passkey errors (SPEC §3.1). Each is the Cause of the decoded RealmError for its code, so
 // errors.Is works and IsCode / RealmError.Details stay available.
 var (
@@ -762,6 +771,7 @@ var knownCodes = map[ErrorCode]struct{}{
 	ErrCodePasskeyAuthenticatorNotAllowed: {}, ErrCodePasskeyMetadataUnavailable: {},
 	ErrCodePasskeyRelatedOriginNotProven: {}, ErrCodePasskeyNotFound: {}, ErrCodePasskeySecondFactorOnly: {},
 	ErrCodePasskeySignInDisabled: {}, ErrCodePasskeyWrongOrg: {}, ErrCodeLastMFAFactor: {},
+	ErrCodeReasonRequired: {}, ErrCodeInvalidReason: {}, ErrCodeDelinkMethodRequired: {}, ErrCodeDelinkMethodNotLinkable: {},
 	// SPEC §14.9 (R91-R95): local split-signing codes.
 	ErrCodeShareLoadFailed: {}, ErrCodeShareSourceReadOnly: {},
 }
