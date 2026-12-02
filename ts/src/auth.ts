@@ -1277,8 +1277,9 @@ export class AuthClient {
    * rides as `X-User-Token` when set (needed after first login). `tenantId` is REQUIRED (the issuer never
    * guesses the membership); empty is refused locally as `bad_request`. The answer carries an ENROLL-scoped
    * `mfaChallengeToken`; finish with `mfaVerify({challengeToken, method: "passkey", ceremonyId, credential})`.
+   * `onBehalfOfIp` is the end user's IP (`X-On-Behalf-Of-IP`), like the other begin calls.
    */
-  async mfaEnrollPasskeyOptions(req: { refreshToken: string; userToken?: string; tenantId: string }): Promise<PasskeyCeremony> {
+  async mfaEnrollPasskeyOptions(req: { refreshToken: string; userToken?: string; tenantId: string; onBehalfOfIp?: string }): Promise<PasskeyCeremony> {
     if (!req.tenantId) {
       throw new RealmError({
         code: "bad_request",
@@ -1287,10 +1288,13 @@ export class AuthClient {
         details: { server_code: "missing_tenant_id" },
       });
     }
+    const headers: Record<string, string> = {};
+    if (req.userToken) headers["X-User-Token"] = req.userToken;
+    if (req.onBehalfOfIp) headers["X-On-Behalf-Of-IP"] = req.onBehalfOfIp;
     const raw = await this.http.request<RawPasskeyCeremony>({
       method: "POST",
       path: "/auth/mfa/enroll/passkey/begin",
-      headers: req.userToken ? { "X-User-Token": req.userToken } : {},
+      headers,
       body: { refresh_token: req.refreshToken, tenant_id: req.tenantId },
     });
     return mapCeremony(raw);

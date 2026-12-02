@@ -9,6 +9,7 @@ cross-cutting items affecting every SDK at once.
 Combined release with go `0.80.0`. The full entry is in the root `../CHANGELOG.md`; the ts-specific points:
 - Added: passkey auth calls (passkeyLoginOptions, passkeyLogin, mfaPasskeyOptions, mfaEnrollPasskeyOptions, mfaVerify credential fields).
 - Changed (BREAKING, unreleased): `mfaEnrollPasskeyOptions` requires `tenantId`, sent as `tenant_id`; empty is refused locally as `bad_request` (`server_code` `missing_tenant_id`) with no HTTP call (SPEC §16.3; owner ruling Q-W3c-1).
+- Added: `mfaEnrollPasskeyOptions({ onBehalfOfIp })`, sent as `X-On-Behalf-Of-IP` like the other passkey begin calls (additive).
 - Added: `me.passkeys` and `tenants.users.revokePasskeys`.
 - Added: opt-in middleware routes `passkeyLoginOptionsPath` and `mfaPasskeyOptionsPath`; login and MFA-verify routes accept passkey ceremony fields.
 - Added: 18 passkey error codes, four typed (PasskeySecondFactorOnlyError, PasskeySignInDisabledError, PasskeyAlreadyRegisteredError, PasskeyWrongOrgError).

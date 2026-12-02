@@ -112,6 +112,17 @@ test("SPEC16_3_enrol_passkey_requires_tenant: refused locally, no HTTP call", as
   assert.equal(calls.length, before);
 });
 
+test("SPEC16_3_enrol_passkey_forwards_on_behalf_of_ip: like the sibling begins; absent when unset", async () => {
+  const { realm, calls } = rig({
+    "/auth/mfa/enroll/passkey/begin": () => ceremony({ ceremony_id: "ce", mfa_challenge_token: "enrol-chal" }),
+  });
+  await realm.auth.mfaEnrollPasskeyOptions({ refreshToken: "rt-1", tenantId: "t-1", onBehalfOfIp: "198.51.100.7" });
+  await realm.auth.mfaEnrollPasskeyOptions({ refreshToken: "rt-1", tenantId: "t-1" });
+  const bs = calls.filter((c) => c.path === "/auth/mfa/enroll/passkey/begin");
+  assert.equal(bs[0]!.headers["x-on-behalf-of-ip"], "198.51.100.7");
+  assert.equal(bs[1]!.headers["x-on-behalf-of-ip"], undefined);
+});
+
 test("SPEC16_3_enrol_passkey: begin with refresh token, then verify; recovery codes decoded", async () => {
   const { realm, calls } = rig({
     "/auth/mfa/enroll/passkey/begin": () => ceremony({ ceremony_id: "ce", mfa_challenge_token: "enrol-chal" }),
