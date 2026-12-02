@@ -71,3 +71,48 @@ test("stacked: a gate that keeps refusing is replayed AT MOST ONCE, and the seco
     assert.equal(s.hostPrompts(), 0, "the host prompt must not also run");
   } finally { s.realm.close(); }
 });
+
+// ---- stepUpPrompt failure paths (OWNER RULING 2026-12-02)
+
+function plain(prompt: (c: any) => Promise<unknown>, handler: (p: string) => { status?: number; body?: unknown } | undefined) {
+  const calls: Call[] = [];
+  const raw = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    calls.push({ path, body: init?.body ? JSON.parse(init.body as string) : undefined });
+    const r = handler(path) ?? { status: 404 };
+    return new Response(r.body !== undefined ? JSON.stringify(r.body) : null, { status: r.status ?? 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  const realm = createRealm({ baseUrl: "https://bff.test", fetch: raw, stepUpPrompt: prompt } as any) as any;
+  return { realm, calls };
+}
+const errCode = (code: string) => Object.assign(new Error(code), { name: "RealmError", code });
+
+for (const code of ["passkey_cancelled", "passkey_aborted"]) {
+  test(`a prompt that throws ${code} is a null answer: the ORIGINAL 412 comes back, no verify, no replay`, async () => {
+    const s = plain(async () => { throw errCode(code); }, (p) => base(p) ?? (p === "/op" ? GATE : undefined));
+    try {
+      await s.realm.login({ method: "google", providerToken: "g" });
+      const res = await s.realm.fetch("https://bff.test/op", { method: "POST" });
+      assert.equal(res.status, 412);
+      assert.equal(s.calls.filter((c) => c.path === "/op").length, 1);
+      assert.equal(s.calls.filter((c) => c.path === "/mfa/verify").length, 0);
+    } finally { s.realm.close(); }
+  });
+}
+
+test("a prompt that throws any other error propagates it", async () => {
+  const s = plain(async () => { throw errCode("boom"); }, (p) => base(p) ?? (p === "/op" ? GATE : undefined));
+  try {
+    await s.realm.login({ method: "google", providerToken: "g" });
+    await assert.rejects(() => s.realm.fetch("https://bff.test/op", { method: "POST" }), (e: any) => e.code === "boom");
+  } finally { s.realm.close(); }
+});
+
+test("a failed adopt AFTER a successful verify throws mfa_failed, never the 412", async () => {
+  // The verified answer carries no user, so adopt cannot build a session context.
+  const s = plain(async () => "123456", (p) => (p === "/mfa/verify" ? { body: { session_token: "NEW" } } : base(p) ?? (p === "/op" ? GATE : undefined)));
+  try {
+    await s.realm.login({ method: "google", providerToken: "g" });
+    await assert.rejects(() => s.realm.fetch("https://bff.test/op", { method: "POST" }), (e: any) => e.code === "mfa_failed");
+  } finally { s.realm.close(); }
+});

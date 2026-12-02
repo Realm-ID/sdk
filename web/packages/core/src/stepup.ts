@@ -293,7 +293,16 @@ export function withStepUpRetry(inner: StepUpFetch, deps: StepUpDeps): StepUpFet
     // An ENROLL challenge has no code to collect. The prompt is still asked (so
     // the app can explain and route to enrollment) but is expected to resolve
     // null, and the original 412 then reaches the caller.
-    const answer = await deps.prompt(challenge);
+    // A person who cancels or aborts the passkey ceremony in the prompt has declined: the same as a
+    // null answer (owner ruling 2026-12-02). Any other thrown error propagates.
+    let answer: Awaited<ReturnType<NonNullable<StepUpDeps["prompt"]>>>;
+    try {
+      answer = await deps.prompt(challenge);
+    } catch (e) {
+      const code = (e as { code?: unknown } | null)?.code;
+      if (code === "passkey_cancelled" || code === "passkey_aborted") return res;
+      throw e;
+    }
     if (!answer) return res;
 
     let verified: StepUpVerifyResponse & { session_token: string };
