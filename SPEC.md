@@ -7102,7 +7102,9 @@ person's opt-in, never defaulted on by an SDK. The `.txt` / PDF downloads are cl
   `MFAChallengeToken` is set only by `MFAEnrollPasskeyOptions`.
 - **`MFAEnrollPasskeyOptions` follows `selfEnrollMfa` (§4.8)**: refresh-authed, the refresh token in the
   body, no per-session lock (it does not rotate), `X-User-Token` sent when the caller has one (required
-  after first login). The caller runs `navigator.credentials.create()` on `public_key` and finishes with
+  after first login). Like the other begin calls it forwards the end user's IP as `X-On-Behalf-Of-IP`
+  (`MFAEnrollPasskeyRequest.OnBehalfOfIP` / ts `onBehalfOfIp` / java `onBehalfOfIp`; the issuer rate-limits
+  this route per IP, so omitting it puts every user behind a BFF in one bucket). The caller runs `navigator.credentials.create()` on `public_key` and finishes with
   `MFAVerify{ChallengeToken: <the enrol-scoped token>, Method: "passkey", CeremonyID, Credential: <the
   registration response>}`; that one call registers the passkey, confirms MFA and mints, as the TOTP enrol
   verify does. **Begin errors** (swagger `POST /auth/mfa/enroll/passkey/begin`): `400 missing_tenant_id` (also raised locally by the server SDKs), `401` (bad refresh

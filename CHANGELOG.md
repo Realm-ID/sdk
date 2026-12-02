@@ -19,6 +19,7 @@ that affect every SDK at once are recorded under a shared heading.
 - Added: registered, not typed, codes `ErrCodePasskeyOriginsUnset` (`passkey_origins_unset`, 409 from every ceremony begin) and `ErrCodePasskeyNotOffered` (`passkey_not_offered`, 409 from `/auth/mfa/passkey/begin`).
 - Changed: `MFAVerify` refuses locally (`bad_request`) a credential sent with a `Method` other than `passkey`, as it already did a code plus a credential.
 - **BREAKING:** `MFAEnrollPasskeyRequest` gains a required `TenantID` (sent as `tenant_id`); an empty value is refused locally as `bad_request` (`server_code` `missing_tenant_id`), no HTTP call (SPEC §16.3, owner ruling Q-W3c-1).
+- Added: `MFAEnrollPasskeyRequest.OnBehalfOfIP`, sent as `X-On-Behalf-Of-IP` like `PasskeyLoginOptionsRequest` / `MFAPasskeyOptionsRequest` (the issuer rate-limits enrol begin per IP; it was hard-coded empty). Additive.
 
 ### go — delink, update-user and hard-reject (SPEC §16.1, §3.1; issuer ADR-126 D10)
 
@@ -50,6 +51,7 @@ that affect every SDK at once are recorded under a shared heading.
 - **Breaking:** `updateContact` returns `UpdateContactResult {user, passkeysRevoked, sessionsRevoked, disowned[]}`, optional `reason`.
 - Added: hard-reject counts; codes reason_required, invalid_reason, delink_method_required, delink_method_not_linkable.
 - **BREAKING:** `mfaEnrollPasskeyOptions` requires `tenantId` (sent as `tenant_id`); an empty value is refused locally as `bad_request` (`server_code` `missing_tenant_id`), no HTTP call (SPEC §16.3, owner ruling Q-W3c-1).
+- Added: `mfaEnrollPasskeyOptions({ onBehalfOfIp })`, sent as `X-On-Behalf-Of-IP` like `passkeyLoginOptions` / `mfaPasskeyOptions` (the issuer rate-limits enrol begin per IP). Additive.
 
 ### java — passkeys, delink and update-contact (SPEC §16, §16.1; `java/CHANGELOG.md` 0.64.0)
 
@@ -59,6 +61,7 @@ that affect every SDK at once are recorded under a shared heading.
 - Changed: `mfaVerify` refuses locally (`bad_request`) a credential sent with a method other than `passkey`.
 - **BREAKING:** `delinkContact` takes a required `DelinkReason` and `method`; `updateContact` returns `UpdateContactResult(user, passkeysRevoked, sessionsRevoked, disowned)` and `UpdateContactInput.withReason` is optional; `DriftRejectResult` gains both counts.
 - **BREAKING:** `MFAEnrollPasskeyRequest.of(refreshToken, tenantId)` requires the tenant id (sent as `tenant_id`); an empty value is refused locally as `bad_request` (`server_code` `missing_tenant_id`), no HTTP call (SPEC §16.3, owner ruling Q-W3c-1).
+- Added: `MFAEnrollPasskeyRequest.onBehalfOfIp` / `withOnBehalfOfIp(ip)`, sent as `X-On-Behalf-Of-IP` like `MFAPasskeyOptionsRequest` (the issuer rate-limits enrol begin per IP); the 3-arg constructor still compiles. Additive.
 
 ### web packages — passkeys (per-package entries in `web/packages/*/CHANGELOG.md`)
 
