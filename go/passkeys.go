@@ -90,6 +90,9 @@ type MFAEnrollPasskeyRequest struct {
 	// TenantID is REQUIRED: the issuer never guesses the membership (owner ruling Q-W3c-1). An empty
 	// value is refused locally as bad_request / missing_tenant_id, with no HTTP call.
 	TenantID string
+	// OnBehalfOfIP is the END USER's IP, sent as X-On-Behalf-Of-IP like the other begin calls: the issuer
+	// rate-limits this route per IP, so without it every user behind a BFF shares one bucket.
+	OnBehalfOfIP string
 }
 
 // PasskeyRegisterRequest finishes a registration. EmailRecoveryCodes is the person's opt-in, sent only
@@ -181,7 +184,7 @@ func (a *AuthClient) MFAEnrollPasskeyOptions(ctx ctxpkg.Context, req MFAEnrollPa
 	if req.UserToken != "" {
 		headers = map[string]string{"X-User-Token": req.UserToken}
 	}
-	return a.ceremony(ctx, "/auth/mfa/enroll/passkey/begin", map[string]any{"refresh_token": req.RefreshToken, "tenant_id": req.TenantID}, "", headers, tok)
+	return a.ceremony(ctx, "/auth/mfa/enroll/passkey/begin", map[string]any{"refresh_token": req.RefreshToken, "tenant_id": req.TenantID}, req.OnBehalfOfIP, headers, tok)
 }
 
 // PasskeyLogin finishes a passkey sign-in via POST /auth/login grant_type=passkey. It runs the SAME tail

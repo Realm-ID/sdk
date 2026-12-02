@@ -203,6 +203,30 @@ func TestSPEC16_3_enrol_passkey_requires_tenant(t *testing.T) {
 	}
 }
 
+// The enrol begin is rate-limited per IP at the issuer like its sibling begins, so it forwards the
+// end user's IP (X-On-Behalf-Of-IP) the same way; absent when empty.
+func TestSPEC16_3_enrol_passkey_forwards_on_behalf_of_ip(t *testing.T) {
+	var gotIP string
+	r := pkRealm(t, map[string]http.HandlerFunc{
+		"/auth/mfa/enroll/passkey/begin": func(w http.ResponseWriter, req *http.Request) {
+			gotIP = req.Header.Get("X-On-Behalf-Of-IP")
+			_ = json.NewEncoder(w).Encode(map[string]any{"ceremony_id": "ce", "public_key": map[string]any{"challenge": "n"}, "expires_at": "2026-11-28T10:05:00Z", "mfa_challenge_token": "enrol-chal"})
+		},
+	})
+	if _, err := r.Auth.MFAEnrollPasskeyOptions(context.Background(), MFAEnrollPasskeyRequest{RefreshToken: "rt-1", TenantID: "t-1", OnBehalfOfIP: "198.51.100.7"}); err != nil {
+		t.Fatal(err)
+	}
+	if gotIP != "198.51.100.7" {
+		t.Errorf("X-On-Behalf-Of-IP = %q, want 198.51.100.7", gotIP)
+	}
+	if _, err := r.Auth.MFAEnrollPasskeyOptions(context.Background(), MFAEnrollPasskeyRequest{RefreshToken: "rt-1", TenantID: "t-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if gotIP != "" {
+		t.Errorf("header sent although OnBehalfOfIP was empty: %q", gotIP)
+	}
+}
+
 func TestSPEC16_3_enrol_passkey(t *testing.T) {
 	var gotAuth, gotUT string
 	var body map[string]any
