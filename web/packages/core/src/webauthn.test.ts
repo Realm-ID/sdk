@@ -505,6 +505,7 @@ test("SPEC16_7_enrol_passkey: options with the session bearer, create, verify wi
     return std(c);
   });
   try {
+    await realm.ready();
     const before = realm.getState().status;
     const out = await realm.mfa.enrollPasskey({ sessionToken: "PENDING", tenantId: "t1", emailRecoveryCodes: true });
     assert.deepEqual(out.recoveryCodes, ["a-b", "c-d"]);
