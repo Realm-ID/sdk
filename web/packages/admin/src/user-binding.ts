@@ -80,7 +80,8 @@ export class AdminUsersClient extends UsersClient {
       status: raw.status,
       contact_id: raw.contact_id,
       revoked_bindings: raw.revoked_bindings,
-      reason: raw.reason ?? input.reason,
+      // As the ts SDK decodes it: the issuer always sends `reason`, so nothing is filled from the request.
+      reason: raw.reason as string,
       passkeysRevoked: raw.passkeys_revoked ?? 0,
       sessionsRevoked: raw.sessions_revoked ?? 0,
       disowned: raw.disowned ? toDisowned(raw.disowned) : null,

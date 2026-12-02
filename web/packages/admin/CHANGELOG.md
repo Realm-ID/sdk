@@ -8,6 +8,8 @@
 
 **Breaking.** `users.delinkContact` requires a 4th argument `{reason, method}` and returns `reason`, `passkeysRevoked`, `sessionsRevoked`, `disowned`.
 
+**Fixed.** `users.delinkContact` decodes `reason` exactly as the issuer sends it; it is no longer filled from the request when the answer omits it.
+
 **Breaking.** `users.updateContact` returns `UpdateContactResult`, not `User`.
 
 **Breaking.** `Authenticator.confirmed` and `confirmed_at` are optional.

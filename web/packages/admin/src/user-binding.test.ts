@@ -55,6 +55,15 @@ describe("AdminUsersClient (ADR-080)", () => {
     assert.equal(out.sessionsRevoked, 0);
   });
 
+  it("delinkContact decodes `reason` exactly as the wire carries it and never fills it from the request", async () => {
+    const without = makeHttp({ status: "delinked", contact_id: "c1", revoked_bindings: 0, disowned: null });
+    const a = await new AdminUsersClient(asSdkHttp(without.http)).delinkContact("t1", "u1", "c1", { reason: "not_this_person", method: "github" });
+    assert.equal(a.reason, undefined);
+    const withR = makeHttp({ status: "delinked", contact_id: "c1", revoked_bindings: 0, reason: "not_this_person", disowned: null });
+    const b = await new AdminUsersClient(asSdkHttp(withR.http)).delinkContact("t1", "u1", "c1", { reason: "not_this_person", method: "github" });
+    assert.equal(b.reason, "not_this_person");
+  });
+
   // W5 (ADR-126 OQ-i, SPEC §16.1): updateContact decodes `disowned` as an ARRAY; [] stays [].
   it("updateContact decodes the disowned ARRAY of {method, providerUid}; [] is [] never null", async () => {
     const two = makeHttp({ id: "u1", passkeys_revoked: 1, sessions_revoked: 1, disowned: [{ method: "google", provider_uid: "g1" }, { method: "microsoft", provider_uid: "m2" }] });
