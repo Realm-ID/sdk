@@ -17,6 +17,7 @@
 import type { TokenRequest, TokenResponse } from "./auth.js";
 import { RealmError, RefreshSupersededError, RefreshHandedOverError } from "./errors.js";
 import type { Logger } from "./logger.js";
+import { typedPasskeyError } from "./passkey-errors.js";
 import { scopeWireValue } from "./scope.js";
 import { lockKey, outKey, type SessionStateStore } from "./session-store.js";
 
@@ -120,13 +121,16 @@ export function errorOutcome(fp: string, e: unknown): RefreshOutcome {
 /** Rebuilds the RealmError a stored error outcome describes. */
 function errorOfOutcome(o: RefreshOutcome): RealmError {
   const { error, ...details } = (o.body ?? {}) as { error?: { code?: string; message?: string } } & Record<string, unknown>;
-  const e = new RealmError({
-    code: (error?.code ?? "server_error") as RealmError["code"],
+  const code = (error?.code ?? "server_error") as RealmError["code"];
+  const eo = {
     message: error?.message ?? "refresh failed",
     httpStatus: o.status,
     details: Object.keys(details).length > 0 ? details : undefined,
     retryAfterSeconds: o.retryAfterSeconds,
-  });
+  };
+  // A stored outcome is a replay of the issuer's answer: re-derive the typed passkey error (SPEC §3.1)
+  // from the code, or `instanceof` fails for a loser of the refresh race.
+  const e = typedPasskeyError(code, eo) ?? new RealmError({ code, ...eo });
   return o.refreshToken ? new RefreshHandedOverError(e, o.refreshToken) : e;
 }
 

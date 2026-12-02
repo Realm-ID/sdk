@@ -280,6 +280,26 @@ export type ErrorCode =
   | "email_otp_rate_limited"
   | "last_browser_sign_in"
   | "last_machine_credential"
+  // Passkeys (SPEC §3.1, §16; ADR-126). Typed: passkey_second_factor_only, passkey_sign_in_disabled,
+  // passkey_wrong_org, passkey_already_registered (passkey-errors.ts); the rest are registered codes.
+  | "passkeys_disabled"
+  | "passkey_rp_id_unset"
+  | "passkey_rp_id_not_proven"
+  | "passkey_rp_id_orphans"
+  | "passkey_ceremony_invalid"
+  | "passkey_verification_failed"
+  | "passkey_needs_fresh_sign_in"
+  | "passkey_already_registered"
+  | "passkey_not_for_service_accounts"
+  | "passkey_attestation_required"
+  | "passkey_authenticator_not_allowed"
+  | "passkey_metadata_unavailable"
+  | "passkey_related_origin_not_proven"
+  | "passkey_not_found"
+  | "passkey_second_factor_only"
+  | "passkey_sign_in_disabled"
+  | "passkey_wrong_org"
+  | "last_mfa_factor"
   // management / generic
   | "unauthorized"
   | "forbidden"
@@ -584,6 +604,13 @@ const KNOWN_CODES = new Set<ErrorCode>([
   "tenant_not_member", "device_approval_not_allowed",
   "acknowledgement_required", "email_otp_requires_identifying_email", "email_otp_rate_limited",
   "last_browser_sign_in", "last_machine_credential",
+  // Passkeys (SPEC §16 / §3.1; ADR-126).
+  "passkeys_disabled", "passkey_rp_id_unset", "passkey_rp_id_not_proven",
+  "passkey_rp_id_orphans", "passkey_ceremony_invalid", "passkey_verification_failed",
+  "passkey_needs_fresh_sign_in", "passkey_already_registered", "passkey_not_for_service_accounts",
+  "passkey_attestation_required", "passkey_authenticator_not_allowed", "passkey_metadata_unavailable",
+  "passkey_related_origin_not_proven", "passkey_not_found", "passkey_second_factor_only",
+  "passkey_sign_in_disabled", "passkey_wrong_org", "last_mfa_factor",
 ]);
 
 export function isKnownCode(s: string | undefined): s is ErrorCode {
