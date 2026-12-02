@@ -418,6 +418,9 @@ const (
 	ErrCodePasskeySignInDisabled          ErrorCode = "passkey_sign_in_disabled"
 	ErrCodePasskeyWrongOrg                ErrorCode = "passkey_wrong_org"
 	ErrCodeLastMFAFactor                  ErrorCode = "last_mfa_factor"
+	// Registered, not typed: 409 from every ceremony begin / from /auth/mfa/passkey/begin (swagger 0.71.0).
+	ErrCodePasskeyOriginsUnset ErrorCode = "passkey_origins_unset"
+	ErrCodePasskeyNotOffered   ErrorCode = "passkey_not_offered"
 )
 
 // Delink codes (SPEC §3.1, ADR-126 D10): registered, not typed. The SDK passes `method` through
@@ -771,6 +774,7 @@ var knownCodes = map[ErrorCode]struct{}{
 	ErrCodePasskeyAuthenticatorNotAllowed: {}, ErrCodePasskeyMetadataUnavailable: {},
 	ErrCodePasskeyRelatedOriginNotProven: {}, ErrCodePasskeyNotFound: {}, ErrCodePasskeySecondFactorOnly: {},
 	ErrCodePasskeySignInDisabled: {}, ErrCodePasskeyWrongOrg: {}, ErrCodeLastMFAFactor: {},
+	ErrCodePasskeyOriginsUnset: {}, ErrCodePasskeyNotOffered: {},
 	ErrCodeReasonRequired: {}, ErrCodeInvalidReason: {}, ErrCodeDelinkMethodRequired: {}, ErrCodeDelinkMethodNotLinkable: {},
 	// SPEC §14.9 (R91-R95): local split-signing codes.
 	ErrCodeShareLoadFailed: {}, ErrCodeShareSourceReadOnly: {},

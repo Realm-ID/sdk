@@ -211,7 +211,7 @@ func (a *AuthClient) PasskeyLogin(ctx ctxpkg.Context, req PasskeyLoginRequest) (
 	if req.TenantID != "" {
 		body["tenant_id"] = req.TenantID
 	}
-	return a.passwordShapedLogin(ctx, "/auth/login", tok, body, headers)
+	return a.passwordShapedLoginFlow(ctx, "/auth/login", tok, body, headers, FlowPasskey)
 }
 
 // RegisterOptions starts a registration via POST /auth/passkeys/register/begin. The issuer gates it

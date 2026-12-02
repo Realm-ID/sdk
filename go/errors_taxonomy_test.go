@@ -144,6 +144,7 @@ func TestEveryDeclaredCodeIsKnown(t *testing.T) {
 		ErrCodePasskeyAuthenticatorNotAllowed, ErrCodePasskeyMetadataUnavailable,
 		ErrCodePasskeyRelatedOriginNotProven, ErrCodePasskeyNotFound, ErrCodePasskeySecondFactorOnly,
 		ErrCodePasskeySignInDisabled, ErrCodePasskeyWrongOrg, ErrCodeLastMFAFactor,
+		ErrCodePasskeyOriginsUnset, ErrCodePasskeyNotOffered,
 		// ADR-126 D10 delink.
 		ErrCodeReasonRequired, ErrCodeInvalidReason, ErrCodeDelinkMethodRequired, ErrCodeDelinkMethodNotLinkable,
 	}

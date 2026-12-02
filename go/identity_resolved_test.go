@@ -486,6 +486,7 @@ func TestAuthFlowValuesAreDistinct(t *testing.T) {
 		{FlowPassword, "FlowPassword"},
 		{FlowTenantChoice, "FlowTenantChoice"},
 		{FlowMFARecovery, "FlowMFARecovery"},
+		{FlowPasskey, "FlowPasskey"},
 	} {
 		if prev, dup := seen[f.v]; dup {
 			t.Errorf("%s and %s are both %d — a partner switching on Flow cannot tell "+

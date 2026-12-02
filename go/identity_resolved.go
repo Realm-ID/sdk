@@ -54,6 +54,9 @@ const (
 	// Deliberately NOT FlowMFAVerify: it is security-relevant and partners alert
 	// on it.
 	FlowMFARecovery
+	// FlowPasskey is AuthClient.PasskeyLogin — a passkey sign-in (owner ruling
+	// 2026-12-02). A hook that switches only on FlowPassword does not match it.
+	FlowPasskey
 )
 
 // IdentityResolvedHandler is called once per derived-claims resolution, with the

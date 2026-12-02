@@ -1170,6 +1170,12 @@ func (a *AuthClient) PasswordLogin(ctx ctxpkg.Context, req PasswordLoginRequest)
 // the one way: revoked-sid write-through, tenant-ref and user-summary fill-in,
 // product-roles mint. One completion path so the two lanes cannot drift.
 func (a *AuthClient) passwordShapedLogin(ctx ctxpkg.Context, path, tok string, body map[string]any, headers map[string]string) (*Session, error) {
+	return a.passwordShapedLoginFlow(ctx, path, tok, body, headers, FlowPassword)
+}
+
+// passwordShapedLoginFlow is passwordShapedLogin with the flow the hook is told
+// (PasskeyLogin reports FlowPasskey; every other caller reports FlowPassword).
+func (a *AuthClient) passwordShapedLoginFlow(ctx ctxpkg.Context, path, tok string, body map[string]any, headers map[string]string, flow AuthFlow) (*Session, error) {
 	var wire struct {
 		Session
 		RevokedSIDs any `json:"revoked_sids"`
@@ -1200,7 +1206,7 @@ func (a *AuthClient) passwordShapedLogin(ctx ctxpkg.Context, path, tok string, b
 	// product-roles handler runs and the session is re-minted. A password login
 	// is a login, so it must not be the one lane that returns a role-blind token.
 	if tenantID := settledTenant(&resp); tenantID != "" {
-		if err := a.mintProductRoles(ctx, &resp, FlowPassword, tenantID, nil); err != nil {
+		if err := a.mintProductRoles(ctx, &resp, flow, tenantID, nil); err != nil {
 			return nil, &LoginMintError{Session: &resp, TenantID: tenantID, Err: err}
 		}
 	}
@@ -1250,7 +1256,7 @@ func (a *AuthClient) mfaVerify(ctx ctxpkg.Context, req MFAVerifyRequest) (*Sessi
 			method = "passkey"
 		}
 	}
-	if (len(req.Credential) > 0 && req.Code != "") || (method == "passkey" && len(req.Credential) == 0) {
+	if (len(req.Credential) > 0 && (req.Code != "" || method != "passkey")) || (method == "passkey" && len(req.Credential) == 0) {
 		return nil, &RealmError{Code: ErrCodeBadRequest, Message: "mfa verify: a passkey answer takes a credential and no code; a code answer takes no credential"}
 	}
 	body := map[string]any{
