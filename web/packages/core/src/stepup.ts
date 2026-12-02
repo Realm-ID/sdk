@@ -49,7 +49,18 @@
  * one page cannot share (or steal) each other's dialog.
  */
 
-import { unwrapData } from "./envelope.js";
+import { unwrapData, parseErrorEnvelope } from "./envelope.js";
+import { RealmError, classifyHttpStatus, type ErrorCode } from "./errors.js";
+import { CeremonyGuard, passkeySupport } from "./webauthn.js";
+
+/**
+ * What a step-up prompt resolves to (SPEC §16.7). A plain string is a code, exactly as before; the
+ * other two name the method. A passkey answer is what `challenge.passkey()` returns.
+ */
+export type StepUpAnswer =
+  | string
+  | { method: "passkey"; ceremonyId: string; credential: unknown }
+  | { method: string; code: string };
 
 export interface StepUpChallenge {
   /**
@@ -67,6 +78,12 @@ export interface StepUpChallenge {
   reason: string;
   /** How recent the proof must be, in seconds. `0` when unstated. */
   maxAgeSeconds: number;
+  /**
+   * Present ONLY when `methods` includes `"passkey"` AND the browser supports WebAuthn (SPEC §16.7,
+   * §16.14). Calling it fetches the options lazily, runs the ceremony and resolves the answer to hand
+   * back from the prompt, so a person who picks a code never starts one.
+   */
+  passkey?: (o?: { signal?: AbortSignal }) => Promise<StepUpAnswer>;
 }
 
 /**
@@ -75,7 +92,7 @@ export interface StepUpChallenge {
  * case the original 412 propagates to the caller unchanged, so nothing is
  * silently swallowed.
  */
-export type StepUpPrompt = (challenge: StepUpChallenge) => Promise<string | null>;
+export type StepUpPrompt = (challenge: StepUpChallenge) => Promise<StepUpAnswer | null>;
 
 /** The `/auth/mfa/verify` success body — the same shape a login returns. */
 export interface StepUpVerifyResponse {
@@ -99,7 +116,19 @@ export interface StepUpDeps {
   prompt?: StepUpPrompt;
   /** Override the verify path. Default `/auth/mfa/verify`. */
   verifyPath?: string;
+  /** Override the passkey options path. Default `/auth/mfa/passkey/options`. */
+  passkeyOptionsPath?: string;
+  /** The realm's ceremony guard, so a step-up ceremony and a sign-in cannot overlap. */
+  ceremonies?: CeremonyGuard;
 }
+
+/** What `parseStepUp` needs to hang `challenge.passkey` on a challenge. */
+export interface PasskeyStepUpContext {
+  inner: StepUpFetch;
+  deps: Pick<StepUpDeps, "baseUrl" | "currentBearer" | "passkeyOptionsPath" | "ceremonies">;
+}
+
+const defaultCeremonies = new CeremonyGuard();
 
 /**
  * The two step-up codes and the challenge kind each implies. Anything NOT in
@@ -116,7 +145,7 @@ const STEP_UP_CODES: Readonly<Record<string, StepUpChallenge["kind"]>> = {
  * still gets the original body if we decide not to handle it. Returns `null`
  * for any 412 that is not a step-up.
  */
-export async function parseStepUp(res: Response): Promise<StepUpChallenge | null> {
+export async function parseStepUp(res: Response, ctx?: PasskeyStepUpContext): Promise<StepUpChallenge | null> {
   if (res.status !== 412) return null;
   let body: Record<string, unknown>;
   try {
@@ -143,13 +172,55 @@ export async function parseStepUp(res: Response): Promise<StepUpChallenge | null
   const methods = at("methods");
   const reason = at("reason");
   const maxAge = at("max_age_seconds");
-  return {
+  const challenge: StepUpChallenge = {
     kind,
     challengeToken: typeof token === "string" ? token : "",
     methods: Array.isArray(methods) ? (methods as string[]) : ["totp"],
     reason: typeof reason === "string" ? reason : "",
     maxAgeSeconds: typeof maxAge === "number" ? maxAge : 0,
   };
+  if (ctx && kind === "verify" && challenge.methods.includes("passkey") && (await passkeySupport()).webauthn) {
+    challenge.passkey = (o) => runPasskeyStepUp(ctx, challenge.challengeToken, o?.signal);
+  }
+  return challenge;
+}
+
+/** Options -> `get` -> answer. Options are fetched here, when the person picks the passkey. */
+async function runPasskeyStepUp(
+  ctx: PasskeyStepUpContext,
+  challengeToken: string,
+  signal?: AbortSignal,
+): Promise<StepUpAnswer> {
+  const { inner, deps } = ctx;
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  const bearer = deps.currentBearer();
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
+  let res: Response;
+  try {
+    res = await inner(`${deps.baseUrl()}${deps.passkeyOptionsPath ?? "/auth/mfa/passkey/options"}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ mfa_challenge_token: challengeToken }),
+      signal,
+    });
+  } catch (e) {
+    throw new RealmError("network_error", (e as Error)?.message ?? "fetch failed");
+  }
+  const text = await res.text();
+  let parsed: unknown;
+  if (text) {
+    try { parsed = JSON.parse(text); } catch { parsed = text; }
+  }
+  if (!res.ok) {
+    const env = parseErrorEnvelope(parsed, res.status);
+    throw new RealmError((env.code ?? classifyHttpStatus(res.status, parsed)) as ErrorCode, env.message, res.status, parsed);
+  }
+  const c = unwrapData<Record<string, unknown>>(parsed) ?? {};
+  const ceremonyId = (c.ceremonyId ?? c.ceremony_id) as string | undefined;
+  const publicKey = (c.publicKey ?? c.public_key) as Record<string, unknown> | undefined;
+  if (!ceremonyId || !publicKey) throw new RealmError("server_error", "passkey options answer missing ceremony", res.status, parsed);
+  const credential = await (deps.ceremonies ?? defaultCeremonies).get(publicKey, { signal });
+  return { method: "passkey", ceremonyId, credential };
 }
 
 /**
@@ -179,7 +250,7 @@ export async function verifyStepUp(
   inner: StepUpFetch,
   deps: Pick<StepUpDeps, "baseUrl" | "currentBearer" | "verifyPath">,
   challenge: StepUpChallenge,
-  code: string,
+  answer: StepUpAnswer,
 ): Promise<StepUpVerifyResponse & { session_token: string }> {
   const bearer = deps.currentBearer();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -189,12 +260,21 @@ export async function verifyStepUp(
   const vr = await inner(`${deps.baseUrl()}${deps.verifyPath ?? "/auth/mfa/verify"}`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ mfa_challenge_token: challenge.challengeToken, code }),
+    body: JSON.stringify(verifyBody(challenge.challengeToken, answer)),
   });
   if (!vr.ok) throw new Error(`step-up verify failed: HTTP ${vr.status}`);
   const verified = unwrapData<StepUpVerifyResponse>(await vr.json());
   if (!verified?.session_token) throw new Error("step-up verify returned no session_token");
   return verified as StepUpVerifyResponse & { session_token: string };
+}
+
+/** A string answer is today's body, byte for byte; the others name their method (SPEC §16.7). */
+function verifyBody(token: string, answer: StepUpAnswer): Record<string, unknown> {
+  if (typeof answer === "string") return { mfa_challenge_token: token, code: answer };
+  if (answer.method === "passkey" && "credential" in answer) {
+    return { mfa_challenge_token: token, method: "passkey", ceremony_id: answer.ceremonyId, credential: answer.credential };
+  }
+  return { mfa_challenge_token: token, method: answer.method, code: (answer as { code: string }).code };
 }
 
 /** Wrap a fetch so operation step-up gates are answered and the call replayed. */
@@ -207,18 +287,18 @@ export function withStepUpRetry(inner: StepUpFetch, deps: StepUpDeps): StepUpFet
       return inner(input, rest as RequestInit);
     }
     const res = await inner(input, init);
-    const challenge = await parseStepUp(res);
+    const challenge = await parseStepUp(res, { inner, deps });
     if (!challenge || !deps.prompt) return res;
 
     // An ENROLL challenge has no code to collect. The prompt is still asked (so
     // the app can explain and route to enrollment) but is expected to resolve
     // null, and the original 412 then reaches the caller.
-    const code = await deps.prompt(challenge);
-    if (!code) return res;
+    const answer = await deps.prompt(challenge);
+    if (!answer) return res;
 
     let verified: StepUpVerifyResponse & { session_token: string };
     try {
-      verified = await verifyStepUp(inner, deps, challenge, code);
+      verified = await verifyStepUp(inner, deps, challenge, answer);
     } catch {
       // A failed verify must surface the ORIGINAL 412, not a transport error
       // about a call the caller never made.

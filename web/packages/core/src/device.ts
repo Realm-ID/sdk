@@ -15,7 +15,7 @@
 
 import { RealmError, classifyHttpStatus, type ErrorCode } from "./errors.js";
 import { parseErrorEnvelope, unwrapData } from "./envelope.js";
-import { STEP_UP_MARKER, parseStepUp, type StepUpChallenge } from "./stepup.js";
+import { STEP_UP_MARKER, parseStepUp, type PasskeyStepUpContext, type StepUpAnswer, type StepUpChallenge } from "./stepup.js";
 
 /** A device authorization as `/device/inspect` returns it (camelCase, BFF-SPEC). */
 export interface DeviceRequestView {
@@ -62,7 +62,7 @@ export interface DeviceClient {
   inspect(userCode: string): Promise<DeviceRequestView>;
   approve(req: DeviceApproveRequest): Promise<DeviceApproveResult>;
   /** Verify the step-up challenge and adopt the session it mints; the caller then retries approve once. */
-  completeStepUp(challenge: StepUpChallenge, code: string): Promise<void>;
+  completeStepUp(challenge: StepUpChallenge, answer: StepUpAnswer): Promise<void>;
   deny(userCode: string): Promise<{ id: string; status: "denied" }>;
   signOut(userCode: string): Promise<DeviceSignOutResult>;
 }
@@ -73,7 +73,9 @@ export interface DeviceDeps {
   /** The realm's authenticated fetch (anonymous when there is no session yet). */
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   /** Verify + adopt; throws on failure. */
-  verify: (challenge: StepUpChallenge, code: string) => Promise<void>;
+  verify: (challenge: StepUpChallenge, answer: StepUpAnswer) => Promise<void>;
+  /** Lets a step-up 412 carry `challenge.passkey` (SPEC §16.7). Absent: codes only. */
+  stepUp?: () => PasskeyStepUpContext;
 }
 
 export function createDeviceClient(deps: DeviceDeps): DeviceClient {
@@ -98,7 +100,7 @@ export function createDeviceClient(deps: DeviceDeps): DeviceClient {
       const text = await res.text();
       return unwrapData<T>(text ? JSON.parse(text) : undefined);
     }
-    return fail(res);
+    return fail(res, deps.stepUp?.());
   }
 
   return {
@@ -106,9 +108,9 @@ export function createDeviceClient(deps: DeviceDeps): DeviceClient {
     approve: (req) => call<DeviceApproveResult>(deps.paths.approve, req),
     deny: (userCode) => call<{ id: string; status: "denied" }>(deps.paths.deny, { userCode }),
     signOut: (userCode) => call<DeviceSignOutResult>(deps.paths.signOut, { userCode }),
-    async completeStepUp(challenge, code) {
+    async completeStepUp(challenge, answer) {
       try {
-        await deps.verify(challenge, code);
+        await deps.verify(challenge, answer);
       } catch (e) {
         if (e instanceof RealmError) throw e;
         throw new RealmError("mfa_failed", "That code didn't work.", 0, undefined);
@@ -118,9 +120,9 @@ export function createDeviceClient(deps: DeviceDeps): DeviceClient {
 }
 
 /** Throw the RealmError for a non-2xx response, keeping the server's code and gate payloads. */
-async function fail(res: Response): Promise<never> {
+async function fail(res: Response, ctx?: PasskeyStepUpContext): Promise<never> {
   // Classify the step-up BEFORE the body is consumed (parseStepUp reads a clone).
-  const challenge = await parseStepUp(res);
+  const challenge = await parseStepUp(res, ctx);
   const text = await res.text();
   let parsed: unknown;
   if (text) {

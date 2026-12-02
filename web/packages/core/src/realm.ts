@@ -1,8 +1,15 @@
-import { RealmError } from "./errors.js";
-import { unwrapData } from "./envelope.js";
+import { RealmError, classifyHttpStatus, type ErrorCode } from "./errors.js";
+import { unwrapData, parseErrorEnvelope } from "./envelope.js";
 import { Observable } from "./observable.js";
 import { createDeviceClient, type DeviceClient } from "./device.js";
-import { verifyStepUp } from "./stepup.js";
+import {
+  verifyStepUp,
+  withStepUpRetry,
+  type StepUpDeps,
+  type StepUpFetch,
+  type StepUpVerifyResponse,
+} from "./stepup.js";
+import { CeremonyGuard, hasWebauthn, passkeySupport, unsupportedError } from "./webauthn.js";
 import { Transport } from "./transport.js";
 import {
   buildAuthorizeUrl,
@@ -31,6 +38,10 @@ import type {
   LoginRequest,
   LoginResponse,
   MeResponse,
+  MfaEnrollPasskeyResult,
+  Passkey,
+  PasskeyCeremony,
+  PasskeySupport,
   ProvidersResponse,
   RealmConfig,
   RequestAdapters,
@@ -69,6 +80,11 @@ export class Realm {
   // pick re-submits the SAME token (see resolveTenant) rather than re-running
   // the provider redirect/popup. Single-use: cleared on session issue / anon.
   private pendingProviderLogin: { method: LoginMethod; providerToken: string } | null = null;
+  // One WebAuthn ceremony at a time per realm (SPEC §16.7).
+  private ceremonies = new CeremonyGuard();
+  private stepUpFetch?: StepUpFetch;
+  // The issuer's `passkey_reenrol_suggested`, last seen on a login / MFA answer. undefined = not said.
+  private reenrolFlag: boolean | undefined;
   private restorePromise: Promise<void> | null = null;
   private storage: StorageAdapter;
   private tokenless: boolean;
@@ -89,32 +105,13 @@ export class Realm {
       // one exists it is sent bare, so the BFF answers 401 itself and a step-up adopt can follow.
       fetch: (url, init) =>
         this.tokens.getCurrentTenant() ? this.fetch(url, init) : this.transport.fetchImpl(url, init),
-      verify: async (challenge, code) => {
-        const t = this.transport;
-        const v = await verifyStepUp(
-          t.fetchImpl,
-          { baseUrl: () => t.baseUrl, currentBearer: () => this.tokens.peek() ?? undefined, verifyPath: t.endpoints.mfaVerify },
-          challenge,
-          code,
-        );
-        // MFA proof is per (session, tenant) (ADR-059): keep the tenant already acting.
-        const tenantId = this.tokens.getCurrentTenant() ?? v.tenants?.[0]?.id;
-        if (!tenantId || !v.user) throw new RealmError("mfa_failed", "step-up verify returned no session context");
-        const tenants: TenantRef[] | undefined = v.tenants?.map((x) => ({
-          id: x.id,
-          role: x.role ?? "",
-          displayName: x.display_name,
-        }));
-        this.adopt({
-          accessToken: v.session_token!,
-          expiresIn: typeof v.expires_in === "number" ? v.expires_in : undefined,
-          expiresAt: v.expires_at,
-          tenantId,
-          user: { id: v.user.id, email: v.user.email, displayName: v.user.display_name },
-          tenants: tenants && tenants.length > 0 ? tenants : this.state.tenants,
-        });
+      verify: async (challenge, answer) => {
+        const v = await verifyStepUp(this.transport.fetchImpl, this.stepUpDeps(), challenge, answer);
+        this.adoptVerified(v);
       },
+      stepUp: () => ({ inner: this.transport.fetchImpl, deps: this.stepUpDeps() }),
     });
+    if (cfg.stepUpPrompt) this.stepUpFetch = withStepUpRetry(this.transport.fetchImpl, this.stepUpDeps(cfg.stepUpPrompt));
     this.adapters = cfg.adapters ?? {};
     this.requestAdapters = cfg.requestAdapters ?? {};
     this.gates = cfg.gates ?? [];
@@ -164,6 +161,40 @@ export class Realm {
     } else {
       this.setState({ ...this.state, status: "anonymous" });
     }
+  }
+
+  /** The step-up wiring shared by `device`, the passkey step-up answer and `config.stepUpPrompt`. */
+  private stepUpDeps(prompt?: StepUpDeps["prompt"]): StepUpDeps {
+    const t = this.transport;
+    return {
+      baseUrl: () => t.baseUrl,
+      currentBearer: () => this.tokens.peek() ?? undefined,
+      adopt: (v) => this.adoptVerified(v),
+      prompt,
+      verifyPath: t.endpoints.mfaVerify,
+      passkeyOptionsPath: t.endpoints.mfaPasskeyOptions,
+      ceremonies: this.ceremonies,
+    };
+  }
+
+  /** Install the session a step-up verify minted. */
+  private adoptVerified(v: StepUpVerifyResponse): void {
+    // MFA proof is per (session, tenant) (ADR-059): keep the tenant already acting.
+    const tenantId = this.tokens.getCurrentTenant() ?? v.tenants?.[0]?.id;
+    if (!tenantId || !v.user) throw new RealmError("mfa_failed", "step-up verify returned no session context");
+    const tenants: TenantRef[] | undefined = v.tenants?.map((x) => ({
+      id: x.id,
+      role: x.role ?? "",
+      displayName: x.display_name,
+    }));
+    this.adopt({
+      accessToken: v.session_token!,
+      expiresIn: typeof v.expires_in === "number" ? v.expires_in : undefined,
+      expiresAt: v.expires_at,
+      tenantId,
+      user: { id: v.user.id, email: v.user.email, displayName: v.user.display_name },
+      tenants: tenants && tenants.length > 0 ? tenants : this.state.tenants,
+    });
   }
 
   private readStoredSession(): StoredSession | null {
@@ -483,7 +514,10 @@ export class Realm {
       });
       const body = this.adaptLogin(res.body, res.status, res.headers);
       return this.handleLoginResponse(body);
-    } catch (err) {
+    } catch (thrown) {
+      // A 412 `mfa_required` with no gate rule configured is still a pending challenge on the login
+      // tail: a passkey sign-in that reaches it must be answerable by `mfa.verifyPasskey`.
+      const err = thrown instanceof RealmError ? unconfiguredMfaGate(thrown) : thrown;
       // Gate-thrown errors (412 MFA, 412 session_limit, etc.) bypass
       // handleLoginResponse — but callers will want the same internal
       // state hooks (mfaPending, state.pendingTenants) so the follow-up
@@ -661,7 +695,257 @@ export class Realm {
       const out = await this.handleLoginResponse(adapted);
       return { ...out, reenrollRequired };
     },
+    /**
+     * Answer the pending challenge with a passkey (SPEC §16.7): options with the pending token, the
+     * browser ceremony, then `mfaVerify {challengeToken, method: "passkey", ceremonyId, credential}`.
+     * A failure leaves the challenge pending, exactly as `verify` does.
+     */
+    verifyPasskey: async (): Promise<LoginResponse> => {
+      this.requireWebauthn();
+      const pending = this.mfaPending;
+      if (!pending?.challengeToken) throw new RealmError("mfa_failed", "no challenge pending");
+      const cer = await this.ceremonyOptions("mfaPasskeyOptions", { challengeToken: pending.challengeToken });
+      const credential = await this.ceremonies.get(cer.publicKey);
+      const canonical = {
+        challengeId: pending.challengeId,
+        challengeToken: pending.challengeToken,
+        method: "passkey",
+        ceremonyId: cer.ceremonyId,
+        credential,
+      };
+      const wireBody = this.requestAdapters.mfaVerify ? this.requestAdapters.mfaVerify(canonical) : canonical;
+      const res = await this.transport.request<unknown>("POST", this.transport.endpoints.mfaVerify, {
+        body: wireBody,
+        gates: this.gates,
+      });
+      const adapted = this.adaptLogin(res.body, res.status, res.headers);
+      this.mfaPending = null;
+      return this.handleLoginResponse(adapted);
+    },
+    /**
+     * First-login enforced enrolment with a passkey (SPEC §16.7). `sessionToken` is the pending-MFA
+     * bearer. Registers the passkey AND confirms MFA in one verify call; it does NOT write the session,
+     * the caller adopts the answer as it adopts the TOTP enrol verify.
+     */
+    enrollPasskey: async (o: {
+      sessionToken: string;
+      tenantId?: string;
+      emailRecoveryCodes?: boolean;
+    }): Promise<MfaEnrollPasskeyResult> => {
+      this.requireWebauthn();
+      const cer = await this.ceremonyOptions("mfaEnrollPasskeyOptions", { tenantId: o.tenantId }, o.sessionToken);
+      const credential = await this.ceremonies.create(cer.publicKey);
+      const canonical = {
+        challengeToken: cer.challengeToken,
+        method: "passkey",
+        ceremonyId: cer.ceremonyId,
+        credential,
+        ...(o.emailRecoveryCodes !== undefined ? { emailRecoveryCodes: o.emailRecoveryCodes } : {}),
+      };
+      const wireBody = this.requestAdapters.mfaVerify ? this.requestAdapters.mfaVerify(canonical) : canonical;
+      const res = await this.transport.request<unknown>("POST", this.transport.endpoints.mfaVerify, {
+        body: wireBody,
+        gates: this.gates,
+        accessToken: o.sessionToken,
+      });
+      const raw = (res.body ?? {}) as Record<string, unknown>;
+      const adapted: LoginResponse = this.adapters.login
+        ? this.adapters.login(res.body, { status: res.status, headers: res.headers })
+        : (raw as LoginResponse);
+      const codes = raw.recoveryCodes ?? raw.recovery_codes;
+      const emailed = raw.recoveryCodesEmailed ?? raw.recovery_codes_emailed;
+      return {
+        ...adapted,
+        ...(Array.isArray(codes) ? { recoveryCodes: codes as string[] } : {}),
+        ...(typeof emailed === "boolean" ? { recoveryCodesEmailed: emailed } : {}),
+      };
+    },
   };
+
+  /* -------------------------------------------------- passkeys */
+
+  readonly passkeys = {
+    support: (): Promise<PasskeySupport> => passkeySupport(),
+    /** options -> `create` -> finish. Needs a session; the host step-up wrapper answers a 412. */
+    register: async (o: { name?: string; emailRecoveryCodes?: boolean } = {}): Promise<Passkey> => {
+      this.requireWebauthn();
+      const ep = this.transport.endpoints;
+      const opt = await this.authedJson("POST", ep.passkeyRegisterOptions, {});
+      const cer = normalizeCeremony(
+        this.adapters.passkeyRegisterOptions ? this.adapters.passkeyRegisterOptions(opt.body, opt) : opt.body,
+        opt.status,
+      );
+      const credential = await this.ceremonies.create(cer.publicKey);
+      const canonical = {
+        ceremonyId: cer.ceremonyId,
+        credential,
+        name: o.name,
+        ...(o.emailRecoveryCodes !== undefined ? { emailRecoveryCodes: o.emailRecoveryCodes } : {}),
+      };
+      const wire = this.requestAdapters.passkeyRegisterFinish
+        ? this.requestAdapters.passkeyRegisterFinish(canonical)
+        : canonical;
+      const fin = await this.authedJson("POST", ep.passkeyRegisterFinish, wire);
+      this.reenrolFlag = undefined;
+      return (this.adapters.passkeyRegisterFinish ? this.adapters.passkeyRegisterFinish(fin.body, fin) : fin.body) as Passkey;
+    },
+    list: async (): Promise<Passkey[]> => {
+      const res = await this.authedJson("GET", this.transport.endpoints.passkeyList);
+      const out = this.adapters.passkeyList ? this.adapters.passkeyList(res.body, res) : res.body;
+      const list = Array.isArray(out) ? out : (out as { passkeys?: Passkey[] } | undefined)?.passkeys;
+      return Array.isArray(list) ? list : [];
+    },
+    rename: async (id: string, name: string): Promise<Passkey> => {
+      const res = await this.authedJson("PATCH", this.passkeyItemPath(id), { name });
+      return (this.adapters.passkeyItem ? this.adapters.passkeyItem(res.body, res) : res.body) as Passkey;
+    },
+    remove: async (id: string): Promise<void> => {
+      await this.authedJson("DELETE", this.passkeyItemPath(id));
+      this.reenrolFlag = undefined;
+    },
+    /** options -> `get` -> the login tail with `{method: "passkey", ceremonyId, credential}`. */
+    signIn: async (
+      o: { mediation?: "optional" | "conditional"; signal?: AbortSignal; tenantId?: string } = {},
+    ): Promise<LoginResponse> => {
+      this.requireWebauthn();
+      const cer = await this.ceremonyOptions("passkeyLoginOptions", { tenantId: o.tenantId }, undefined, o.signal);
+      const credential = await this.ceremonies.get(cer.publicKey, { mediation: o.mediation, signal: o.signal });
+      return this.finishPasskeyLogin(cer.ceremonyId, credential, o.tenantId);
+    },
+    /**
+     * A conditional `get` for the browser's autofill UI. Restarted before the ceremony's `expiresAt`;
+     * `passkey_cancelled` and `passkey_aborted` are never passed to `onError`. A modal sign-in aborts it,
+     * and it is then over: call `autofill` again to resume.
+     */
+    autofill: (h: { onSignedIn(r: LoginResponse): void; onError?(e: RealmError): void }): { stop(): void } => {
+      let stopped = false;
+      let current: AbortController | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const report = (e: unknown) => {
+        const err = e instanceof RealmError ? e : new RealmError("passkey_failed", (e as Error)?.message ?? "passkey failed");
+        if (err.code === "passkey_cancelled" || err.code === "passkey_aborted") return;
+        h.onError?.(err);
+      };
+      const run = async (): Promise<void> => {
+        while (!stopped) {
+          const ctl = (current = new AbortController());
+          let restarted = false;
+          let cer: PasskeyCeremony;
+          let credential: unknown;
+          try {
+            const s = await passkeySupport();
+            if (!s.webauthn || !s.conditional) throw unsupportedError();
+            cer = await this.ceremonyOptions("passkeyLoginOptions", {}, undefined, ctl.signal);
+            const exp = cer.expiresAt ? Date.parse(cer.expiresAt) : NaN;
+            if (Number.isFinite(exp)) {
+              const ms = Math.min(Math.max(exp - Date.now() - 5_000, 1_000), 2 ** 31 - 1);
+              timer = setTimeout(() => { restarted = true; ctl.abort(); }, ms);
+              (timer as { unref?: () => void }).unref?.();
+            }
+            credential = await this.ceremonies.get(cer.publicKey, { mediation: "conditional", signal: ctl.signal });
+          } catch (e) {
+            clearTimeout(timer);
+            if (stopped) return;
+            if (restarted) continue;
+            report(e);
+            return;
+          }
+          clearTimeout(timer);
+          if (stopped) return;
+          try {
+            h.onSignedIn(await this.finishPasskeyLogin(cer.ceremonyId, credential));
+          } catch (e) {
+            report(e);
+          }
+          return;
+        }
+      };
+      void run();
+      return {
+        stop: () => {
+          stopped = true;
+          clearTimeout(timer);
+          current?.abort();
+        },
+      };
+    },
+    /**
+     * The issuer's `passkey_reenrol_suggested` from the last login / MFA answer; against an issuer that
+     * does not send it, `list()` decides (an orphaned entry and no active one). Never reads a missing
+     * flag as `false`.
+     */
+    reenrolSuggested: async (): Promise<boolean> => {
+      if (this.reenrolFlag !== undefined) return this.reenrolFlag;
+      const l = await this.passkeys.list();
+      return l.some((p) => p.state === "orphaned") && !l.some((p) => p.state === "active");
+    },
+  };
+
+  /** Refuse locally, before any network call, when this browser cannot run a ceremony (SPEC §16.14). */
+  private requireWebauthn(): void {
+    if (!hasWebauthn()) throw unsupportedError();
+  }
+
+  private passkeyItemPath(id: string): string {
+    return `${this.transport.endpoints.passkeyItem.replace(/\/+$/, "")}/${encodeURIComponent(id)}`;
+  }
+
+  /** A begin call that carries no session of its own (login, MFA) or the pending-MFA bearer (enrol). */
+  private async ceremonyOptions(
+    key: "passkeyLoginOptions" | "mfaPasskeyOptions" | "mfaEnrollPasskeyOptions",
+    canonical: { tenantId?: string; challengeToken?: string },
+    accessToken?: string,
+    signal?: AbortSignal,
+  ): Promise<PasskeyCeremony> {
+    const ra = this.requestAdapters[key] as ((c: typeof canonical) => unknown) | undefined;
+    const res = await this.transport.request<unknown>("POST", this.transport.endpoints[key], {
+      body: ra ? ra(canonical) : canonical,
+      gates: this.gates,
+      accessToken,
+      signal,
+    });
+    const ad = this.adapters[key];
+    return normalizeCeremony(ad ? ad(res.body, { status: res.status, headers: res.headers }) : res.body, res.status);
+  }
+
+  private finishPasskeyLogin(ceremonyId: string, credential: unknown, tenantId?: string): Promise<LoginResponse> {
+    const req: LoginRequest = { method: "passkey", ceremonyId, credential, ...(tenantId ? { tenantId } : {}) };
+    return this.loginVia(this.loginEndpoint, this.requestAdapters.login ? this.requestAdapters.login(req) : req, req);
+  }
+
+  /** A session-bearing JSON call through `this.fetch`: bearer, refresh-on-401 and the step-up wrapper. */
+  private async authedJson(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ body: unknown; status: number; headers: Headers }> {
+    const init: FetchOptions = {
+      method,
+      headers: body !== undefined ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: "include",
+      // As `device` does: with no session the call goes out bare and the BFF answers 401 itself.
+      anonymous: !this.tokens.getCurrentTenant(),
+    };
+    let res: Response;
+    try {
+      res = await this.fetch(this.transport.resolve(path), init);
+    } catch (e) {
+      if (typeof (e as { code?: unknown } | null)?.code === "string") throw e;
+      throw new RealmError("network_error", (e as Error)?.message ?? "fetch failed");
+    }
+    const text = await res.text();
+    let parsed: unknown;
+    if (text) {
+      try { parsed = JSON.parse(text); } catch { parsed = text; }
+    }
+    if (!res.ok) {
+      const env = parseErrorEnvelope(parsed, res.status);
+      const code = (env.code ?? classifyHttpStatus(res.status, parsed)) as ErrorCode;
+      throw new RealmError(code, env.message, res.status, parsed, env.details);
+    }
+    return { body: unwrapData(parsed), status: res.status, headers: res.headers };
+  }
 
   /* -------------------------------------------------- fetch */
 
@@ -704,7 +988,10 @@ export class Realm {
   private async doFetch(input: string | URL | Request, init: RequestInit, accessToken: string): Promise<Response> {
     const headers = new Headers(init.headers);
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-    return this.transport.fetchImpl(input as RequestInfo, { ...init, headers });
+    const stamped = { ...init, headers };
+    return this.stepUpFetch
+      ? this.stepUpFetch(input as RequestInfo, stamped)
+      : this.transport.fetchImpl(input as RequestInfo, stamped);
   }
 
   /* -------------------------------------------------- internals */
@@ -751,6 +1038,8 @@ export class Realm {
       this.tokens.setCurrentTenant(tid);
     }
     this.pendingProviderLogin = null; // session issued — retained token consumed
+    const reenrol = body.passkeyReenrolSuggested ?? (body as Record<string, unknown>).passkey_reenrol_suggested;
+    if (typeof reenrol === "boolean") this.reenrolFlag = reenrol;
     this.setState({
       status: "authenticated",
       user: body.user,
@@ -797,6 +1086,7 @@ export class Realm {
 
   private setAnonymous(): void {
     this.pendingProviderLogin = null;
+    this.reenrolFlag = undefined;
     this.setState({ status: "anonymous", user: null, tenants: [], currentTenantId: null });
   }
 
@@ -906,6 +1196,38 @@ function stripOidcParams(): void {
     "error", "error_description", "error_uri",
   ]) url.searchParams.delete(k);
   window.history.replaceState({}, document.title, url.pathname + (url.search ? url.search : "") + url.hash);
+}
+
+/**
+ * A `412` the transport classified as a plain `bad_request` (no `gates` rule matched) whose body carries
+ * the wire MFA code becomes the same `mfa_required` error a configured gate raises, with the challenge
+ * token read from beside or inside `error`. Anything else is returned untouched.
+ */
+function unconfiguredMfaGate(err: RealmError): RealmError {
+  if (err.status !== 412 || err.code !== "bad_request") return err;
+  const raw = (err.body ?? {}) as Record<string, unknown>;
+  const nested = raw.error && typeof raw.error === "object" ? (raw.error as Record<string, unknown>) : {};
+  const code = nested.code ?? raw.code;
+  if (code !== "mfa_required" && code !== "mfa_registration_required") return err;
+  const at = (k: string): unknown => (k in nested ? nested[k] : raw[k]);
+  const token = at("mfa_challenge_token");
+  return new RealmError(code, err.message, err.status, {
+    challengeToken: typeof token === "string" ? token : undefined,
+    methods: at("methods"),
+    method: "totp",
+    raw,
+  });
+}
+
+/** Both casings of a begin answer -> the canonical camelCase ceremony. */
+function normalizeCeremony(raw: unknown, status = 0): PasskeyCeremony {
+  const c = (raw && typeof raw === "object" ? unwrapData<Record<string, unknown>>(raw) : {}) as Record<string, unknown>;
+  const ceremonyId = (c.ceremonyId ?? c.ceremony_id) as string | undefined;
+  const publicKey = (c.publicKey ?? c.public_key) as Record<string, unknown> | undefined;
+  if (!ceremonyId || !publicKey) throw new RealmError("server_error", "passkey options answer missing ceremony", status, raw);
+  const expiresAt = (c.expiresAt ?? c.expires_at) as string | undefined;
+  const challengeToken = (c.challengeToken ?? c.mfa_challenge_token) as string | undefined;
+  return { ceremonyId, publicKey, expiresAt, challengeToken };
 }
 
 /** Best-effort tenant extraction from a partner BFF's raw 412/200 body. */

@@ -6,6 +6,7 @@
  */
 
 import type { StorageAdapter } from "./storage.js";
+import type { StepUpPrompt } from "./stepup.js";
 
 /** Login methods the spec recognises; partners may add their own. */
 export type LoginMethod = "firebase" | "google" | "microsoft" | "password" | "otp" | (string & {});
@@ -88,6 +89,8 @@ export interface LoginResponse {
   user?: UserSummary;
   tenants?: TenantRef[];
   defaultTenantId?: string;
+  /** Issuer's re-enrol signal (SPEC §16.13); absent means "not said", never `false`. */
+  passkeyReenrolSuggested?: boolean;
   /** Success-body MFA gate (BFF-SPEC v0.1). Status-based gates raise errors instead. */
   mfa?: { challengeId?: string; challengeToken?: string; method?: string };
   /** When set, no tokens were issued — caller must pick a tenant and re-login. */
@@ -222,7 +225,66 @@ export interface ResponseAdapters {
   me?: (raw: unknown, ctx: AdapterContext) => MeResponse;
   token?: (raw: unknown, ctx: AdapterContext) => TokenResponse;
   providers?: (raw: unknown, ctx: AdapterContext) => ProvidersResponse;
+  /**
+   * Passkey answers (SPEC §16.7), keyed by the `Endpoints` key of the call. Each defaults to the
+   * identity: the canonical camelCase is `{ceremonyId, publicKey, expiresAt, challengeToken?}` for a
+   * ceremony and a `Passkey` for an entry. `publicKey` and `credential` stay byte for byte.
+   */
+  passkeyLoginOptions?: (raw: unknown, ctx: AdapterContext) => PasskeyCeremony;
+  mfaPasskeyOptions?: (raw: unknown, ctx: AdapterContext) => PasskeyCeremony;
+  mfaEnrollPasskeyOptions?: (raw: unknown, ctx: AdapterContext) => PasskeyCeremony;
+  passkeyRegisterOptions?: (raw: unknown, ctx: AdapterContext) => PasskeyCeremony;
+  passkeyRegisterFinish?: (raw: unknown, ctx: AdapterContext) => Passkey;
+  /** An array, or `{ passkeys }` as the BFF wraps its filtered list. */
+  passkeyList?: (raw: unknown, ctx: AdapterContext) => Passkey[] | { passkeys: Passkey[] };
+  passkeyItem?: (raw: unknown, ctx: AdapterContext) => Passkey;
 }
+
+/** One WebAuthn ceremony as the begin calls answer it (SPEC §16.2, canonical camelCase). */
+export interface PasskeyCeremony {
+  ceremonyId: string;
+  /** Creation or request options, as the issuer's JSON (base64url fields undecoded). */
+  publicKey: Record<string, unknown>;
+  /** RFC 3339 date-time; lets a client restart a conditional ceremony before it lapses. */
+  expiresAt?: string;
+  /** Rides on the enrol begin only: the ENROLL-scoped challenge token. */
+  challengeToken?: string;
+}
+
+/** A passkey entry (SPEC §16.7, §16.11). Timestamps are unix seconds. */
+export interface Passkey {
+  id: string;
+  name: string;
+  aaguid?: string | null;
+  authenticatorName: string;
+  createdAt: number;
+  lastUsedAt?: number;
+  backupEligible: boolean;
+  backupState: boolean;
+  transports: string[];
+  state: "active" | "orphaned";
+  rpId: string;
+  /** Whether it can sign its person in on its own right now. Display only. */
+  signIn?: boolean;
+  /** `register` answer only (F4): present when this passkey became the first second factor. */
+  recoveryCodes?: string[];
+  /** `register` answer only: `false` = the person asked for the email and it was not sent. */
+  recoveryCodesEmailed?: boolean;
+}
+
+export interface PasskeySupport {
+  webauthn: boolean;
+  platform: boolean;
+  conditional: boolean;
+  /** `undefined`, never `false`, when the browser does not say (SPEC §16.7). */
+  relatedOrigins?: boolean;
+}
+
+/** `realm.mfa.enrollPasskey` answer: the canonical MFA-verify answer plus the F4 codes. */
+export type MfaEnrollPasskeyResult = LoginResponse & {
+  recoveryCodes?: string[];
+  recoveryCodesEmailed?: boolean;
+};
 
 /**
  * Translate the SDK's canonical request bodies into whatever wire shape
@@ -242,8 +304,27 @@ export interface RequestAdapters {
   /** Body for POST /mfa/challenge. */
   mfaChallenge?: (canonical: { method: string; destination?: string }) => unknown;
   /** Body for POST /mfa/verify. SDK passes the canonical
-   *  `{ challengeId?, challengeToken?, code, method? }`. */
-  mfaVerify?: (canonical: { challengeId?: string; challengeToken?: string; code: string; method?: string }) => unknown;
+   *  `{ challengeId?, challengeToken?, code?, method?, ceremonyId?, credential? }`; a passkey answer
+   *  carries `ceremonyId` + `credential` and no `code` (SPEC §16.7). */
+  mfaVerify?: (canonical: {
+    challengeId?: string;
+    challengeToken?: string;
+    code?: string;
+    method?: string;
+    ceremonyId?: string;
+    credential?: unknown;
+    emailRecoveryCodes?: boolean;
+  }) => unknown;
+  /** Passkey begin/finish bodies (SPEC §16.7), keyed by `Endpoints` key. Canonical in, wire out. */
+  passkeyLoginOptions?: (canonical: { tenantId?: string }) => unknown;
+  mfaPasskeyOptions?: (canonical: { challengeToken?: string }) => unknown;
+  mfaEnrollPasskeyOptions?: (canonical: { tenantId?: string }) => unknown;
+  passkeyRegisterFinish?: (canonical: {
+    ceremonyId: string;
+    credential: unknown;
+    name?: string;
+    emailRecoveryCodes?: boolean;
+  }) => unknown;
   /** Body for POST /mfa/recovery. SDK passes the canonical `{ challengeToken?, code }`. */
   mfaRecovery?: (canonical: { challengeToken?: string; code: string }) => unknown;
 }
@@ -308,6 +389,12 @@ export interface RealmConfig {
   requestAdapters?: RequestAdapters;
   /** Status/code-based gates (MFA, session-limit, …). Defaults are empty — all gates are partner-supplied. */
   gates?: GateRule[];
+  /**
+   * Answer an operation step-up `412` on `realm.fetch` itself (SPEC §16.7): collect the answer, verify,
+   * adopt the new session and replay once. Omit it and the 412 reaches the caller (or the host's own
+   * `withStepUpRetry`).
+   */
+  stepUpPrompt?: StepUpPrompt;
   /** CSRF header injection on unsafe methods. */
   csrf?: CSRFConfig;
   /** Refresh transport tweaks. */
@@ -343,6 +430,16 @@ export interface Endpoints {
   deviceApprove: string;
   deviceDeny: string;
   deviceSignOut: string;
+  /** Passkeys (SPEC §16.7): ONE KEY PER CALL, so a preset can point each at a different path. */
+  passkeyLoginOptions: string;
+  mfaPasskeyOptions: string;
+  mfaEnrollPasskeyOptions: string;
+  passkeyRegisterOptions: string;
+  passkeyRegisterFinish: string;
+  /** `GET` list. */
+  passkeyList: string;
+  /** `PATCH` / `DELETE` `{base}/{id}`. */
+  passkeyItem: string;
 }
 
 export const DEFAULT_ENDPOINTS: Endpoints = {
@@ -359,4 +456,11 @@ export const DEFAULT_ENDPOINTS: Endpoints = {
   deviceApprove: "/device/approve",
   deviceDeny: "/device/deny",
   deviceSignOut: "/device/signout",
+  passkeyLoginOptions: "/passkey/login/options",
+  mfaPasskeyOptions: "/mfa/passkey/options",
+  mfaEnrollPasskeyOptions: "/mfa/enroll/passkey/options",
+  passkeyRegisterOptions: "/passkeys/register/options",
+  passkeyRegisterFinish: "/passkeys/register/finish",
+  passkeyList: "/passkeys",
+  passkeyItem: "/passkeys",
 };

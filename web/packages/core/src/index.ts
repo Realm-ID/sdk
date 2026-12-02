@@ -20,7 +20,8 @@
 export { createRealm, Realm } from "./realm.js";
 export type { FetchOptions } from "./realm.js";
 
-export { RealmError, classifyHttpStatus, extractMessage, pluckPath, DEFAULT_CODE_PATHS } from "./errors.js";
+export { RealmError, classifyHttpStatus, extractMessage, pluckPath, DEFAULT_CODE_PATHS, PASSKEY_CODES } from "./errors.js";
+export { passkeySupport, toCreationOptions, toRequestOptions, credentialToJSON } from "./webauthn.js";
 export type { ErrorCode } from "./errors.js";
 
 export { resolveExpiresIn, parseExpiresAt } from "./util.js";
@@ -29,6 +30,10 @@ export { offersPhoneLogin } from "./phone-login.js";
 
 export type {
   AdapterContext,
+  MfaEnrollPasskeyResult,
+  Passkey,
+  PasskeyCeremony,
+  PasskeySupport,
   AuthEvent,
   AuthState,
   AuthStatus,
@@ -84,6 +89,7 @@ export type {
   DeviceSignOutResult,
 } from "./device.js";
 export type {
+  StepUpAnswer,
   StepUpChallenge,
   StepUpDeps,
   StepUpFetch,

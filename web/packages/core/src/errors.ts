@@ -44,7 +44,32 @@ export type ErrorCode =
   | "invalid_client_id"
   | "tenant_not_member"
   | "device_approval_not_allowed"
+  // Passkeys (SPEC §3.1, §16.7). The first five are BROWSER-ONLY: raised from a DOMException, never
+  // sent by a server. The last three are server codes a passkey login can answer (§16.12), kept so a
+  // screen can tell them from a generic 403 / 409.
+  | "passkey_cancelled"
+  | "passkey_aborted"
+  | "passkey_origin_mismatch"
+  | "passkey_unsupported"
+  | "passkey_failed"
+  | "passkey_already_registered"
+  | "passkey_second_factor_only"
+  | "passkey_sign_in_disabled"
+  | "passkey_wrong_org"
   | "unknown";
+
+/** Every passkey code `ErrorCode` names (SPEC §3.1). Browser-only codes live here and nowhere else. */
+export const PASSKEY_CODES: readonly ErrorCode[] = [
+  "passkey_cancelled",
+  "passkey_aborted",
+  "passkey_origin_mismatch",
+  "passkey_unsupported",
+  "passkey_failed",
+  "passkey_already_registered",
+  "passkey_second_factor_only",
+  "passkey_sign_in_disabled",
+  "passkey_wrong_org",
+];
 
 /**
  * Single error type used across the SDK. `code` is the canonical reason
@@ -84,6 +109,12 @@ export class RealmError extends Error {
 }
 
 export function classifyHttpStatus(status: number, body?: unknown): ErrorCode {
+  // A passkey code the server sent keeps its own name whatever the status: a 403 `passkey_wrong_org`
+  // collapsed into `forbidden` is a screen that cannot say what went wrong (SPEC §16.12).
+  for (const path of DEFAULT_CODE_PATHS) {
+    const wire = pluckPath(body, path);
+    if (typeof wire === "string" && (PASSKEY_CODES as readonly string[]).includes(wire)) return wire as ErrorCode;
+  }
   if (status === 401) {
     // The ONE wire code this classifier reads from the body rather than
     // inferring from the message. It is deliberately not a general "trust the
