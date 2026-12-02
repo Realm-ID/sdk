@@ -378,8 +378,9 @@ export const realmidBffRequestAdapters: RequestAdapters = {
   },
   passkeyLoginOptions: (canonical) => (canonical?.tenantId ? { tenant_id: canonical.tenantId } : {}),
   mfaPasskeyOptions: (canonical) => (canonical?.challengeToken ? { mfa_challenge_token: canonical.challengeToken } : {}),
-  // The pending-MFA session_token rides as the bearer; the body is empty.
-  mfaEnrollPasskeyOptions: () => ({}),
+  // The pending-MFA session_token rides as the bearer; the body carries the REQUIRED tenant_id (owner
+  // ruling Q-W3c-1: the server never guesses the membership). core refuses locally without one.
+  mfaEnrollPasskeyOptions: (canonical) => ({ tenant_id: canonical?.tenantId }),
   passkeyRegisterFinish: (canonical) => {
     const body: Record<string, unknown> = { ceremony_id: canonical.ceremonyId, credential: canonical.credential };
     if (canonical.name !== undefined) body.name = canonical.name;

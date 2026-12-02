@@ -22,6 +22,8 @@ records cross-cutting items affecting every SDK at once.
 
 **Changed.** `mfaVerify` drops an empty `code`.
 
+**Changed.** The `mfaEnrollPasskeyOptions` request adapter sends `{ tenant_id }` instead of `{}`: the issuer requires `tenant_id` on the enrol begin (owner ruling Q-W3c-1).
+
 ## 0.9.0 — recovery-code adapter and route (SPEC §4.3b) (2026-11-20)
 
 **Added.** The preset sends `{ mfa_challenge_token, code }` for `realm.mfa.recover(code)` and sets `Endpoints.mfaRecovery` to the reference backend's typed route, `/api/auth/mfa/recovery`. The `@realm-id/web` peer range gains `^0.14.0`.

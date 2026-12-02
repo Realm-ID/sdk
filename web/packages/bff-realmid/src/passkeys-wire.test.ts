@@ -17,7 +17,8 @@ test("SPEC16_8_fields: login adapter sends tenant_id and every passkey field", (
 test("SPEC16_8_fields: passkeyLoginOptions and mfaEnrollPasskeyOptions request bodies", () => {
   assert.deepEqual(req.passkeyLoginOptions({ tenantId: "t1" }), { tenant_id: "t1" });
   assert.deepEqual(req.passkeyLoginOptions({}), {});
-  assert.deepEqual(req.mfaEnrollPasskeyOptions({}), {});
+  // Owner ruling Q-W3c-1 (2026-12-01): tenant_id is REQUIRED on the enrol begin; the adapter forwards it.
+  assert.deepEqual(req.mfaEnrollPasskeyOptions({ tenantId: "t1" }), { tenant_id: "t1" });
 });
 
 test("SPEC16_8_fields: login response keeps recovery_codes, recovery_codes_emailed (false is real) and passkey_reenrol_suggested", () => {
