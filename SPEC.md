@@ -7384,8 +7384,17 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   is still how a host wires its own prompt.
 - **Known limit, not yet ruled:** the passkey management calls (`register`, `list`, `rename`, `remove`)
   go through the realm's `authedJson` helper, which, like `realm.device`, does not add the CSRF header.
-- **Known limit, not yet ruled:** only the nine named passkey codes survive `classifyHttpStatus`
-  (`core/src/errors.ts`).
+- **Known limit, not yet ruled:** only the nine named passkey codes (`PASSKEY_CODES` in
+  `core/src/errors.ts`: `passkey_cancelled`, `passkey_aborted`, `passkey_origin_mismatch`,
+  `passkey_unsupported`, `passkey_failed`, `passkey_already_registered`, `passkey_second_factor_only`,
+  `passkey_sign_in_disabled`, `passkey_wrong_org`) keep their own name through `classifyHttpStatus`
+  [V]; any other server code is classified by its HTTP status.
+- **No `gates` configured: a login-tail MFA `412` is a pending challenge** (owner ruling 2026-12-02). With no
+  `gates` configured, a `412` `mfa_required` or `mfa_registration_required` on the shared login tail
+  (password, provider token, OTP, invitation accept and passkey) enters the pending-MFA state
+  (`mfa_required` plus `mfaPending`) instead of surfacing `bad_request`, so `mfa.verifyPasskey` and
+  `mfa.verify` can answer it. An app with `gates` configured is unaffected. This is a behaviour change for
+  `0.15.0` and the `@realm-id/web` changelog lists it under Changed.
 
 ### 16.8 `@realm-id/web-bff-realmid` `0.10.0`
 
