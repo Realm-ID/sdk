@@ -18,7 +18,15 @@ name: deploy-mcp
 # preflight step below fails with a clear message and nothing is published.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      detach_custom_domain:
+        # One-off for the ADR-015 amendment (zone route replaces the Workers custom domain). When true,
+        # this run ONLY detaches the old custom domain mcp.realmid.dev from realmid-docs-mcp: no
+        # install, no deploy, no read-back (mcp has no DNS until infra-provisioning applies its AAAA).
+        description: 'Only detach the old Workers custom domain mcp.realmid.dev (one-off; nothing is deployed)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,7 +62,43 @@ jobs:
           [ -n "${CLOUDFLARE_API_TOKEN:-}" ]  || { echo "::error::CLOUDFLARE_API_TOKEN secret not set (minted by infra-provisioning's mint-cloudflare-tokens, profile workers-deploy-realmid)."; exit 1; }
           [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || { echo "::error::CLOUDFLARE_ACCOUNT_ID variable not set (minted by infra-provisioning's mint-cloudflare-tokens, profile workers-deploy-realmid)."; exit 1; }
 
+      # One-off detach (see the input). GET by hostname, require exactly one domain bound to THIS worker,
+      # DELETE it by id, then GET again and require zero. A 403 means the token lacks the scope: stop.
+      - name: Detach the old Workers custom domain (one-off)
+        if: ${{ inputs.detach_custom_domain }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HOST: mcp.realmid.dev
+          WORKER: realmid-docs-mcp
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains"
+          get() {
+            code=$(curl -sS -o "$RUNNER_TEMP/get.json" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api?hostname=$HOST")
+            [ "$code" = 200 ] || { echo "::error::GET custom domains answered HTTP $code: $(head -c 400 "$RUNNER_TEMP/get.json")"; exit 1; }
+            jq -e '.success == true' "$RUNNER_TEMP/get.json" >/dev/null || { echo "::error::GET not successful: $(head -c 400 "$RUNNER_TEMP/get.json")"; exit 1; }
+          }
+          get
+          n=$(jq --arg h "$HOST" '[.result[] | select(.hostname == $h)] | length' "$RUNNER_TEMP/get.json")
+          echo "custom domains for $HOST: $n"
+          if [ "$n" = 0 ]; then echo "::notice::$HOST is not attached as a custom domain (already detached, or wrangler removed it on deploy)"; exit 0; fi
+          [ "$n" = 1 ] || { echo "::error::expected 1 custom domain for $HOST, found $n"; exit 1; }
+          svc=$(jq -r --arg h "$HOST" '.result[] | select(.hostname == $h) | .service' "$RUNNER_TEMP/get.json")
+          id=$(jq -r --arg h "$HOST" '.result[] | select(.hostname == $h) | .id' "$RUNNER_TEMP/get.json")
+          [ "$svc" = "$WORKER" ] || { echo "::error::$HOST is bound to '$svc', not $WORKER: refusing to delete"; exit 1; }
+          code=$(curl -sS -o "$RUNNER_TEMP/del.json" -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$id")
+          case "$code" in
+            200|204) echo "DELETE $id answered $code" ;;
+            403) echo "::error::DELETE answered 403: the workers-deploy-realmid token lacks the scope to detach a custom domain. Stop and tell devops. $(head -c 400 "$RUNNER_TEMP/del.json")"; exit 1 ;;
+            *) echo "::error::DELETE answered HTTP $code: $(head -c 400 "$RUNNER_TEMP/del.json")"; exit 1 ;;
+          esac
+          get
+          left=$(jq --arg h "$HOST" '[.result[] | select(.hostname == $h)] | length' "$RUNNER_TEMP/get.json")
+          [ "$left" = 0 ] || { echo "::error::$HOST still attached after DELETE ($left)"; exit 1; }
+          echo "::notice::detached custom domain $HOST (id $id) from $WORKER; read back: 0 attached"
+
       - name: Install and test (builds the docs index, typechecks, runs the suite)
+        if: ${{ !inputs.detach_custom_domain }}
         working-directory: mcp
         run: |
           set -euo pipefail
@@ -64,6 +108,7 @@ jobs:
       # Version pinned to mcp/package.json's wrangler devDependency. Both deploy paths bundle the
       # index that `npm test` just built into mcp/src/generated/.
       - name: Deploy to Cloudflare Workers
+        if: ${{ !inputs.detach_custom_domain }}
         working-directory: mcp
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -75,6 +120,7 @@ jobs:
       # GET / must name THIS commit, and a real MCP tools/list must return all five tools. The retry
       # only absorbs first-deploy custom-domain/certificate propagation (6 x 10 s), nothing else.
       - name: Prove the deployed worker serves this commit
+        if: ${{ !inputs.detach_custom_domain }}
         working-directory: mcp
         run: |
           set -euo pipefail

@@ -1,4 +1,4 @@
-# Read-only docs MCP server. NOT deployed yet: the only deploy path is the manual
+# Read-only docs MCP server, live at https://mcp.realmid.dev. The only deploy path is the manual
 # .github/workflows/deploy-mcp.yml (workflow_dispatch), which needs the production environment token.
 # Never run `wrangler deploy` or `wrangler login` from a laptop.
 name = "realmid-docs-mcp"
@@ -6,9 +6,10 @@ main = "src/index.ts"
 compatibility_date = "2026-10-01"
 workers_dev = false
 
-# Custom domain: Cloudflare creates the DNS record and certificate for mcp.realmid.dev when the zone
-# realmid.dev is on the same account as the token.
-routes = [{ pattern = "mcp.realmid.dev", custom_domain = true }]
+# Zone route (ADR-015 amendment): the DNS record `AAAA mcp 100::` (proxied) is owned by
+# infra-provisioning's DNS engine (cloudflare/dns/realmid.dev.yaml), not created by Cloudflare here.
+# Replaces the earlier Workers custom domain; that custom domain is detached separately (one-off).
+routes = [{ pattern = "mcp.realmid.dev/*", zone_name = "realmid.dev" }]
 
 # src/generated/index.json is written by `npm run build:index` (scripts/build-index.mjs) before
 # bundling; it is gitignored. No bindings, no Durable Objects, no secrets.
