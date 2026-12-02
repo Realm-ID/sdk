@@ -4,9 +4,8 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
-## go `0.80.0` · ts `0.67.0` · web `0.15.0` · web-admin `0.31.0` · web-react `0.7.0` · web-bff-realmid `0.10.0` · web-firebase `0.6.5` · web-google `0.6.5` — passkeys (WebAuthn) client surface; breaking delink / update-contact results (SPEC §16, §16.1; issuer ADR-126) (2026-12-02)
+## go `0.80.0` · ts `0.67.0` · java `0.64.0` · web `0.15.0` · web-admin `0.31.0` · web-react `0.7.0` · web-bff-realmid `0.10.0` · web-firebase `0.6.5` · web-google `0.6.5` — passkeys (WebAuthn) client surface; breaking delink / update-contact results (SPEC §16, §16.1; issuer ADR-126) (2026-12-02)
 
-(The java entry for this release is written separately.)
 
 ### go — passkeys (WebAuthn) client surface (SPEC §16; issuer ADR-126; target `0.80.0`, `const Version` NOT yet bumped)
 
@@ -19,6 +18,7 @@ that affect every SDK at once are recorded under a shared heading.
 - Added: `FlowPasskey` (owner ruling 2026-12-02): passkey sign-ins report flow `passkey` to the identity-resolved hook; a hook that switches only on `password` does not match them. Every other lane keeps its value (`AcceptInvitation` stays `FlowPassword`).
 - Added: registered, not typed, codes `ErrCodePasskeyOriginsUnset` (`passkey_origins_unset`, 409 from every ceremony begin) and `ErrCodePasskeyNotOffered` (`passkey_not_offered`, 409 from `/auth/mfa/passkey/begin`).
 - Changed: `MFAVerify` refuses locally (`bad_request`) a credential sent with a `Method` other than `passkey`, as it already did a code plus a credential.
+- **BREAKING:** `MFAEnrollPasskeyRequest` gains a required `TenantID` (sent as `tenant_id`); an empty value is refused locally as `bad_request` (`server_code` `missing_tenant_id`), no HTTP call (SPEC §16.3, owner ruling Q-W3c-1).
 
 ### go — delink, update-user and hard-reject (SPEC §16.1, §3.1; issuer ADR-126 D10)
 
@@ -49,6 +49,16 @@ that affect every SDK at once are recorded under a shared heading.
 - **Breaking:** `delinkContact` requires `{reason, method}`; result gains reason, passkeysRevoked, sessionsRevoked, disowned.
 - **Breaking:** `updateContact` returns `UpdateContactResult {user, passkeysRevoked, sessionsRevoked, disowned[]}`, optional `reason`.
 - Added: hard-reject counts; codes reason_required, invalid_reason, delink_method_required, delink_method_not_linkable.
+- **BREAKING:** `mfaEnrollPasskeyOptions` requires `tenantId` (sent as `tenant_id`); an empty value is refused locally as `bad_request` (`server_code` `missing_tenant_id`), no HTTP call (SPEC §16.3, owner ruling Q-W3c-1).
+
+### java — passkeys, delink and update-contact (SPEC §16, §16.1; `java/CHANGELOG.md` 0.64.0)
+
+- Added: passkey client calls `auth().passkeyLoginOptions` / `passkeyLogin` / `mfaPasskeyOptions` / `mfaEnrollPasskeyOptions`; `MFAVerifyRequest` `ceremonyId` / `credential` / `emailRecoveryCodes`; `me().passkeys()`; `tenants().users().revokePasskeys`; `Session.recoveryCodes` / `recoveryCodesEmailed` / `passkeyReenrolSuggested`; `TenantRef.passkeySecondFactorOnly`; `Authenticator` passkey fields and `AuthenticatorList.passkeys()`.
+- Added: typed `PasskeySecondFactorOnlyException`, `PasskeySignInDisabledException`, `PasskeyAlreadyRegisteredException`, `PasskeyWrongOrgException`; 24 registered codes (the 18 passkey codes, `passkey_origins_unset`, `passkey_not_offered` and the four delink codes).
+- Added: `AuthFlow.PASSKEY` (owner ruling 2026-12-02); opt-in middleware routes `passkeyLoginOptionsPath` / `mfaPasskeyOptionsPath`; the login and MFA-verify routes forward passkey fields.
+- Changed: `mfaVerify` refuses locally (`bad_request`) a credential sent with a method other than `passkey`.
+- **BREAKING:** `delinkContact` takes a required `DelinkReason` and `method`; `updateContact` returns `UpdateContactResult(user, passkeysRevoked, sessionsRevoked, disowned)` and `UpdateContactInput.withReason` is optional; `DriftRejectResult` gains both counts.
+- **BREAKING:** `MFAEnrollPasskeyRequest.of(refreshToken, tenantId)` requires the tenant id (sent as `tenant_id`); an empty value is refused locally as `bad_request` (`server_code` `missing_tenant_id`), no HTTP call (SPEC §16.3, owner ruling Q-W3c-1).
 
 ### web packages — passkeys (per-package entries in `web/packages/*/CHANGELOG.md`)
 

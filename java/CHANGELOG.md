@@ -4,6 +4,23 @@ All notable changes to the Java SDK. Ships with a language-prefixed tag
 (`java-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records cross-cutting
 items affecting every SDK at once.
 
+## 0.64.0 — passkeys (SPEC §16) and delink / update-contact reasons (SPEC §16.1; issuer ADR-126) (2026-12-02)
+
+Combined release with go `0.80.0` and ts `0.67.0`; the root `../CHANGELOG.md` carries the cross-language entry.
+
+**Added.**
+- Passkeys (SPEC 16): auth().passkeyLoginOptions/passkeyLogin/mfaPasskeyOptions/mfaEnrollPasskeyOptions; MFAVerifyRequest ceremonyId/credential/emailRecoveryCodes; me().passkeys(); tenants().users().revokePasskeys; Session.recoveryCodes/recoveryCodesEmailed/passkeyReenrolSuggested; TenantRef.passkeySecondFactorOnly; Authenticator passkey fields + AuthenticatorList.passkeys(); typed Passkey{SecondFactorOnly,SignInDisabled,AlreadyRegistered,WrongOrg}Exception; 18 passkey ErrorCodes; middleware passkeyLoginOptionsPath/mfaPasskeyOptionsPath opt-in; login/MFA-verify routes forward passkey fields.
+- `AuthFlow.PASSKEY` (`"passkey"`, owner ruling 2026-12-02): a passkey sign-in reports its own flow to the `onIdentityResolved` hook and the product-roles resolver.
+- Registered codes `passkey_origins_unset`, `passkey_not_offered`, `reason_required`, `invalid_reason`, `delink_method_required`, `delink_method_not_linkable` (`ErrorCode`).
+- `DelinkReason`, `DisownedLogin(method, providerUid)`, `UpdateContactResult`, `UpdateContactInput.withReason`; `DelinkContactResult` gains `reason`, `passkeysRevoked`, `sessionsRevoked`, `disowned` (null on the issuer's no-op); `DriftRejectResult` gains `passkeysRevoked` and `sessionsRevoked` (hard reject).
+
+**Changed.** `mfaVerify` refuses locally (`bad_request`) a credential sent with a method other than `passkey`.
+
+**Breaking.**
+- `UsersClient.delinkContact(tenantId, userId, contactId, DelinkReason reason, String method)`: `reason` and `method` are required, no defaults, sent as `{"reason","method"}`.
+- `UsersClient.updateContact` returns `UpdateContactResult` (read the user at `.user()`), and `disowned()` is an empty list, never null, when no reason was sent.
+- `MFAEnrollPasskeyRequest.of(refreshToken, tenantId)` requires the tenant id (sent as `tenant_id`); an empty value is refused locally as `bad_request` with `details.server_code` `missing_tenant_id`, no HTTP call (SPEC 16.3, owner ruling Q-W3c-1).
+
 ## 0.63.0 — ingress routes match the context-relative servlet path only (SPEC §11.4.1) (2026-11-23)
 
 **Changed (breaking).** `loginPath`, `logoutPath`, `refreshPath`, `mfaVerifyPath` and `recoveryPath` are compared with the context-relative servlet path only. Under context path `/app`, configure `/auth/login`; a value written as the full request URI (`/app/auth/login`) no longer matches.
