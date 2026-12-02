@@ -24,6 +24,10 @@ records cross-cutting items affecting every SDK at once.
 
 **Changed (OWNER RULING 2026-12-02, behaviour change).** With no `gates` configured, a login-tail 412 `mfa_required` / `mfa_registration_required` (every sign-in method) now enters the pending-MFA state instead of surfacing `bad_request`.
 
+**Fixed.** `RealmConfig.stepUpPrompt` on a `fetch` that is already a `withStepUpRetry` wrapper no longer stacks two wrappers: the `realmidStepUp: "caller"` marker survives (a `realm.device.*` call never fires the host prompt, R41) and a gate that keeps refusing is replayed at most once. New export `unwrapStepUp`.
+
+**Fixed.** `realm.mfa.enrollPasskey` accepts the camelCase `mfaChallengeToken` in the options answer (what the Go and ts SDK middleware emit), and refuses with `server_error` BEFORE `navigator.credentials.create` when the answer carries no challenge token, so no passkey is created on the device that could never be confirmed.
+
 ## 0.14.0 — `realm.mfa.recover(code)` (SPEC §4.3b) and the OIDC nonce check (2026-11-23)
 
 **Added.** `realm.mfa.recover(code)` completes the pending MFA challenge with a single-use recovery code and resolves to the login response plus `reenrollRequired`, the backend's `reenroll_required` (true on a successful redeem). It posts `{ challengeToken, code }` to the new `Endpoints.mfaRecovery` (default `/mfa/recovery`); `RequestAdapters.mfaRecovery` reshapes the body. With no challenge pending it throws `RealmError("mfa_failed", "no challenge pending")` and sends nothing; a failed attempt keeps the challenge pending, and errors and lockout are the ones `mfa.verify` raises.

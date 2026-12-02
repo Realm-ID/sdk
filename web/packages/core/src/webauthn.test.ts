@@ -537,6 +537,35 @@ test("SPEC16_7_enrol_passkey: no WebAuthn refuses locally with passkey_unsupport
   } finally { realm.close(); b.restore(); }
 });
 
+test("enrol_passkey: the camelCase mfaChallengeToken (what the Go/ts middleware emits) is accepted", async () => {
+  const b = installBrowser();
+  const { realm, calls } = realmWith((c) => {
+    const p = pathOf(c);
+    if (p === "/mfa/enroll/passkey/options") return { body: { ceremony_id: "ce", public_key: OPTIONS.publicKey, mfaChallengeToken: "mw-chal" } };
+    if (p === "/mfa/verify") return { body: LOGIN_OK };
+    return std(c);
+  });
+  try {
+    await realm.ready();
+    await realm.mfa.enrollPasskey({ sessionToken: "PENDING", tenantId: "t1" });
+    assert.equal(calls.find((c) => pathOf(c) === "/mfa/verify")!.body.challengeToken, "mw-chal");
+  } finally { realm.close(); b.restore(); }
+});
+
+test("enrol_passkey: an options answer with NO challenge token refuses BEFORE navigator.credentials.create", async () => {
+  const b = installBrowser();
+  const { realm, calls } = realmWith((c) => {
+    if (pathOf(c) === "/mfa/enroll/passkey/options") return { body: { ...OPTIONS, ceremonyId: "ce" } };
+    return std(c);
+  });
+  try {
+    await realm.ready();
+    await assert.rejects(() => realm.mfa.enrollPasskey({ sessionToken: "PENDING", tenantId: "t1" }), (e: any) => e instanceof sdk.RealmError && e.code === "server_error");
+    assert.equal(b.createCalls.length, 0, "a passkey was created on the device for a ceremony that cannot be verified");
+    assert.equal(calls.filter((c) => pathOf(c) === "/mfa/verify").length, 0);
+  } finally { realm.close(); b.restore(); }
+});
+
 // ---------------------------------------------------------------- step-up answer
 
 function gate412(methods: string[]) {

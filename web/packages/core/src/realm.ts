@@ -5,6 +5,7 @@ import { createDeviceClient, type DeviceClient } from "./device.js";
 import {
   verifyStepUp,
   withStepUpRetry,
+  unwrapStepUp,
   type StepUpDeps,
   type StepUpFetch,
   type StepUpVerifyResponse,
@@ -111,7 +112,7 @@ export class Realm {
       },
       stepUp: () => ({ inner: this.transport.fetchImpl, deps: this.stepUpDeps() }),
     });
-    if (cfg.stepUpPrompt) this.stepUpFetch = withStepUpRetry(this.transport.fetchImpl, this.stepUpDeps(cfg.stepUpPrompt));
+    if (cfg.stepUpPrompt) this.stepUpFetch = withStepUpRetry(unwrapStepUp(this.transport.fetchImpl), this.stepUpDeps(cfg.stepUpPrompt));
     this.adapters = cfg.adapters ?? {};
     this.requestAdapters = cfg.requestAdapters ?? {};
     this.gates = cfg.gates ?? [];
@@ -734,6 +735,11 @@ export class Realm {
     }): Promise<MfaEnrollPasskeyResult> => {
       this.requireWebauthn();
       const cer = await this.ceremonyOptions("mfaEnrollPasskeyOptions", { tenantId: o.tenantId }, o.sessionToken);
+      // The verify cannot succeed without the enrol-scoped token: refuse BEFORE a passkey is created on
+      // the person's device that could never be confirmed.
+      if (!cer.challengeToken) {
+        throw new RealmError("server_error", "passkey enrol options answer carried no challenge token", 0);
+      }
       const credential = await this.ceremonies.create(cer.publicKey);
       const canonical = {
         challengeToken: cer.challengeToken,
@@ -1226,7 +1232,7 @@ function normalizeCeremony(raw: unknown, status = 0): PasskeyCeremony {
   const publicKey = (c.publicKey ?? c.public_key) as Record<string, unknown> | undefined;
   if (!ceremonyId || !publicKey) throw new RealmError("server_error", "passkey options answer missing ceremony", status, raw);
   const expiresAt = (c.expiresAt ?? c.expires_at) as string | undefined;
-  const challengeToken = (c.challengeToken ?? c.mfa_challenge_token) as string | undefined;
+  const challengeToken = (c.challengeToken ?? c.mfaChallengeToken ?? c.mfa_challenge_token) as string | undefined;
   return { ceremonyId, publicKey, expiresAt, challengeToken };
 }
 

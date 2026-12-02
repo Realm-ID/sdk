@@ -279,7 +279,7 @@ function verifyBody(token: string, answer: StepUpAnswer): Record<string, unknown
 
 /** Wrap a fetch so operation step-up gates are answered and the call replayed. */
 export function withStepUpRetry(inner: StepUpFetch, deps: StepUpDeps): StepUpFetch {
-  return async (input, init) => {
+  const wrapped: StepUpFetch = async (input, init) => {
     // A caller that answers its own step-up opts out (SPEC §15.8): strip the marker (it is not a
     // fetch option) and hand the response back untouched, 412 included.
     if (init && (init as Record<string, unknown>)[STEP_UP_MARKER] === "caller") {
@@ -311,4 +311,21 @@ export function withStepUpRetry(inner: StepUpFetch, deps: StepUpDeps): StepUpFet
     // through this wrapper, so a gate that keeps refusing cannot become a loop.
     return inner(input, reauthorize(init, verified.session_token));
   };
+  (wrapped as unknown as Record<symbol, unknown>)[UNWRAPPED] = inner;
+  return wrapped;
+}
+
+const UNWRAPPED = Symbol.for("realmid.stepUpInner");
+
+/**
+ * The fetch underneath any {@link withStepUpRetry} wrappers (itself when it is not one). A realm that
+ * installs its own `stepUpPrompt` wraps THIS, so a host that already wired a wrapper into `fetch` does not
+ * stack two: stacked, the outer one strips the `realmidStepUp: "caller"` marker and the inner one
+ * replays again.
+ */
+export function unwrapStepUp<F extends StepUpFetch>(f: F): F {
+  const next = (x: unknown) => (x as Record<symbol, StepUpFetch | undefined>)[UNWRAPPED];
+  let cur: StepUpFetch = f;
+  for (let n = next(cur); n; n = next(cur)) cur = n;
+  return cur as F;
 }
