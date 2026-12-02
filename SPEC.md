@@ -7318,6 +7318,11 @@ realm.passkeys.reenrolSuggested(): Promise<boolean>                       // §1
   aaguid?: string | null; authenticatorName: string; createdAt: number; lastUsedAt?: number;
   backupEligible: boolean; backupState: boolean; transports: string[]; state: "active" | "orphaned";
   rpId: string; recoveryCodes?: string[] }`; both timestamps are unix seconds (§16.11).
+- **Adapter slot names equal the `Endpoints` keys** (dispatcher-attributed amendment, 2026-12-02; required by the W2b red tests). The request adapter slots are
+  `passkeyLoginOptions`, `mfaPasskeyOptions`, `mfaEnrollPasskeyOptions` and `passkeyRegisterFinish`. The
+  response adapter slots are those four plus `passkeyRegisterOptions`, `passkeyList` and `passkeyItem`
+  (`core/src/types.ts`, `RequestAdapters` / `ResponseAdapters` [V]). A slot is read by the call whose
+  endpoint key it shares, and an absent slot is the identity.
 
 **`realm.mfa.verifyPasskey(): Promise<LoginResponse>`** fetches the MFA options (sends the pending
 `challengeToken`), runs `get`, and posts `{ challengeToken, method: "passkey", ceremonyId, credential }` to
@@ -7368,6 +7373,19 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   way. Every existing prompt and `verifyStepUp` caller compiles and behaves unchanged.
 - **Default choice** (decision 9): when `challenge.passkey` is present the prompt SHOULD offer the passkey
   first, with a code one action away.
+- **`RealmConfig.stepUpPrompt`** (dispatcher-attributed amendment, 2026-12-02; required by the W2b red tests). When it is set, `realm.fetch` (and so every authenticated
+  call, including `realm.passkeys.*`) answers a step-up `412` itself: it parses the challenge, asks the
+  prompt, verifies the answer, adopts the verified session, and replays the original request ONCE with the
+  new bearer. The replay goes through the raw fetch, never back through the wrapper, so a second `412` is
+  returned to the caller as is and cannot loop. When the prompt answers `null` (including for an enrol
+  challenge), or the verify call fails, the ORIGINAL `412` response is returned to the caller. A call
+  that opts out with the `realmidStepUp: "caller"` marker (§15.8) is passed through untouched. When
+  `stepUpPrompt` is unset nothing changes: the host-wide `withStepUpRetry` wrapper remains available and
+  is still how a host wires its own prompt.
+- **Known limit, not yet ruled:** the passkey management calls (`register`, `list`, `rename`, `remove`)
+  go through the realm's `authedJson` helper, which, like `realm.device`, does not add the CSRF header.
+- **Known limit, not yet ruled:** only the nine named passkey codes survive `classifyHttpStatus`
+  (`core/src/errors.ts`).
 
 ### 16.8 `@realm-id/web-bff-realmid` `0.10.0`
 
