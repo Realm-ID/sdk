@@ -135,6 +135,13 @@ out of `withStepUpRetry` (SPEC §15.8), so a host's global step-up modal does no
   "Set up an authenticator" to the `enrollHref` prop, plus "Cancel". `enrollHref` is a required prop, so
   this state is never a dead end.
 - A wrong code: "That code didn't work. Try again."
+- **Passkey step-up** (dispatcher-attributed amendment, 2026-12-02; SPEC §16.9; implemented in sdk
+  `a30aa08`; copy is builder-chosen, pending owner review). When the challenge carries a passkey
+  (`mfa.passkey` is present), `verify` first shows: Title "Confirm it's you", Body "Use your passkey to
+  approve this device.", Primary "Use a passkey", Secondary "Cancel", and a "Use a code instead" link.
+  The code form is hidden until the link is clicked, then the layout above applies. A failed ceremony
+  shows "That passkey didn't work. Try again, or use a code instead." A cancelled or aborted ceremony
+  (`passkey_cancelled`, `passkey_aborted`) shows nothing and stays in `needs_mfa`.
 
 ### 4.8 At the session limit (`ready`, `error.code = "session_limit_reached"`, self case, Q3)
 - Notice: "You're signed in on the most devices this workspace allows. Sign out of one to connect this

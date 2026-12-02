@@ -7180,6 +7180,11 @@ person's opt-in, never defaulted on by an SDK. The `.txt` / PDF downloads are cl
   the same split: a partner BFF calls `Auth.MFAEnrollPasskeyOptions` (§16.3) from its own route, and
   RealmID's BFF adds `POST /auth/mfa/enroll/passkey/options` beside `/auth/mfa/enroll` [B], same bearer,
   same refresh unsealing. The finish is the ordinary MFA-verify route above.
+- **An unconfigured passkey-options path is not served by the ts middleware** (dispatcher-attributed
+  amendment, 2026-12-02; implemented in sdk `ffca27a`, test `SPEC16_4_opt_in_routes`). The request gets
+  exactly what the middleware gives any other unknown path (`401` when unauthenticated, since the ts
+  middleware answers every non-exempt unauthenticated request that way instead of calling `next()`;
+  `ts/src/middleware.ts:271-281` [V]), and the issuer is not called.
 - **TS and java get these routes and the client calls, but no handler set** (decision 9). A TS or java
   partner that lets people manage passkeys mounts its own routes on `me.passkeys.*`.
 
@@ -7424,6 +7429,11 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   - The three typed `…/options` routes answer `{"data": {"ceremony_id", "public_key", "expires_at",
     "mfa_challenge_token"?}}` in issuer snake_case (`public_key` byte for byte); the enrol one never
     carries a refresh token. The `web-bff-realmid` adapters below re-case them.
+- **Two request adapters are not in the table below** (dispatcher-attributed amendment, 2026-12-02;
+  implemented in sdk `7debb3d`). The `passkeyLoginOptions` request adapter maps `tenantId` to
+  `tenant_id` and sends `{}` when there is none (`bff-realmid/src/index.ts:379` [V]).
+  `mfaEnrollPasskeyOptions` sends an empty body `{}`; the pending-MFA `session_token` is the bearer
+  (`index.ts:381-382` [V]; the core passes it as `accessToken`, `core/src/realm.ts:736,894-903` [V]).
 - `realmidBffEndpoints` adds one path per §16.7 key. RealmID's BFF does NOT mount `PasskeyHandlers`; the
   management calls ride its `/api/` passthrough, which forwards the issuer's own paths with the platform
   token and the session's `X-User-Token`, so every path below is the ISSUER's route under `/api` and the
@@ -7449,8 +7459,16 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
 - `useDeviceApproval` (§15.9): in `needs_mfa`, `mfa.passkey?: () => Promise<void>`, present only when the
   challenge's `passkey` is. It verifies, adopts and retries approve once, as `submit(code)` does.
   `passkey_cancelled` keeps the state at `needs_mfa`.
-- `<DeviceApproval/>` (§15.10) gains a "Use a passkey" action and a "Use a code instead" link when
-  `mfa.passkey` is set; copy lives in `docs/device-approval-component.md`.
+- **`<DeviceApproval/>` passkey screen** (dispatcher-attributed amendment, 2026-12-02; implemented in sdk
+  `a30aa08`). `mfa.passkey` exists only when the challenge carries `passkey`
+  (`useDeviceApproval.ts:173-176` [V]). When it is set the component shows the passkey screen first:
+  the note "Use your passkey to approve this device.", a primary "Use a passkey", a secondary "Cancel"
+  and a "Use a code instead" link. The code form stays hidden until that link is clicked
+  (`DeviceApproval.tsx:232-242` [V]). A failed ceremony shows "That passkey didn't work. Try again, or
+  use a code instead." (`useDeviceApproval.ts:175` [V]). `passkey_cancelled` and `passkey_aborted` are
+  silent: no error line, and the state stays `needs_mfa` (`useDeviceApproval.ts:183-185` [V]).
+  This copy is builder-chosen, pending owner review. The full text is in
+  `docs/device-approval-component.md` §4.7.
 - New `usePasskeyAutofill(realm, { onSignedIn })` mounts `realm.passkeys.autofill` and calls `stop()` on
   unmount. It mounts nothing when `conditional` is false.
 
@@ -7562,6 +7580,12 @@ the `type == "passkey"` entries; a TOTP entry leaves the passkey fields empty.
 which has no `confirmed` flag. Device approval's `hasConfirmed` (`go/device_handlers.go:689-699` [V])
 is one such reader; §16.6 changes it. Any partner code testing `a.Confirmed` to mean "has a second
 factor" needs the same change. Test `SPEC16_11_mixed_list`.
+
+**The ts / web-admin `Authenticator` type** (dispatcher-attributed amendment, 2026-12-02; implemented in
+sdk `06cd5be`, `web/packages/admin/src/types.ts`): the passkey-only fields are optional, and
+`confirmed` and `confirmed_at` became optional too, because a passkey entry has no `confirmed` flag.
+Code that reads `a.confirmed` as a boolean now sees `undefined` on a passkey entry. This is listed under
+Breaking in web-admin `0.31.0` (`web/packages/admin/CHANGELOG.md:13` [V]).
 
 `Passkey` (the §16.3 return type) is this entry. `Me.Passkeys.List` returns only `type == "passkey"`
 entries.
