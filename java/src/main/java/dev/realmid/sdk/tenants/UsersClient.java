@@ -77,13 +77,26 @@ public final class UsersClient {
         return http.mapper().convertValue(raw, BulkStatusResult.class);
     }
 
-    public User updateContact(String tenantId, String userId, UpdateContactInput body) {
+    /**
+     * Change a member's email/phone ({@code PATCH /tenants/{t}/users/{u}}). {@code reason} on the input is
+     * OPTIONAL ("not_this_person" disowns the previous holder, SPEC 16.1). The answer is FLAT (user fields beside
+     * the counts); {@code disowned} is an empty list, never null, when no reason was sent.
+     */
+    public UpdateContactResult updateContact(String tenantId, String userId, UpdateContactInput body) {
         Map<String, Object> b = new LinkedHashMap<>();
         if (body.email() != null) b.put("email", body.email());
         if (body.phone() != null) b.put("phone", body.phone());
+        if (body.reason() != null) b.put("reason", body.reason());
         JsonNode raw = http.request(HttpTransport.Request.of(
                 "PATCH", "/tenants/" + enc(tenantId) + "/users/" + enc(userId)).body(b));
-        return http.mapper().convertValue(raw, User.class);
+        long passkeys = raw != null && raw.path("passkeys_revoked").isNumber() ? raw.path("passkeys_revoked").asLong() : 0L;
+        long sessions = raw != null && raw.path("sessions_revoked").isNumber() ? raw.path("sessions_revoked").asLong() : 0L;
+        List<DisownedLogin> disowned = new java.util.ArrayList<>();
+        if (raw != null && raw.path("disowned").isArray()) {
+            for (JsonNode d : raw.path("disowned")) disowned.add(http.mapper().convertValue(d, DisownedLogin.class));
+        }
+        User user = http.mapper().convertValue(raw, User.class);
+        return new UpdateContactResult(user, passkeys, sessions, java.util.Collections.unmodifiableList(disowned));
     }
 
     /**
@@ -210,12 +223,19 @@ public final class UsersClient {
      * {@link dev.realmid.sdk.ErrorCode#CONTACT_ADMIN_REQUIRED} login — a
      * different provider claiming an address already bound to another identity —
      * without ever silently transferring the binding. Owner/admin only
-     * ({@code users:manage}). Idempotent.
+     * ({@code users:manage}). Idempotent. {@code reason} and {@code method} are REQUIRED with no defaults
+     * (SPEC 16.1); {@code method} names the provider login to disown and is NOT checked here: the issuer
+     * answers reason_required / invalid_reason / delink_method_required / delink_method_not_linkable
+     * (registered codes, not typed).
      */
-    public DelinkContactResult delinkContact(String tenantId, String userId, String contactId) {
+    public DelinkContactResult delinkContact(String tenantId, String userId, String contactId,
+                                             DelinkReason reason, String method) {
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("reason", reason == null ? null : reason.wire());
+        b.put("method", method);
         JsonNode raw = http.request(HttpTransport.Request.of(
                 "POST", "/tenants/" + enc(tenantId) + "/users/" + enc(userId)
-                        + "/contacts/" + enc(contactId) + "/delink"));
+                        + "/contacts/" + enc(contactId) + "/delink").body(b));
         return http.mapper().convertValue(raw, DelinkContactResult.class);
     }
 

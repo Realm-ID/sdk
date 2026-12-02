@@ -48,6 +48,18 @@ class PasskeysTest {
     @AfterEach
     void tearDown() { fs.close(); }
 
+    private static boolean isPlatformMint(byte[] b) {
+        String t = b == null ? "" : new String(b, StandardCharsets.UTF_8);
+        return t.contains("platform_api_key");
+    }
+
+    /** POST /auth/login override that hits ONLY the passkey login: the FakeServer R71 shim serves the platform mint from this handler. */
+    private void overrideLogin(int status, Map<String, Object> err) {
+        fs.on("POST /auth/login", (ex, b) -> isPlatformMint(b)
+                ? FakeServer.Reply.json(200, Map.of("access_token", "pt", "refresh_token", "rt", "expires_in", 300, "subject_type", "platform"))
+                : FakeServer.Reply.json(status, err));
+    }
+
     private Realm realm() {
         return Realm.builder().sessionStore(new dev.realmid.sdk.session.MemorySessionStore())
                 .realmId("01HREALM").apiKey("rk_live_test").baseUrl(fs.baseUrl).audience("acme.test").build();
@@ -101,13 +113,45 @@ class PasskeysTest {
         assertEquals(n, fs.recorded.size(), "locally refused: issuer not called");
     }
 
+    // Owner ruling Q-W3c-1 (2026-12-01): tenant_id is REQUIRED; empty is refused locally, no HTTP call.
+    @Test
+    void SPEC16_3_enrol_passkey_requires_tenant_id() {
+        int n = fs.recorded.size();
+        for (String empty : new String[]{null, ""}) {
+            RealmException e = assertThrows(RealmException.class,
+                    () -> realm().auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest.of("rt-1", empty)));
+            assertEquals(ErrorCode.BAD_REQUEST, e.getCode());
+            assertEquals("missing_tenant_id", e.getDetails().get("server_code"));
+        }
+        assertEquals(n, fs.recorded.size(), "locally refused: issuer not called");
+    }
+
+    @Test
+    void SPEC16_wire_error_codes_origins_and_not_offered() {
+        assertEquals("passkey_origins_unset", ErrorCode.PASSKEY_ORIGINS_UNSET.wire());
+        assertEquals("passkey_not_offered", ErrorCode.PASSKEY_NOT_OFFERED.wire());
+        assertEquals("delink_method_not_linkable", ErrorCode.DELINK_METHOD_NOT_LINKABLE.wire());
+    }
+
+    // A credential answers only a passkey method; any other explicit method is refused locally.
+    @Test
+    void SPEC16_3_mfa_verify_credential_with_non_passkey_method_refused() throws Exception {
+        JsonNode cred = FakeServer.M.readTree(CRED);
+        int n = fs.recorded.size();
+        RealmException e = assertThrows(RealmException.class, () -> realm().auth().mfaVerify(
+                MFAVerifyRequest.of("c", null).withMethod("totp").withCeremonyId("c1").withCredential(cred)));
+        assertEquals(ErrorCode.BAD_REQUEST, e.getCode());
+        assertEquals(n, fs.recorded.size(), "locally refused: issuer not called");
+    }
+
     @Test
     void SPEC16_3_enrol_passkey() {
         fs.on("POST /auth/mfa/enroll/passkey/begin", (ex, b) -> FakeServer.Reply.json(200,
                 Map.of("ceremony_id", "ce", "public_key", Map.of(), "expires_at", "2026-11-28T10:05:00Z", "mfa_challenge_token", "enrol-chal")));
-        PasskeyCeremony c = realm().auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest.of("rt-1").withUserToken("ut-1"));
+        PasskeyCeremony c = realm().auth().mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest.of("rt-1", "t1").withUserToken("ut-1"));
         assertEquals("enrol-chal", c.mfaChallengeToken());
         assertEquals("rt-1", fs.last().bodyAsMap().get("refresh_token"));
+        assertEquals("t1", fs.last().bodyAsMap().get("tenant_id"));
         assertEquals("ut-1", fs.last().header("x-user-token"));
         // W2b row F (ADR-126 D4 F4 rule 8, UX Q5): the enrol-scoped verify carries the opt-in and decodes the answer.
         fs.on("POST /auth/mfa/verify", (ex, b) -> FakeServer.Reply.json(200,
@@ -146,7 +190,8 @@ class PasskeysTest {
         assertEquals("New", pk.rename("p1", "New", ma).name());
         pk.delete("p1", ma);
         for (FakeServer.Recorded r : fs.recorded) {
-            if (r.path.equals("/auth/login")) continue;
+            // only the me/passkeys requests carry the user token, not the SDK's own platform mint / platform lookups
+            if (r.path.equals("/auth/login") || r.path.equals("/auth/token") || r.path.equals("/platforms/mine")) continue;
             assertEquals("ut-9", r.header("x-user-token"), r.path);
         }
     }
@@ -187,7 +232,7 @@ class PasskeysTest {
     @Test
     void SPEC16_12_second_factor_only() {
         // W2b round 2 (R7, ADR-126 D1.7): the LOGIN itself is refused, typed, org named; the mid-session mint is kept.
-        fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(403, Map.of("error", Map.of("code", "passkey_second_factor_only", "message", "m", "tenant_id", "t2"))));
+        overrideLogin(403, Map.of("error", Map.of("code", "passkey_second_factor_only", "message", "m", "tenant_id", "t2")));
         fs.on("POST /auth/token", (ex, b) -> FakeServer.Reply.json(403, Map.of("error", Map.of("code", "passkey_second_factor_only", "message", "m", "tenant_id", "t2"))));
         RealmException le = assertThrows(RealmException.class, () -> realm().auth().passkeyLogin(PasskeyLoginRequest.of("c", FakeServer.M.valueToTree(Map.of("id", "x")))));
         assertTrue(le instanceof PasskeySecondFactorOnlyException);
@@ -202,8 +247,8 @@ class PasskeysTest {
     void SPEC16_12_sign_in_disabled() {
         Map<String, Object> err = Map.of("error", Map.of("code", "passkey_sign_in_disabled", "message", "m"));
         fs.on("POST /auth/passkeys/login/begin", (ex, b) -> FakeServer.Reply.json(403, err));
-        fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(403, err));
-        fs.on("POST /auth/token", (ex, b) -> FakeServer.Reply.json(403, err));
+        overrideLogin(403, err);
+        fs.on("POST /auth/token", (ex, b) -> isPlatformMint(b) ? FakeServer.Reply.json(200, Map.of("access_token", "pt", "refresh_token", "rt", "expires_in", 300, "subject_type", "platform")) : FakeServer.Reply.json(403, err));
         RealmException[] es = {
                 assertThrows(RealmException.class, () -> realm().auth().passkeyLoginOptions(PasskeyLoginOptionsRequest.of())),
                 assertThrows(RealmException.class, () -> realm().auth().passkeyLogin(PasskeyLoginRequest.of("c", FakeServer.M.valueToTree(Map.of("id", "x"))))),
@@ -219,7 +264,7 @@ class PasskeysTest {
     // W2b round 2 row S5 (ADR-126 D1.7, SPEC §3.1): passkey_wrong_org is typed; the error names NO org.
     @Test
     void SPEC16_12_wrong_org() {
-        fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(403, Map.of("error", Map.of("code", "passkey_wrong_org", "message", "m"))));
+        overrideLogin(403, Map.of("error", Map.of("code", "passkey_wrong_org", "message", "m")));
         RealmException e = assertThrows(RealmException.class, () -> realm().auth().passkeyLogin(PasskeyLoginRequest.of("c", FakeServer.M.valueToTree(Map.of("id", "x"))).withTenantId("t9")));
         assertTrue(e instanceof PasskeyWrongOrgException);
         assertFalse(e instanceof PasskeySecondFactorOnlyException);
@@ -273,7 +318,7 @@ class PasskeysTest {
         RealmFilterTest.FakeReq req = new RealmFilterTest.FakeReq("POST", path);
         req.body = body.getBytes(StandardCharsets.UTF_8);
         RealmFilterTest.FakeRes res = new RealmFilterTest.FakeRes();
-        f.doFilter(req, res, (rq, rs) -> { rs.setStatus(299); });
+        f.doFilter(req, res, (rq, rs) -> { ((jakarta.servlet.http.HttpServletResponse) rs).setStatus(299); });
         return res;
     }
 
@@ -282,9 +327,13 @@ class PasskeysTest {
         fs.on("POST /auth/passkeys/login/begin", (ex, b) -> FakeServer.Reply.json(200, CEREMONY));
         fs.on("POST /auth/mfa/passkey/begin", (ex, b) -> FakeServer.Reply.json(200, CEREMONY));
         fs.on("POST /auth/mfa/verify", (ex, b) -> FakeServer.Reply.json(200, loginBody(Map.of())));
-        // OFF by default: falls through to the chain.
+        // OFF by default: not served. Zero issuer calls, and the same answer as an unknown path (the bearer
+        // gate's 401, SPEC 10.1 step 6, still applies).
+        int before = fs.recorded.size();
         RealmFilterTest.FakeRes off = post(realm().middleware().tokenDelivery(TokenDelivery.BODY).buildFilter(), "/passkey/login/options", "{}");
-        assertEquals(299, off.status);
+        RealmFilterTest.FakeRes unknown = post(realm().middleware().tokenDelivery(TokenDelivery.BODY).buildFilter(), "/no/such/route", "{}");
+        assertEquals(unknown.status, off.status, "same answer as an unknown path");
+        assertEquals(before, fs.recorded.size(), "an opt-in route that is off makes zero issuer calls");
 
         var cfg = realm().middleware().tokenDelivery(TokenDelivery.BODY)
                 .passkeyLoginOptionsPath("/passkey/login/options").mfaPasskeyOptionsPath("/mfa/passkey/options");
@@ -293,7 +342,11 @@ class PasskeysTest {
         assertEquals(200, post(cfg.buildFilter(), "/mfa/passkey/options", "{\"challengeToken\":\"chal\"}").status);
         assertEquals("chal", fs.last().bodyAsMap().get("mfa_challenge_token"));
         assertEquals(200, post(cfg.buildFilter(), "/mfa/verify", "{\"challengeToken\":\"chal\",\"ceremonyId\":\"c2\",\"credential\":" + CRED + ",\"code\":\"\"}").status);
-        Map<String, Object> v = fs.last().bodyAsMap();
+        // the SDK's post-verify mint calls follow the verify, so find the /auth/mfa/verify request itself
+        FakeServer.Recorded verify = null;
+        for (FakeServer.Recorded rec : fs.recorded) if (rec.path.equals("/auth/mfa/verify")) verify = rec;
+        org.junit.jupiter.api.Assertions.assertNotNull(verify, "an /auth/mfa/verify request was recorded");
+        Map<String, Object> v = verify.bodyAsMap();
         assertEquals("c2", v.get("ceremony_id"));
         assertEquals("passkey", v.get("method"));
         assertFalse(v.containsKey("code"));
@@ -303,7 +356,13 @@ class PasskeysTest {
     void SPEC16_4_login_route_passkey() throws Exception {
         fs.on("POST /auth/login", (ex, b) -> FakeServer.Reply.json(200, loginBody(Map.of())));
         post(realm().middleware().tokenDelivery(TokenDelivery.BODY).buildFilter(), "/login", "{\"method\":\"passkey\",\"ceremonyId\":\"c1\",\"credential\":" + CRED + "}");
-        Map<String, Object> body = fs.last().bodyAsMap();
+        // find the /auth/login request (the SDK's mint calls come after it); keep the discovery GET out of it
+        FakeServer.Recorded login = null;
+        for (FakeServer.Recorded rec : fs.recorded) {
+            if (rec.path.equals("/auth/login") && rec.method.equals("POST") && rec.bodyAsMap().containsKey("ceremony_id")) login = rec;
+        }
+        org.junit.jupiter.api.Assertions.assertNotNull(login, "the passkey /auth/login request must be among the recorded calls");
+        Map<String, Object> body = login.bodyAsMap();
         assertEquals("passkey", body.get("grant_type"));
         assertEquals("c1", body.get("ceremony_id"));
     }

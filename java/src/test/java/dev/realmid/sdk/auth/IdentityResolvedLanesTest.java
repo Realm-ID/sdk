@@ -90,6 +90,16 @@ class IdentityResolvedLanesTest {
         assertEquals(AuthFlow.OTP, fired.get(0).flow());
     }
 
+    // Owner ruling 2026-12-02: a passkey sign-in reports its own flow, "passkey".
+    @Test
+    void passkeyLoginFiresOnceWithFlowPasskey() {
+        realm().auth().passkeyLogin(dev.realmid.sdk.passkeys.PasskeyLoginRequest.of("c1",
+                FakeServer.M.valueToTree(Map.of("id", "AQID"))));
+        assertEquals(1, fired.size());
+        assertEquals(AuthFlow.PASSKEY, fired.get(0).flow());
+        assertEquals("passkey", AuthFlow.PASSKEY.wire());
+    }
+
     @Test
     void passwordLoginFiresOnceWithFlowPassword() {
         realm().auth().passwordLogin(new PasswordLoginRequest("u@example.com", "hunter2", null, null));

@@ -25,7 +25,9 @@ public enum AuthFlow {
      * with a single-use recovery code (SPEC §4.3a). Deliberately NOT
      * {@link #MFA_VERIFY}: it is security-relevant and partners alert on it.
      */
-    MFA_RECOVERY("mfa_recovery");
+    MFA_RECOVERY("mfa_recovery"),
+    /** A passkey sign-in (owner ruling 2026-12-02): reports its own flow to the hook and the product-roles resolver. */
+    PASSKEY("passkey");
 
     private final String wire;
 

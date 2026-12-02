@@ -958,7 +958,7 @@ public final class AuthClient {
         boolean hasCred = req.credential() != null && !req.credential().isNull() && !req.credential().isMissingNode();
         String method = req.method() == null || req.method().isEmpty() ? (hasCred ? "passkey" : "totp") : req.method();
         boolean hasCode = req.code() != null && !req.code().isEmpty();
-        if ((hasCred && hasCode) || ("passkey".equals(method) && !hasCred)) {
+        if ((hasCred && (hasCode || !"passkey".equals(method))) || ("passkey".equals(method) && !hasCred)) {
             throw new RealmException(ErrorCode.BAD_REQUEST,
                     "mfa verify: a passkey answer takes a credential and no code; a code answer takes no credential");
         }
@@ -1114,7 +1114,7 @@ public final class AuthClient {
         String label = headerSafeDeviceName(req.deviceName());
         if (!label.isEmpty()) r.header("x-device-name", label);
         if (req.onBehalfOfIp() != null && !req.onBehalfOfIp().isEmpty()) r.header("x-on-behalf-of-ip", req.onBehalfOfIp());
-        return finishPasswordGrant(issuer(r), req.origin());
+        return finishPasswordGrant(issuer(r), req.origin(), AuthFlow.PASSKEY);
     }
 
     private PasskeyCeremony ceremony(String path, Map<String, Object> body, String ip, String userToken) {
@@ -1148,8 +1148,14 @@ public final class AuthClient {
      * {@link #mfaVerify} (method "passkey", ceremonyId, credential).
      */
     public PasskeyCeremony mfaEnrollPasskeyOptions(MFAEnrollPasskeyRequest req) {
+        if (req.tenantId() == null || req.tenantId().isEmpty()) {
+            // Owner ruling Q-W3c-1: the server never guesses the membership. Refused locally, no HTTP call.
+            throw new RealmException(ErrorCode.BAD_REQUEST, "tenant_id is required to enrol a passkey as an MFA factor",
+                    400, Map.of("server_code", "missing_tenant_id"));
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("refresh_token", req.refreshToken());
+        body.put("tenant_id", req.tenantId());
         return ceremony("/auth/mfa/enroll/passkey/begin", body, null, req.userToken());
     }
 
@@ -1200,6 +1206,10 @@ public final class AuthClient {
 
     /** The shared completion of a password-grant response (login and invitation accept). */
     private Session finishPasswordGrant(JsonNode raw, String origin) {
+        return finishPasswordGrant(raw, origin, AuthFlow.PASSWORD);
+    }
+
+    private Session finishPasswordGrant(JsonNode raw, String origin, AuthFlow flow) {
         Session session = loginSession(raw);
         // ADR-104 R-e: a change at sign-in ended the holder's other sessions; write them into the
         // session store like logout does so a local verify refuses them. /auth/login is raw(...),
@@ -1212,7 +1222,7 @@ public final class AuthClient {
         // role-blind token.
         String settled = settledTenant(session);
         if (settled != null && !settled.isEmpty()) {
-            return mintOrThrowWithAnchor(session, settled, null, origin, AuthFlow.PASSWORD);
+            return mintOrThrowWithAnchor(session, settled, null, origin, flow);
         }
         return session;
     }
