@@ -33,6 +33,8 @@ import type {
   LoginRequest,
   LoginResponse,
   MeResponse,
+  Passkey,
+  PasskeyCeremony,
   ProvidersResponse,
   RealmConfig,
   RequestAdapters,
@@ -62,6 +64,10 @@ interface RealmidLoginBody {
   realm_id?: string;
   user?: RealmidLoginUser;
   tenants?: RealmidLoginTenant[];
+  // Passkey additions (SPEC §16.8): present only when the issuer sent them.
+  recovery_codes?: string[];
+  recovery_codes_emailed?: boolean | null;
+  passkey_reenrol_suggested?: boolean;
 }
 
 interface RealmidMeMembership {
@@ -157,7 +163,7 @@ const adaptLogin: NonNullable<ResponseAdapters["login"]> = (raw, _ctx: AdapterCo
 
   const user = body.user ? mapUser(body.user) : undefined;
   const tenants = (body.tenants ?? []).map(mapTenant);
-  return {
+  const out: LoginResponse & { recoveryCodes?: string[]; recoveryCodesEmailed?: boolean } = {
     accessToken: body.session_token,
     expiresAt: body.expires_at,
     user,
@@ -165,6 +171,12 @@ const adaptLogin: NonNullable<ResponseAdapters["login"]> = (raw, _ctx: AdapterCo
     defaultTenantId: tenants[0]?.id,
     realmId: body.realm_id,
   };
+  // Optional passkey fields, passed through only when sent. `false` is a real
+  // value for the nullable `recovery_codes_emailed`; null/absent stay absent.
+  if (Array.isArray(body.recovery_codes)) out.recoveryCodes = body.recovery_codes;
+  if (typeof body.recovery_codes_emailed === "boolean") out.recoveryCodesEmailed = body.recovery_codes_emailed;
+  if (typeof body.passkey_reenrol_suggested === "boolean") out.passkeyReenrolSuggested = body.passkey_reenrol_suggested;
+  return out;
 };
 
 const adaptMe: NonNullable<ResponseAdapters["me"]> = (raw, _ctx): MeResponse => {
@@ -243,7 +255,58 @@ const adaptProviders: NonNullable<ResponseAdapters["providers"]> = (raw, _ctx): 
   };
 };
 
+/** Snake-case ceremony answer -> canonical; `publicKey` is passed byte for byte. */
+const adaptCeremony = (raw: unknown, _ctx: AdapterContext): PasskeyCeremony => {
+  const b = (raw ?? {}) as Record<string, unknown>;
+  return {
+    ceremonyId: b.ceremony_id as string,
+    publicKey: b.public_key as Record<string, unknown>,
+    ...(typeof b.expires_at === "string" ? { expiresAt: b.expires_at } : {}),
+    ...(typeof b.mfa_challenge_token === "string" ? { challengeToken: b.mfa_challenge_token } : {}),
+  };
+};
+
+/** One issuer passkey entry (snake_case) -> canonical `Passkey`. */
+function mapPasskey(raw: unknown): Passkey {
+  const b = (raw ?? {}) as Record<string, unknown>;
+  const out: Passkey = {
+    id: b.id as string,
+    name: b.name as string,
+    authenticatorName: b.authenticator_name as string,
+    createdAt: b.created_at as number,
+    backupEligible: b.backup_eligible as boolean,
+    backupState: b.backup_state as boolean,
+    transports: (b.transports as string[] | undefined) ?? [],
+    state: b.state as Passkey["state"],
+    rpId: b.rp_id as string,
+  };
+  if (b.aaguid !== undefined) out.aaguid = b.aaguid as string | null;
+  if (typeof b.last_used_at === "number") out.lastUsedAt = b.last_used_at;
+  if (typeof b.sign_in === "boolean") out.signIn = b.sign_in;
+  if (Array.isArray(b.recovery_codes)) out.recoveryCodes = b.recovery_codes as string[];
+  // Nullable: `false` is real ("not sent"), null/absent stay absent.
+  if (typeof b.recovery_codes_emailed === "boolean") out.recoveryCodesEmailed = b.recovery_codes_emailed;
+  return out;
+}
+
+const adaptPasskeyItem = (raw: unknown, _ctx: AdapterContext): Passkey => mapPasskey(raw);
+
+const adaptPasskeyList = (raw: unknown, _ctx: AdapterContext): { passkeys: Passkey[] } => {
+  const b = (raw ?? {}) as { authenticators?: unknown };
+  const list = Array.isArray(raw) ? raw : Array.isArray(b.authenticators) ? b.authenticators : [];
+  return {
+    passkeys: (list as Array<Record<string, unknown>>).filter((a) => a?.type === "passkey").map(mapPasskey),
+  };
+};
+
 export const realmidBffAdapters: ResponseAdapters = {
+  passkeyLoginOptions: adaptCeremony,
+  mfaPasskeyOptions: adaptCeremony,
+  mfaEnrollPasskeyOptions: adaptCeremony,
+  passkeyRegisterOptions: adaptCeremony,
+  passkeyRegisterFinish: adaptPasskeyItem,
+  passkeyList: adaptPasskeyList,
+  passkeyItem: adaptPasskeyItem,
   login: adaptLogin,
   me: adaptMe,
   token: adaptToken,
@@ -288,6 +351,10 @@ export const realmidBffRequestAdapters: RequestAdapters = {
     // ADR-111 §4.1.8 — change-at-sign-in. This body is built field by field, so
     // an unlisted key is silently dropped and the must-change step would loop.
     if (canonical.newPassword) body.new_password = canonical.newPassword;
+    // SPEC §16.8 passkey sign-in: the BFF field is `method`, never grant_type.
+    const pk = canonical as unknown as { ceremonyId?: unknown; credential?: unknown };
+    if (pk.ceremonyId) body.ceremony_id = pk.ceremonyId;
+    if (pk.credential !== undefined) body.credential = pk.credential;
     return body;
   },
   // /token is bearer-only on the reference BFF; send no body.
@@ -298,9 +365,25 @@ export const realmidBffRequestAdapters: RequestAdapters = {
   // unchanged), so the response flows through adaptToken.
   switchTenant: ({ tenantId }) => ({ tenant_id: tenantId }),
   mfaVerify: (canonical) => {
-    const body: Record<string, unknown> = { code: canonical.code };
+    // Built field by field: an unlisted key is silently dropped. A passkey
+    // answer carries no `code`, so an empty one is dropped, not sent.
+    const body: Record<string, unknown> = {};
+    if (canonical.code) body.code = canonical.code;
     if (canonical.challengeToken) body.mfa_challenge_token = canonical.challengeToken;
     if (canonical.method) body.method = canonical.method;
+    if (canonical.ceremonyId) body.ceremony_id = canonical.ceremonyId;
+    if (canonical.credential !== undefined) body.credential = canonical.credential;
+    if (canonical.emailRecoveryCodes !== undefined) body.email_recovery_codes = canonical.emailRecoveryCodes;
+    return body;
+  },
+  passkeyLoginOptions: (canonical) => (canonical?.tenantId ? { tenant_id: canonical.tenantId } : {}),
+  mfaPasskeyOptions: (canonical) => (canonical?.challengeToken ? { mfa_challenge_token: canonical.challengeToken } : {}),
+  // The pending-MFA session_token rides as the bearer; the body is empty.
+  mfaEnrollPasskeyOptions: () => ({}),
+  passkeyRegisterFinish: (canonical) => {
+    const body: Record<string, unknown> = { ceremony_id: canonical.ceremonyId, credential: canonical.credential };
+    if (canonical.name !== undefined) body.name = canonical.name;
+    if (canonical.emailRecoveryCodes !== undefined) body.email_recovery_codes = canonical.emailRecoveryCodes;
     return body;
   },
   mfaRecovery: (canonical) => {
@@ -368,6 +451,15 @@ export const realmidBffEndpoints: Partial<Endpoints> = {
   mfaRecovery: "/api/auth/mfa/recovery",
   logout: "/logout",
   me: "/me",
+  // SPEC §16.8: three typed pre-session routes, the rest ride the /api passthrough
+  // (the issuer's own paths under /api).
+  passkeyLoginOptions: "/auth/passkey/login/options",
+  mfaPasskeyOptions: "/auth/mfa/passkey/options",
+  mfaEnrollPasskeyOptions: "/auth/mfa/enroll/passkey/options",
+  passkeyRegisterOptions: "/api/auth/passkeys/register/begin",
+  passkeyRegisterFinish: "/api/auth/passkeys/register/finish",
+  passkeyList: "/api/auth/mfa/authenticators",
+  passkeyItem: "/api/auth/passkeys",
 };
 
 export interface RealmidBffPresetOptions {
