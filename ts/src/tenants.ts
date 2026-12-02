@@ -410,12 +410,25 @@ export class UsersClient {
     });
   }
 
-  async updateContact(tenantId: string, userId: string, body: { email?: string; phone?: string }): Promise<User> {
-    return this.http.request<User>({
+  /**
+   * `PATCH /tenants/{t}/users/{u}` — change a member's email/phone. `reason` is OPTIONAL
+   * ("not_this_person" disowns the previous holder; SPEC §16.1). The answer is FLAT (User fields
+   * beside `passkeys_revoked`, `sessions_revoked`, `disowned`); `user` is built from it, and
+   * `disowned` is `[]` (never null) when no reason was sent.
+   */
+  async updateContact(tenantId: string, userId: string, body: { email?: string; phone?: string; reason?: string }): Promise<UpdateContactResult> {
+    const raw = await this.http.request<Record<string, unknown>>({
       method: "PATCH",
       path: `/tenants/${encodeURIComponent(tenantId)}/users/${encodeURIComponent(userId)}`,
       body,
     });
+    const { passkeys_revoked, sessions_revoked, disowned, ...user } = raw ?? {};
+    return {
+      user: user as unknown as User,
+      passkeysRevoked: typeof passkeys_revoked === "number" ? passkeys_revoked : 0,
+      sessionsRevoked: typeof sessions_revoked === "number" ? sessions_revoked : 0,
+      disowned: Array.isArray(disowned) ? disowned.map(decodeDisowned) : [],
+    };
   }
 
   /**
@@ -467,17 +480,28 @@ export class UsersClient {
   }
 
   /**
-   * Delink a contact's provider binding (ADR-080 Part 2). Revokes every active
-   * contact_verifications row bound to the contact, leaving the user_contacts
-   * row ACTIVE but unmapped so a new provider identity can bind on the next
-   * verified login. The explicit owner action that unblocks a
-   * `contact_admin_required` login. Owner/admin only (users:manage). Idempotent.
+   * Delink a contact's provider binding (ADR-080 Part 2; SPEC §16.1). Revokes every active
+   * contact_verifications row bound to the contact, leaving the user_contacts row ACTIVE but
+   * unmapped. `reason` and `method` are REQUIRED, no defaults; the SDK does not check `method`
+   * against the contact's bindings (the issuer answers `delink_method_not_linkable`).
+   * Owner/admin only (users:manage). The answer is BARE JSON; `disowned` is null on the no-op.
    */
-  async delinkContact(tenantId: string, userId: string, contactId: string): Promise<DelinkContactResult> {
-    return this.http.request<DelinkContactResult>({
+  async delinkContact(tenantId: string, userId: string, contactId: string, opts: { reason: string; method: string }): Promise<DelinkContactResult> {
+    const raw = await this.http.request<Record<string, unknown>>({
       method: "POST",
       path: `/tenants/${encodeURIComponent(tenantId)}/users/${encodeURIComponent(userId)}/contacts/${encodeURIComponent(contactId)}/delink`,
+      body: { reason: opts.reason, method: opts.method },
     });
+    const d = raw.disowned;
+    return {
+      status: raw.status as string,
+      contact_id: raw.contact_id as string,
+      revoked_bindings: raw.revoked_bindings as number,
+      reason: raw.reason as string,
+      passkeysRevoked: typeof raw.passkeys_revoked === "number" ? raw.passkeys_revoked : 0,
+      sessionsRevoked: typeof raw.sessions_revoked === "number" ? raw.sessions_revoked : 0,
+      disowned: d && typeof d === "object" ? decodeDisowned(d) : null,
+    };
   }
 
   /**
@@ -541,12 +565,40 @@ export interface DriftRejectResult {
   parked?: boolean;
   /** Populated only on a hard reject: how many provider bindings were revoked. */
   revoked_bindings?: number;
+  /** Hard reject only (SPEC §16.1): passkeys deleted. */
+  passkeysRevoked?: number;
+  /** Hard reject only: sessions ended. */
+  sessionsRevoked?: number;
+}
+
+/** A provider identity disowned by a `reason` (SPEC §16.1). */
+export interface DisownedBinding {
+  method: string;
+  providerUid: string;
+}
+
+function decodeDisowned(x: unknown): DisownedBinding {
+  const o = (x ?? {}) as { method?: string; provider_uid?: string };
+  return { method: o.method ?? "", providerUid: o.provider_uid ?? "" };
 }
 
 export interface DelinkContactResult {
   status: string;
   contact_id: string;
   revoked_bindings: number;
+  reason: string;
+  passkeysRevoked: number;
+  sessionsRevoked: number;
+  /** null on the issuer's no-op (nothing was bound under that method). */
+  disowned: DisownedBinding | null;
+}
+
+export interface UpdateContactResult {
+  user: User;
+  passkeysRevoked: number;
+  sessionsRevoked: number;
+  /** One entry per disowned identity; `[]` (never null) when no reason was sent. */
+  disowned: DisownedBinding[];
 }
 
 export interface HandBackResult {
@@ -595,11 +647,12 @@ export class DriftReviewsClient {
    * explicit hand-back flow (`users.handBack`). A deliberate, audited action.
    */
   async rejectHard(tenantId: string, reviewId: string): Promise<DriftRejectResult> {
-    return this.http.request<DriftRejectResult>({
+    const raw = await this.http.request<DriftRejectResult & { passkeys_revoked?: number; sessions_revoked?: number }>({
       method: "POST",
       path: `/tenants/${encodeURIComponent(tenantId)}/contact-drift-reviews/${encodeURIComponent(reviewId)}/reject`,
       body: { hard: true },
     });
+    return { ...raw, passkeysRevoked: raw.passkeys_revoked ?? 0, sessionsRevoked: raw.sessions_revoked ?? 0 };
   }
 }
 
