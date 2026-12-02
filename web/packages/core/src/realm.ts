@@ -6,6 +6,7 @@ import {
   verifyStepUp,
   withStepUpRetry,
   unwrapStepUp,
+  STEP_UP_MARKER,
   type StepUpDeps,
   type StepUpFetch,
   type StepUpVerifyResponse,
@@ -794,7 +795,9 @@ export class Realm {
       const wire = this.requestAdapters.passkeyRegisterFinish
         ? this.requestAdapters.passkeyRegisterFinish(canonical)
         : canonical;
-      const fin = await this.authedJson("POST", ep.passkeyRegisterFinish, wire);
+      // The finish consumes the single-use ceremony, so a replay after a step-up 412 can only fail
+      // `passkey_ceremony_invalid`: no wrapper answers it, the 412 surfaces and the person restarts.
+      const fin = await this.authedJson("POST", ep.passkeyRegisterFinish, wire, "caller");
       this.reenrolFlag = undefined;
       return (this.adapters.passkeyRegisterFinish ? this.adapters.passkeyRegisterFinish(fin.body, fin) : fin.body) as Passkey;
     },
@@ -927,8 +930,11 @@ export class Realm {
     method: string,
     path: string,
     body?: unknown,
+    /** `"caller"`: no step-up wrapper may answer a 412 for this call; it surfaces as the thrown error. */
+    stepUp?: "caller",
   ): Promise<{ body: unknown; status: number; headers: Headers }> {
-    const init: FetchOptions = {
+    const init: FetchOptions & Record<string, unknown> = {
+      ...(stepUp ? { [STEP_UP_MARKER]: stepUp } : {}),
       method,
       headers: body !== undefined ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
       body: body !== undefined ? JSON.stringify(body) : undefined,

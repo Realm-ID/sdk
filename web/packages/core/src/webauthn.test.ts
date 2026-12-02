@@ -537,6 +537,29 @@ test("SPEC16_7_enrol_passkey: no WebAuthn refuses locally with passkey_unsupport
   } finally { realm.close(); b.restore(); }
 });
 
+test("register: a step-up 412 on finish is NEVER replayed (the ceremony is single-use): zero replays, one create, the step-up error surfaces", async () => {
+  const b = installBrowser();
+  let prompted = 0;
+  const { realm, calls } = realmWith(
+    (c) => {
+      const p = pathOf(c);
+      if (p === "/passkeys/register/finish") return gate412(["totp"]);
+      if (p === "/mfa/verify") return { body: { session_token: "NEW", expires_at: 9999999999, user: { id: "u1" }, tenants: [{ id: "t1", role: "owner" }] } };
+      return std(c);
+    },
+    { stepUpPrompt: async () => { prompted += 1; return "123456"; } },
+  );
+  try {
+    await realm.login({ method: "google", providerToken: "g" });
+    await assert.rejects(() => realm.passkeys.register({ name: "Mac" }), (e: any) => e instanceof sdk.RealmError && e.status === 412 && e.code === "mfa_required");
+    assert.equal(calls.filter((c) => pathOf(c) === "/passkeys/register/finish").length, 1, "finish was replayed");
+    assert.equal(calls.filter((c) => pathOf(c) === "/passkeys/register/options").length, 1);
+    assert.equal(b.createCalls.length, 1, "a second create was started");
+    assert.equal(prompted, 0);
+    assert.equal(calls.filter((c) => pathOf(c) === "/mfa/verify").length, 0);
+  } finally { realm.close(); b.restore(); }
+});
+
 test("enrol_passkey: a missing or empty tenantId is refused locally (bad_request) before any request (Q-W3c-1)", async () => {
   const b = installBrowser();
   const { realm, calls } = realmWith(std);

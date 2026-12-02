@@ -28,6 +28,10 @@ records cross-cutting items affecting every SDK at once.
 
 **Fixed.** `RealmConfig.stepUpPrompt` on a `fetch` that is already a `withStepUpRetry` wrapper no longer stacks two wrappers: the `realmidStepUp: "caller"` marker survives (a `realm.device.*` call never fires the host prompt, R41) and a gate that keeps refusing is replayed at most once. New export `unwrapStepUp`.
 
+**Changed (OWNER RULING 2026-12-02).** When the step-up prompt (`stepUpPrompt`, or a host `withStepUpRetry` prompt) throws `passkey_cancelled` or `passkey_aborted`, it counts as a declined answer and the ORIGINAL 412 is returned; any other thrown error still propagates. A failure to adopt the verified session (`mfa_failed`) throws, never returns the 412.
+
+**Changed (OWNER RULING 2026-12-02).** A step-up 412 on `passkeys.register`'s finish call is never replayed (its ceremony is single-use, so a replay could only fail `passkey_ceremony_invalid`): the 412 surfaces as the thrown error, nothing is saved, and the caller restarts "Add a passkey".
+
 **Fixed.** `realm.mfa.enrollPasskey` accepts the camelCase `mfaChallengeToken` in the options answer (what the Go and ts SDK middleware emit), and refuses with `server_error` BEFORE `navigator.credentials.create` when the answer carries no challenge token, so no passkey is created on the device that could never be confirmed.
 
 ## 0.14.0 — `realm.mfa.recover(code)` (SPEC §4.3b) and the OIDC nonce check (2026-11-23)
