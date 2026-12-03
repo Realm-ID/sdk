@@ -60,6 +60,24 @@ type IdentityProvidersResponse struct {
 	// CredentialMethods it must live here so a BFF re-serialising this struct
 	// does not delete it. Offer a phone option via OffersPhoneLogin.
 	PhoneChannels *[]string `json:"phone_channels,omitempty"`
+
+	// Passkey is the realm's passkey offer (ADR-126 D8; spec 0.71.0). Present
+	// exactly when the realm's passkeys are on AND an rp_id is set. A POINTER:
+	// nil means the server did not say, never "off". Like CredentialMethods it
+	// must live here so a BFF re-serialising this struct does not delete it.
+	Passkey *IdentityProviderPasskey `json:"passkey,omitempty"`
+}
+
+// IdentityProviderPasskey mirrors the `passkey` object of the identity-providers
+// response (spec 0.71.0; both fields required by the schema).
+type IdentityProviderPasskey struct {
+	// RPID is the relying-party id a passkey ceremony runs under, so a screen
+	// can say which site's passkeys apply.
+	RPID string `json:"rp_id"`
+	// SignIn says whether a passkey may sign a person in ON ITS OWN here (it
+	// follows the realm's password_login_enabled). When false, offer no passkey
+	// sign-in button or autofill, but keep offering passkeys at the MFA step.
+	SignIn bool `json:"sign_in"`
 }
 
 // OffersPhoneLogin reports whether a login screen should offer a phone option:

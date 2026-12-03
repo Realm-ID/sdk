@@ -4,6 +4,13 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
+## go `0.81.0` — identity-providers response carries `passkey` (issuer spec 0.71.0; ADR-126 D8) (2026-12-03)
+
+### go — `IdentityProvidersResponse.Passkey`
+
+- Fixed: `IdentityProvidersResponse` gains `Passkey *IdentityProviderPasskey` (`rp_id`, `sign_in`; `omitempty`, nil = the server did not say). Without it a BFF that decodes and re-serialises the response deleted the issuer's `passkey` object before the browser saw it. Additive.
+- Follow-up: ts and java do not yet type `passkey` on their identity-providers response (`sdk/TODO.md`).
+
 ## go `0.80.0` · ts `0.67.0` · java `0.64.0` · web `0.15.0` · web-admin `0.31.0` · web-react `0.7.0` · web-bff-realmid `0.10.0` · web-firebase `0.6.5` · web-google `0.6.5` — passkeys (WebAuthn) client surface; breaking delink / update-contact results (SPEC §16, §16.1; issuer ADR-126) (2026-12-02)
 
 

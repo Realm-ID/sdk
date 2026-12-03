@@ -342,3 +342,30 @@ func TestConfigValues_PhoneOTP(t *testing.T) {
 		t.Error("a malformed value must be nil, not a panic or zeros")
 	}
 }
+
+// ADR-126 D8 (spec 0.71.0): the issuer's `passkey` object must survive a
+// decode -> encode round trip, or a re-serialising BFF deletes it.
+func TestIdentityProvidersResponse_Passkey(t *testing.T) {
+	var resp IdentityProvidersResponse
+	in := `{"providers":[],"credential_methods":["passkey"],"passkey":{"rp_id":"example.com","sign_in":false}}`
+	if err := json.Unmarshal([]byte(in), &resp); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire map[string]any
+	_ = json.Unmarshal(out, &wire)
+	want := map[string]any{"rp_id": "example.com", "sign_in": false}
+	if !reflect.DeepEqual(wire["passkey"], want) {
+		t.Fatalf("passkey dropped or changed on re-serialisation: %v", wire["passkey"])
+	}
+
+	var absent IdentityProvidersResponse
+	_ = json.Unmarshal([]byte(`{"providers":[]}`), &absent)
+	out, _ = json.Marshal(absent)
+	if strings.Contains(string(out), "passkey") {
+		t.Errorf("absent passkey must stay absent: %s", out)
+	}
+}
