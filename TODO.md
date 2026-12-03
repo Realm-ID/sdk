@@ -283,6 +283,8 @@ in the same repo.
       main does not reach a re-run of an existing tag (the run uses the tag's workflow file).
       Hit again 2026-11-05 on main CI (not publish) at `762f721`, run 41877824379 attempt 1: threshold
       `ctExp max|t|=17.35 >= 10` (leaky control 3588); it blocked `release.py` (ship exit 14) before `go/v0.76.0`.
+      Hit again 2026-12-02/03 on `ts-v0.67.0` publish-npm: max|t| 15.31 and 16.79 vs 2.92 on identical code
+      (green re-run 47026199859). Options unchanged: retry-on-fail or a higher N; never a raised limit without the owner.
 
 - [ ] Java dudect `CtExpDudectTest.ctExpIsConstantTime` (limit `max|t| < 10`) is a release-blocking
       FLAKE on hosted runners: the same commit `d1d68b0` scored 1.28 (CI run 41316226067) and 11.19
