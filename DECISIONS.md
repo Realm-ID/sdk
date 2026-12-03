@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-199 entries total — 144 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+200 entries total — 145 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-03 — Register `tenant_mismatch` in all four SDK taxonomies (owner ruling, not yet built)](#2026-12-03--register-tenant_mismatch-in-all-four-sdk-taxonomies-owner-ruling-not-yet-built)
 - [2026-12-03 — web-bff-realmid 0.10.1 relays methods on the sign-in mfa_required 412](#2026-12-03--web-bff-realmid-0101-relays-methods-on-the-sign-in-mfa_required-412)
 - [2026-12-02 — Go passkeys client: choices the SPEC left open (SPEC §16, ADR-126)](#2026-12-02--go-passkeys-client-choices-the-spec-left-open-spec-16-adr-126)
 - [2026-12-01 — Self-tests scrub inherited GIT_DIR (hook leaked tags and config into the real repo)](#2026-12-01--self-tests-scrub-inherited-git_dir-hook-leaked-tags-and-config-into-the-real-repo)
@@ -211,6 +212,14 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-03 — Register `tenant_mismatch` in all four SDK taxonomies (owner ruling, not yet built)
+
+**What:** `tenant_mismatch` will become a registered error code in go, ts, java and the web core. It will therefore arrive on `code`, not only on `details.server_code`. SPEC §3.1 and `docs/error-reference.md` will name it too. Implementation is planned work, not done yet. It follows Design → Doc → red test → code, with lockstep version bumps.
+
+**Why:** the BFF sends `400 tenant_mismatch` when someone tries to enrol a passkey for an org that is not the org of their session (`api/internal/handlers/passkey.go:118`). The issuer never sends it. The owner was offered two options: A, register it in all four taxonomies, or B, add a ui copy entry only, following the `missing_tenant_id` precedent of an unregistered code. B was the recommendation. On 2026-12-03 the owner chose **A**. A registered code lets every SDK consumer branch on `code` without knowing that the BFF relays it, at the cost of four SDK bumps. `missing_tenant_id` stays unregistered, because this ruling does not reach it.
+
+**Note:** `scripts/taxonomy-parity.py` checks go/ts/java only, not the web core. The web core list must be updated by hand, unless the plan extends the gate.
 
 ## 2026-12-03 — web-bff-realmid 0.10.1 relays methods on the sign-in mfa_required 412
 
