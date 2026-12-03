@@ -170,6 +170,40 @@ test("realmid preset: 412 mfa_required surfaces challengeToken via gate", async 
   realm.close();
 });
 
+async function mfaBody(extra: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { fetch } = mockFetch((call) => {
+    if (call.url.endsWith("/me")) return { status: 401 };
+    if (call.url.endsWith("/login")) {
+      return { status: 412, body: { code: "mfa_required", mfa_challenge_token: "ch-1", ...extra } };
+    }
+    return { status: 404 };
+  });
+  const realm = createRealm({ baseUrl: "https://bff.test", fetch, ...realmidBffPreset() });
+  await realm.ready();
+  let body: Record<string, unknown> = {};
+  await assert.rejects(() => realm.login({ method: "google", providerToken: "g" }), (e) => {
+    body = (e as RealmError).body as Record<string, unknown>;
+    return e instanceof RealmError && e.code === "mfa_required";
+  });
+  realm.close();
+  return body;
+}
+
+test("realmid preset: 412 mfa_required relays methods (passkey offered)", async () => {
+  const body = await mfaBody({ methods: ["totp", "passkey"] });
+  assert.deepEqual(body.methods, ["totp", "passkey"]);
+});
+
+test("realmid preset: 412 mfa_required without methods omits the key", async () => {
+  const body = await mfaBody({});
+  assert.equal("methods" in body, false);
+});
+
+test("realmid preset: 412 mfa_required ignores a non-string-array methods", async () => {
+  assert.equal("methods" in (await mfaBody({ methods: "passkey" })), false);
+  assert.equal("methods" in (await mfaBody({ methods: ["totp", 3] })), false);
+});
+
 test("realmid preset: 412 session_limit_reached gate exposes revocation_token", async () => {
   const { fetch } = mockFetch((call) => {
     if (call.url.endsWith("/me")) return { status: 401 };

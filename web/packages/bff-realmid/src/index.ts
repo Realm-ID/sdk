@@ -430,6 +430,12 @@ function extractMfa(body: unknown): Record<string, unknown> {
     challengeToken: inner.mfa_challenge_token,
     tenantId: inner.tenant_id,
     method: inner.method ?? "totp",
+    // The sign-in 412 lists every method the caller may use (e.g. ["totp",
+    // "passkey"]) so the console can offer the passkey; core reads `methods`.
+    // Only an all-string array is relayed, anything else is dropped.
+    ...(Array.isArray(inner.methods) && inner.methods.every((m) => typeof m === "string")
+      ? { methods: inner.methods as string[] }
+      : {}),
     // mfa_registration_required carries the pending-MFA session token
     // (ADR-061): the BFF persisted a session sealing the refresh, and the
     // SPA bears this token on POST /auth/mfa/enroll to self-enroll.

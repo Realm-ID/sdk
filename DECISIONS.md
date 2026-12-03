@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-198 entries total — 143 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+199 entries total — 144 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-03 — web-bff-realmid 0.10.1 relays methods on the sign-in mfa_required 412](#2026-12-03--web-bff-realmid-0101-relays-methods-on-the-sign-in-mfa_required-412)
 - [2026-12-02 — Go passkeys client: choices the SPEC left open (SPEC §16, ADR-126)](#2026-12-02--go-passkeys-client-choices-the-spec-left-open-spec-16-adr-126)
 - [2026-12-01 — Self-tests scrub inherited GIT_DIR (hook leaked tags and config into the real repo)](#2026-12-01--self-tests-scrub-inherited-git_dir-hook-leaked-tags-and-config-into-the-real-repo)
 - [2026-11-30 — `updateContact` returns `UpdateContactResult`, not `User` (ADR-126 OQ-i)](#2026-11-30--updatecontact-returns-updatecontactresult-not-user-adr-126-oq-i)
@@ -210,6 +211,18 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-03 — web-bff-realmid 0.10.1 relays methods on the sign-in mfa_required 412
+
+**Symptom.** The BFF's sign-in `412 mfa_required` carries `methods` (e.g. `["totp","passkey"]`), but the `mfa_required` error a `@realm-id/web-bff-realmid` app received had no `methods`, so the MFA prompt could not offer the passkey.
+
+**Root cause.** `extractMfa` in `web/packages/bff-realmid/src/index.ts` copied only the challenge token, tenant id, method and session token, and dropped `methods`. Core reads `methods` when present (the unconfigured-gate path already does), so it never saw it through the configured gate.
+
+**Why it wasn't caught.** The existing gate test asserted only `challengeToken`; no test put `methods` on the 412 body, and the BFF did not send it until the passkeys work.
+
+**Fix.** `extractMfa` relays `methods` when it is an array of strings and omits the key otherwise. Three tests in `preset.test.ts` (relayed, absent, junk). Released as `@realm-id/web-bff-realmid` 0.10.1.
+
+**Prevention.** The tests pin the relay and the omit-when-absent behaviour. No other package needs a lockstep bump: the change is adapter-only and the `@realm-id/web` peer range is unchanged.
 
 ## 2026-12-02 — Go passkeys client: choices the SPEC left open (SPEC §16, ADR-126)
 
