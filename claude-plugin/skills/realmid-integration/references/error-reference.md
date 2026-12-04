@@ -680,6 +680,7 @@ Codes from the passkey (WebAuthn) routes, from the delink and address-edit reaso
 | `passkey_not_offered` | [409] `POST /auth/mfa/passkey/begin`: the challenged account has no usable passkey. | Offer another MFA method. |
 | `passkey_second_factor_only` | [403] A passkey sign-in landed in an org that uses domain SSO. A passkey may only be a second factor there. `tenant_id` is in the error object. | Send the person through the org's SSO. |
 | `passkey_wrong_org` | [403] The `tenant_id` sent is not the org the passkey belongs to. The error never names the passkey's org. | Retry without `tenant_id` or with the right one. |
+| `tenant_mismatch` | [400] Sent by the RealmID BFF only, on `POST /auth/mfa/enroll/passkey/options`: the `tenant_id` sent is not the org of the session. | Switch to that organization and try again. |
 | `passkey_attestation_required` | [422] The realm requires attestation and the authenticator gave none verifiable. | Use another authenticator. |
 | `passkey_authenticator_not_allowed` | [422] The realm requires attestation and this authenticator model is not on its allow-list. | Use an allowed authenticator. |
 | `passkey_metadata_unavailable` | [503] The realm requires attestation and no FIDO metadata copy is loaded. | Retry later. Operator: check the metadata sweep. |

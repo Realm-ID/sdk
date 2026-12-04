@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-200 entries total — 145 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+201 entries total — 146 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-04 — `@realm-id/web` fills `RealmError.details` on every non-2xx answer (bug fix, web 0.16.0)](#2026-12-04--realm-idweb-fills-realmerrordetails-on-every-non-2xx-answer-bug-fix-web-0160)
 - [2026-12-03 — Register `tenant_mismatch` in all four SDK taxonomies (owner ruling, not yet built)](#2026-12-03--register-tenant_mismatch-in-all-four-sdk-taxonomies-owner-ruling-not-yet-built)
 - [2026-12-03 — web-bff-realmid 0.10.1 relays methods on the sign-in mfa_required 412](#2026-12-03--web-bff-realmid-0101-relays-methods-on-the-sign-in-mfa_required-412)
 - [2026-12-02 — Go passkeys client: choices the SPEC left open (SPEC §16, ADR-126)](#2026-12-02--go-passkeys-client-choices-the-spec-left-open-spec-16-adr-126)
@@ -212,6 +213,17 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-04 — `@realm-id/web` fills `RealmError.details` on every non-2xx answer (bug fix, web 0.16.0)
+
+**What:** the web core transport's generic non-2xx path now passes a `details` map, built by the §3.2 flat sweep (siblings inside `error` and beside it, nested wins, `code`/`message`/`error` never copied), plus `details.server_code` for a code the browser taxonomy does not name. SPEC gains §3.4 stating this for the browser SDK. The sweep is a local copy of `@realm-id/sdk`'s `parseErrorEnvelope`, held equal by a parity test, because the web core takes no runtime dependency. Ships in the same web `0.16.0` that registers `tenant_mismatch`.
+
+**RCA.**
+- **Symptom:** the ui console could not read `RealmError.details.server_code` for any BFF refusal; it had to read `body.error.server_code` by hand (`ui/web/src/error-copy.ts` `errorFacts`, ui DECISIONS 2026-12-03).
+- **Root cause:** `web/packages/core/src/transport.ts` threw `new RealmError(code, msg, status, parsed)` with no fifth argument. `RealmError` had a `details` field, but only the gate-matched path and `realm.device.*` ever filled it. SPEC §3 (`details?`) and §16 ("the SDKs surface them in `RealmError.details`") already required it.
+- **Why it wasn't caught:** the §3.2 sweep and its tests were written for the three server SDKs and for `web-admin` (which dogfoods `parseErrorEnvelope`); the web core had no test asserting `details` on a generic error, and SPEC had no browser-SDK line restating the rule, so no reviewer had a sentence to check it against.
+- **Fix:** the sweep helper + the fifth argument; red tests on a nested sibling, a body-level sibling, a clash, and an unregistered code.
+- **Prevention:** SPEC §3.4 names the browser SDK explicitly, and the parity test fails if the web copy of the sweep drifts from `@realm-id/sdk`'s.
 
 ## 2026-12-03 — Register `tenant_mismatch` in all four SDK taxonomies (owner ruling, not yet built)
 

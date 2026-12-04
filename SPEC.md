@@ -712,6 +712,8 @@ string and does not check it, so a partner CAN see both: `delink_method_not_link
 `ErrCode<Camel>` / UPPER_SNAKE rule below), plus Go `ErrCodePasskeyWrongOrg` / java
 `ErrorCode.PASSKEY_WRONG_ORG` beside the typed error.
 
+**Amendment 2026-12-03 (owner ruling A).** `tenant_mismatch` is REGISTERED, not typed, in all four taxonomies: Go `ErrCodeTenantMismatch`, ts `"tenant_mismatch"`, java `ErrorCode.TENANT_MISMATCH`, and the `@realm-id/web` `ErrorCode` union. It is the first BFF-only code in the taxonomy: the RealmID BFF answers it on the passkey enrol-options route, the issuer never does. `missing_tenant_id` stays unregistered (the ruling does not reach it). Ships with go `0.82.0`, ts `0.68.0`, java `0.65.0`, web `0.16.0`.
+
 **Registered names, pinned** (the parity regex `ErrCode[A-Za-z]+` admits letters only, so no digits; Go
 keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePasskeyRPIDUnset`,
 `ErrCodePasskeyRPIDNotProven`, `ErrCodePasskeyRPIDOrphans`, `ErrCodePasskeyCeremonyInvalid`,
@@ -746,6 +748,7 @@ keeps its `RPID` / `MFA` initialisms): Go `ErrCodePasskeysDisabled`, `ErrCodePas
 | `passkey_not_offered` | 409 | `POST /auth/mfa/passkey/begin` | The challenged row has no usable passkey, so none can answer (owner ruling 2026-12-01, Q-W3c-2); the challenge's `methods` would not have listed `passkey`. Registered, not typed. |
 | `last_mfa_factor` | 409 | `DELETE /auth/passkeys/{id}` | It is the person's last MFA factor and MFA is required for them (realm `enforced` or the org's `required_for_all`). Add another factor first. New: no issuer code sends it today. |
 | `passkey_wrong_org` | 403 | `POST /auth/login` `grant_type: passkey` with a `tenant_id` | The request named an org and the passkey belongs to a different one (ADR-126 D1.7, owner 2026-11-29 round 2). Answered after the assertion verified; no session is created. The error object carries `code` and `message` ONLY: it never names the passkey's org, and an SDK must not add one (no `details.tenant_id`, nothing derived from the credential). It is checked before `passkey_second_factor_only`, so a domain-SSO org's passkey presented on another org's page gets this code. Copy: "This passkey can't be used here. Use another passkey or sign in another way." |
+| `tenant_mismatch` | 400 | `POST /auth/mfa/enroll/passkey/options` on the RealmID BFF (`api.realmid.dev`) only; the issuer never sends it | The `tenant_id` sent is not the org of the session (owner ruling A, 2026-12-03: registered in all four taxonomies, go/ts/java and `@realm-id/web`). Registered, not typed. The BFF also states it as `error.server_code`; an SDK older than this registration sees `code: "bad_request"` with `details.server_code: "tenant_mismatch"`. Copy: "This passkey is being set up for a different organization than the one you're signed in to. Switch to that organization and try again." |
 | `reason_required` | 400 | `POST /tenants/{id}/users/{uid}/contacts/{contactId}/delink` | The delink was sent with no body or no `reason` (ADR-126 D10; R3-Q1 ruled A, 2026-11-30). The SDK delink methods always send one, so this means an old SDK or a hand-built call. |
 | `delink_method_not_linkable` | 400 | delink with `reason: not_this_person` whose `method` is `password` or `otp` | Nothing was revoked, deleted or recorded (ADR-126 D10, OQ-f). Only a provider (IdP) method may be named; a stranger's password goes by the reasoned address edit. Not breaking: `method` is new in this ADR. The code name is the ADR reconcile's choice. |
 | `delink_method_required` | 400 | delink with `reason: not_this_person` and no `method` | Nothing was revoked (ADR-126 D10, P1). The SDK delink methods take `method` as a required argument, so this means a hand-built call. The code name is the ADR reconcile's choice (P1 left it to the builder). |
@@ -832,6 +835,24 @@ name lands on `code` alone and is never duplicated into `details`.
 This is what lets a console branch on a specific remedy the union has not yet
 absorbed: ADR-101's `role_owner_only` is a 403 whose `code` is `forbidden` and
 whose `details.server_code` is `role_owner_only`.
+
+### 3.4 `@realm-id/web` fills `details` on every non-2xx answer (web `0.16.0`)
+
+The browser SDK's `RealmError` carries the same `details` as the three server
+SDKs, built by the same rule: on EVERY non-2xx answer the transport sweeps the
+envelope siblings from BOTH levels (inside `error` and beside it) into one flat
+`details` map, a nested key wins a name collision, and the envelope's own keys
+`code`, `message` and `error` are never copied (§3.2). A code the browser
+taxonomy does not name is kept as `details.server_code`, put-if-absent (§3.3).
+The parsed body stays on `RealmError.body` as well. `details` is `undefined`
+only when the body is not a JSON object or carries no sibling at all.
+
+Before `0.16.0` the generic non-2xx path put the parsed body on `.body` and
+left `details` undefined, so a console had to read `body.error.server_code`
+by hand. That was a bug against §3 (`details?`) and §16 ("the SDKs surface
+them in `RealmError.details`"), not a design choice. `@realm-id/web` takes no
+runtime dependency, so the sweep is its own copy of `@realm-id/sdk`'s
+`parseErrorEnvelope`, held equal to it by a parity test.
 
 ## 4. Authentication surface (`realm.auth.*`)
 
