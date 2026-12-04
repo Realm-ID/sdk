@@ -28,6 +28,8 @@
  * collapse them.
  */
 
+import { isKnownErrorCode } from "./errors.js";
+
 /**
  * Strip a single `{ data: T }` envelope, if present.
  *
@@ -120,6 +122,22 @@ export function parseErrorEnvelope(body: unknown, status: number): ErrorEnvelope
   if (code !== undefined && code.length > 0) out.code = code;
   if (details) out.details = details;
   return out;
+}
+
+/**
+ * The `details` a thrown `RealmError` carries on a non-2xx answer (SPEC §3.4): `parseErrorEnvelope`'s sibling
+ * sweep from BOTH envelope levels, plus a put-if-absent `server_code` when the code the body stated is one the
+ * browser taxonomy does not name (§3.3). `undefined` when there is nothing to report.
+ */
+export function errorDetails(
+  body: unknown,
+  status: number,
+): Record<string, unknown> | undefined {
+  const env = parseErrorEnvelope(body, status);
+  if (env.code === undefined || isKnownErrorCode(env.code) || (env.details && "server_code" in env.details)) {
+    return env.details;
+  }
+  return { ...(env.details ?? {}), server_code: env.code };
 }
 
 function siblings(

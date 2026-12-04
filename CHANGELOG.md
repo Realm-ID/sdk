@@ -4,6 +4,10 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
+## go `0.82.0` · ts `0.68.0` · java `0.65.0` — `tenant_mismatch` registered (SPEC §3.1; owner ruling A) (2026-12-04)
+
+- Added: `tenant_mismatch` is now a REGISTERED code (SPEC §3.1 amendment 2026-12-03, owner ruling A; BFF-only: the RealmID BFF answers 400 on `POST /auth/mfa/enroll/passkey/options` when `tenant_id` is not the session's org; the issuer never sends it). BEHAVIOURAL CHANGE: it now arrives on `Code` instead of `details.server_code` (an older SDK saw `bad_request` + `details.server_code: "tenant_mismatch"`), so any caller reading `details.server_code` for it must read `code` instead. `missing_tenant_id` stays unregistered. Go `ErrCodeTenantMismatch` (const + `knownCodes`), ts `"tenant_mismatch"` (union + `KNOWN_CODES`), java `ErrorCode.TENANT_MISMATCH`. `scripts/taxonomy-parity.py` now also checks the `@realm-id/web` ErrorCode union is a subset of ts (browser-only allow-list).
+
 ## go `0.81.0` — identity-providers response carries `passkey` (issuer spec 0.71.0; ADR-126 D8) (2026-12-03)
 
 ### go — `IdentityProvidersResponse.Passkey`

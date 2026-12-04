@@ -16,6 +16,10 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## 0.10.2 — peer range accepts `@realm-id/web` 0.16 (2026-12-04)
+
+- Changed: the `@realm-id/web` peer range accepts 0.16. No source change.
+
 ## 0.10.1 — relay `methods` on the sign-in `mfa_required` 412 (2026-12-03)
 
 **Fixed.** The `mfa_required` and `mfa_registration_required` gates now pass the 412 body's `methods` (e.g. `["totp","passkey"]`) through to the thrown error's body, so `@realm-id/web` and a console MFA prompt can offer the passkey. Only an array of strings is relayed; an absent or malformed `methods` leaves the key out, as before.

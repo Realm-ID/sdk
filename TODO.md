@@ -266,6 +266,9 @@ in the same repo.
       `parseStepUp` through it so there is one reader of that envelope, not two.
       *(Filed 2026-08-30 while settling the error contract.)*
 
+- [ ] `web/packages/core/src/transport.ts` — the gate-matched path passes `{...payload, raw}` as `body` while the generic path keeps `parsed` on `body`: decide whether `raw` belongs there (out of scope of the 2026-12-04 details fix, SPEC §3.4).
+- [ ] `web/packages/core` — four `RealmError` throw sites do not go through `errorDetails` (SPEC §3.4 says EVERY non-2xx): `stepup.ts` (passes `parsed`, no details), `bff-call.ts` and `password-reset.ts` (put `{code, message, details, raw}` inside `body`, `.details` unset), `realm.ts` `unconfiguredMfaGate` (rebuilds the error and drops details); `realm.ts` raw-fetch path passes `env.details` but no `server_code`. Route each through `errorDetails` or amend §3.4, with a test per site.
+
 ## Drift gates and test infra
 
 - [ ] `scripts/pre-push.test.sh` deliberately runs against the REAL repo and creates then deletes `ts-v9.9.9` /

@@ -302,6 +302,8 @@ export type ErrorCode =
   | "last_mfa_factor"
   | "passkey_origins_unset"
   | "passkey_not_offered"
+  // BFF-only (SPEC §3.1 amendment 2026-12-03): 400 on the passkey enrol-options route; the issuer never sends it.
+  | "tenant_mismatch"
   // SPEC §16.1 delink / contact-change reason
   | "reason_required"
   | "invalid_reason"
@@ -618,7 +620,7 @@ const KNOWN_CODES = new Set<ErrorCode>([
   "passkey_attestation_required", "passkey_authenticator_not_allowed", "passkey_metadata_unavailable",
   "passkey_related_origin_not_proven", "passkey_not_found", "passkey_second_factor_only",
   "passkey_sign_in_disabled", "passkey_wrong_org", "last_mfa_factor",
-  "passkey_origins_unset", "passkey_not_offered",
+  "passkey_origins_unset", "passkey_not_offered", "tenant_mismatch",
   "reason_required", "invalid_reason", "delink_method_required", "delink_method_not_linkable",
 ]);
 

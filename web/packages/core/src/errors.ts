@@ -56,7 +56,33 @@ export type ErrorCode =
   | "passkey_second_factor_only"
   | "passkey_sign_in_disabled"
   | "passkey_wrong_org"
+  // BFF-only (SPEC §3.1 amendment 2026-12-03, owner ruling A): the passkey enrol-options route answers 400
+  // `tenant_mismatch` when the `tenant_id` sent is not the session's org. The issuer never sends it.
+  | "tenant_mismatch"
   | "unknown";
+
+/**
+ * Every `ErrorCode`, as a set. `Record<ErrorCode, true>` makes the compiler refuse a union member missing
+ * here, so `isKnownErrorCode` cannot drift from the type (SPEC §3.3/§3.4: a code NOT in here is preserved
+ * as `details.server_code`).
+ */
+const KNOWN_ERROR_CODES: Record<ErrorCode, true> = {
+  network_error: true, unauthorized: true, forbidden: true, session_expired: true, session_replaced: true,
+  session_revoked: true, token_stale: true, mfa_required: true, mfa_registration_required: true,
+  mfa_failed: true, session_limit_reached: true, tenants_required: true, tenant_not_found: true,
+  no_pending_login: true, bad_request: true, server_error: true, unsupported_provider: true,
+  provider_not_configured: true, oidc_state_mismatch: true, oidc_provider_error: true, no_browser: true,
+  device_code_attempts_exceeded: true, subject_suspended: true, device_authorization_not_pending: true,
+  device_authorization_collected: true, revoke_existing_sessions_required: true, invalid_client_id: true,
+  tenant_not_member: true, device_approval_not_allowed: true, passkey_cancelled: true, passkey_aborted: true,
+  passkey_origin_mismatch: true, passkey_unsupported: true, passkey_failed: true,
+  passkey_already_registered: true, passkey_second_factor_only: true, passkey_sign_in_disabled: true,
+  passkey_wrong_org: true, tenant_mismatch: true, unknown: true,
+};
+
+export function isKnownErrorCode(code: string): code is ErrorCode {
+  return Object.prototype.hasOwnProperty.call(KNOWN_ERROR_CODES, code);
+}
 
 /** Every passkey code `ErrorCode` names (SPEC §3.1). Browser-only codes live here and nowhere else. */
 export const PASSKEY_CODES: readonly ErrorCode[] = [

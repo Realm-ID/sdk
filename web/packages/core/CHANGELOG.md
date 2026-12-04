@@ -14,6 +14,12 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## 0.16.0 — `RealmError.details` is filled on every non-2xx answer; `tenant_mismatch` registered (SPEC §3.4, §3.1) (2026-12-04)
+
+**Fixed.** The generic non-2xx path in `transport.ts` put the parsed body on `.body` and left `details` undefined, so a console had to read `body.error.server_code` by hand. It now sweeps the envelope siblings from both levels (nested wins a clash; `code`/`message`/`error` never copied) into `details`, and keeps a code the taxonomy does not name as `details.server_code`, put-if-absent (SPEC §3.2, §3.3). The sweep is `errorDetails` in `envelope.ts`, held equal to `@realm-id/sdk` by a parity test. The gate-matched path is unchanged.
+
+**Added.** `tenant_mismatch` joins the `ErrorCode` union (BFF-only, passkey enrol-options 400; SPEC §3.1 amendment, owner ruling A), and `isKnownErrorCode`.
+
 ## 0.15.0 — passkeys: `realm.passkeys`, passkey MFA, and a login-tail 412 now enters the pending-MFA state (SPEC §16; ADR-126) (2026-12-02)
 
 **Added.** `realm.passkeys` (`support`, `register`, `list`, `rename`, `remove`, `signIn`, `autofill`, `reenrolSuggested`), `realm.mfa.verifyPasskey`, `realm.mfa.enrollPasskey`, `passkeySupport` and the WebAuthn helpers.

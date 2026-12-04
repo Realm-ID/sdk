@@ -4,6 +4,11 @@ All notable changes to the TypeScript SDK. Ships with a language-prefixed
 tag (`ts-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records
 cross-cutting items affecting every SDK at once.
 
+## 0.68.0 — `tenant_mismatch` registered (SPEC §3.1; owner ruling A) (2026-12-04)
+
+Combined release with go `0.82.0` and java `0.65.0`; root `../CHANGELOG.md` carries the entry.
+- Added: `tenant_mismatch` is now a REGISTERED code (SPEC §3.1 amendment 2026-12-03, owner ruling A; BFF-only: the RealmID BFF answers 400 on `POST /auth/mfa/enroll/passkey/options` when `tenant_id` is not the session's org; the issuer never sends it). BEHAVIOURAL CHANGE: it now arrives on `error.code` instead of `details.server_code` (an older SDK saw `bad_request` + `details.server_code: "tenant_mismatch"`), so any caller reading `details.server_code` for it must read `code` instead. `missing_tenant_id` stays unregistered.
+
 ## 0.67.0 — passkeys (WebAuthn) client surface; BREAKING `delinkContact` / `updateContact` (SPEC §16; ADR-126) (2026-12-02)
 
 Combined release with go `0.80.0`. The full entry is in the root `../CHANGELOG.md`; the ts-specific points:

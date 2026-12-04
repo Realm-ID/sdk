@@ -13,6 +13,10 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## 0.7.1 — peer range accepts `@realm-id/web` 0.16 (2026-12-04)
+
+- Changed: the `@realm-id/web` peer range accepts 0.16. No source change.
+
 ## 0.7.0 — passkeys in `useDeviceApproval` / `<DeviceApproval/>`, and `usePasskeyAutofill` (SPEC §16) (2026-12-02)
 
 - Added: `useDeviceApproval` `mfa.passkey`; `DeviceApproval` passkey action ("Use a passkey" / "Use a code instead"); `usePasskeyAutofill`.

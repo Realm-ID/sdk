@@ -62,6 +62,17 @@ SOURCES = {
     "go":   ("go/errors.go", None),
     "java": ("java/src/main/java/dev/realmid/sdk/ErrorCode.java", None),
 }
+# The web core union (`@realm-id/web`) is a SUBSET of the ts list, not a peer: it names the codes a
+# browser can see. These are in web core and deliberately NOT in the ts SDK taxonomy: raised in the
+# browser from a DOMException / redirect / local state (passkey_*, no_browser, oidc_*, unknown) or
+# legacy web-only spellings the server SDKs never emit. Anything else in web core must be in ts.
+WEB_CORE = "web/packages/core/src/errors.ts"
+WEB_ONLY = {
+    "passkey_cancelled", "passkey_aborted", "passkey_origin_mismatch", "passkey_unsupported",
+    "passkey_failed", "no_browser", "oidc_provider_error", "oidc_state_mismatch", "unknown",
+    "mfa_failed", "network_error", "no_pending_login", "provider_not_configured", "session_expired",
+    "session_replaced", "session_revoked", "tenant_not_found", "tenants_required", "unsupported_provider",
+}
 MIN_CODES = 40  # sanity floor; the taxonomy has ~60 and only ever grows
 
 
@@ -122,6 +133,15 @@ def java_codes():
     return set(re.findall(r'^\s*[A-Z][A-Z0-9_]*\("([a-z_]+)"\)', src, re.M))
 
 
+def web_codes():
+    src = read(WEB_CORE)
+    m = re.search(r"export type ErrorCode\s*=", src)
+    if not m:
+        die(f"could not locate the ErrorCode union in {WEB_CORE}")
+    body = src[m.end():].split("\n/**")[0].split("\nexport ")[0]
+    return set(re.findall(r'^\s*\|\s*"([a-z_]+)"', body, re.M))
+
+
 def main():
     langs = {"ts": ts_codes(), "go": go_codes(), "java": java_codes()}
 
@@ -144,10 +164,21 @@ def main():
         print(f"- ⏭️  `{code}` — reviewed exception: {why}")
     print()
 
+    web = web_codes()
+    if len(web) < 20:
+        die(f"web core: parsed only {len(web)} codes from {WEB_CORE} — the parser is broken")
+    web_missing = sorted(web - langs["ts"] - WEB_ONLY)
+    print(f"- web core declares **{len(web)}** codes; {len(web & WEB_ONLY)} browser-only (allow-listed), "
+          f"{len(web & langs['ts'])} shared with ts.")
+    for code in web_missing:
+        print(f"::error::web core declares `{code}` which the ts SDK taxonomy lacks (and it is not browser-only)")
+
     unexplained = sorted(drift - set(EXCEPTIONS))
-    if not unexplained:
+    if not unexplained and not web_missing:
         print("Parity holds.")
         return 0
+    if not unexplained:
+        return 1
 
     print("**TAXONOMY DRIFT.** A code missing from a language does not fail there —")
     print("`mapErrorResponse` falls back to the HTTP status, so the caller silently")

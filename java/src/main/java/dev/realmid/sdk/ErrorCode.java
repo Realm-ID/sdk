@@ -79,6 +79,8 @@ public enum ErrorCode {
     LAST_MFA_FACTOR("last_mfa_factor"),
     PASSKEY_ORIGINS_UNSET("passkey_origins_unset"),
     PASSKEY_NOT_OFFERED("passkey_not_offered"),
+    /** BFF-only (SPEC 3.1 amendment 2026-12-03): 400 on the passkey enrol-options route; the issuer never sends it. */
+    TENANT_MISMATCH("tenant_mismatch"),
     REASON_REQUIRED("reason_required"),
     INVALID_REASON("invalid_reason"),
     DELINK_METHOD_REQUIRED("delink_method_required"),

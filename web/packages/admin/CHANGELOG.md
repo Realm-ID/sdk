@@ -1,5 +1,9 @@
 # @realm-id/web-admin — changelog
 
+## 0.31.1 — peer range accepts `@realm-id/web` 0.16; bundles `@realm-id/sdk` 0.68.0 (2026-12-04)
+
+**Changed.** The `@realm-id/web` peer range accepts 0.16. The tarball bundles `@realm-id/sdk` 0.68.0, which registers `tenant_mismatch` (SPEC §3.1), so a 400 `tenant_mismatch` now arrives on `RealmError.code` rather than `details.server_code`. No source change in this package.
+
 ## 0.31.0 — passkey administration; BREAKING `delinkContact` / `updateContact` / `Authenticator` / `DriftRejectResult` (SPEC §16; ADR-126) (2026-12-02)
 
 **Added.** `RealmConfig.passkeys` and `updateConfig({confirmOrphans})`.

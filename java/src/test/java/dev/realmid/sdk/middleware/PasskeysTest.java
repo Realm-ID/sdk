@@ -140,6 +140,7 @@ class PasskeysTest {
     void SPEC16_wire_error_codes_origins_and_not_offered() {
         assertEquals("passkey_origins_unset", ErrorCode.PASSKEY_ORIGINS_UNSET.wire());
         assertEquals("passkey_not_offered", ErrorCode.PASSKEY_NOT_OFFERED.wire());
+        assertEquals("tenant_mismatch", ErrorCode.TENANT_MISMATCH.wire());
         assertEquals("delink_method_not_linkable", ErrorCode.DELINK_METHOD_NOT_LINKABLE.wire());
     }
 

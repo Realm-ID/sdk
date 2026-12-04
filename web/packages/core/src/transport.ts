@@ -1,4 +1,5 @@
 import { RealmError, classifyHttpStatus, classifyKeepingServerCode, extractMessage, pluckPath, DEFAULT_CODE_PATHS } from "./errors.js";
+import { errorDetails } from "./envelope.js";
 import type { CSRFConfig, Endpoints, GateCode, GateRule, RealmConfig } from "./types.js";
 import { DEFAULT_ENDPOINTS } from "./types.js";
 
@@ -99,7 +100,7 @@ export class Transport {
     if (!res.ok) {
       const code = opts.keepServerCode ? classifyKeepingServerCode(res.status, parsed) : classifyHttpStatus(res.status, parsed);
       const msg = extractMessage(parsed) || `${method} ${path} → ${res.status}`;
-      throw new RealmError(code, msg, res.status, parsed);
+      throw new RealmError(code, msg, res.status, parsed, errorDetails(parsed, res.status));
     }
     return { status: res.status, body: unwrapEnvelope(parsed) as T, headers: res.headers };
   }

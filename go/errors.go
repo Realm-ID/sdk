@@ -421,6 +421,9 @@ const (
 	// Registered, not typed: 409 from every ceremony begin / from /auth/mfa/passkey/begin (swagger 0.71.0).
 	ErrCodePasskeyOriginsUnset ErrorCode = "passkey_origins_unset"
 	ErrCodePasskeyNotOffered   ErrorCode = "passkey_not_offered"
+	// Registered, not typed, BFF-only (SPEC §3.1 amendment 2026-12-03, owner ruling A): 400 from the RealmID BFF on
+	// POST /auth/mfa/enroll/passkey/options when tenant_id is not the session's org. The issuer never sends it.
+	ErrCodeTenantMismatch ErrorCode = "tenant_mismatch"
 )
 
 // Delink codes (SPEC §3.1, ADR-126 D10): registered, not typed. The SDK passes `method` through
@@ -774,7 +777,7 @@ var knownCodes = map[ErrorCode]struct{}{
 	ErrCodePasskeyAuthenticatorNotAllowed: {}, ErrCodePasskeyMetadataUnavailable: {},
 	ErrCodePasskeyRelatedOriginNotProven: {}, ErrCodePasskeyNotFound: {}, ErrCodePasskeySecondFactorOnly: {},
 	ErrCodePasskeySignInDisabled: {}, ErrCodePasskeyWrongOrg: {}, ErrCodeLastMFAFactor: {},
-	ErrCodePasskeyOriginsUnset: {}, ErrCodePasskeyNotOffered: {},
+	ErrCodePasskeyOriginsUnset: {}, ErrCodePasskeyNotOffered: {}, ErrCodeTenantMismatch: {},
 	ErrCodeReasonRequired: {}, ErrCodeInvalidReason: {}, ErrCodeDelinkMethodRequired: {}, ErrCodeDelinkMethodNotLinkable: {},
 	// SPEC §14.9 (R91-R95): local split-signing codes.
 	ErrCodeShareLoadFailed: {}, ErrCodeShareSourceReadOnly: {},
