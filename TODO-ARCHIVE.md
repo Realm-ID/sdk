@@ -968,3 +968,19 @@ item moved to `TODO.md` § *Go SDK only*; its records are below, verbatim.
 ## Closed 2026-10-18
 
 - **`Retry-After` is never read** (`go/http.go`; SPEC §3 and `docs/error-reference.md` said `details` carried it) — fixed in all three SDKs: `RealmError.RetryAfter` / `retryAfterSeconds` / `getRetryAfter()`; SPEC §3 now states the field and parse rule.
+
+## Closed in backlog review 2026-12-05
+
+**Closed 2026-12-05: DONE** — go `0.64.2`: `AuthClient.Token` and the `TokenManager` refresh take the per-session refresh lock (`sdk/CHANGELOG.md:375`) via `SessionStore.AcquireRefreshLock` (`sdk/go/token_lock.go:101`). Go only verified; ts/java parity was NOT checked
+
+#### ADR-056 deferred follow-ups
+
+- [ ] **SDK distributed `WithLock` (Q2).** `go/token_manager.go:32` uses an
+  in-process `sync.Mutex`; the BFF's `Store.AcquireRefreshLock`
+  (`api/internal/session/store.go:286`, Redis SETNX) stays the authority. Make the
+  SDK lock pluggable / BFF-backed.
+*(Q4 encrypt-at-rest is done — ADR-060's AES-256-GCM seal in the BFF store. Q5
+`X-User-Token` typed-path parity shipped 2026-08-02, ts `0.33.0` + java `0.32.0`
+— purged 2026-08-03; the rationale, and the lesson about the wrong grep result
+that stood in this file for a week, are in root `DECISIONS.md` and the root
+`TODO.md` entry that owns the partner-comms half.)*
