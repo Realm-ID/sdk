@@ -2,6 +2,10 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-06 — docs on main
+
+- [x] **`docs/error-reference.md` `mfa_reset_self` row** (403 on `DELETE /tenants/{id}/users/{uid}/mfa` for the caller's own row; issuer `v0.154.4`). Written in the "Credential, realm-config, MFA and paging codes" table. The issuer-side re-vendor (`scripts/revendor-claims.sh`, drop the pending line in `undocumented_error_codes.txt`) is filed in `issuer/TODO.md`.
+
 ## Closed 2026-11-13 — done on main (go 0.76.1; ts / java unreleased)
 
 - **`go/middleware.go` `mintMFAChallenge` — a stale-MFA 412 for a person with NO confirmed factor was `mfa_required` with an EMPTY token** (go/ts/java) — the issuer's `/auth/mfa/challenge` now answers `412 mfa_registration_required` with an enroll token (ADR-096 D4 amendment) and all three middlewares relay it; one red-then-green test per language. SPEC §10.4 step 4; `DECISIONS.md` 2026-11-13. Not released.

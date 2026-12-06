@@ -287,6 +287,7 @@ HTTP status is in brackets.
 | `missing_code` | [400] MFA step-up was called without `code`. | Send the TOTP code. |
 | `not_enrolled` | [400] MFA step-up for a user who has not enrolled, or has not confirmed enrolment. | Enrol and confirm first. |
 | `already_enrolled` | [409] Starting TOTP enrolment for a user who is already enrolled. | Reset the enrolment first. |
+| `mfa_reset_self` | [403] An admin MFA reset (`DELETE /tenants/{id}/users/{uid}/mfa`) named the caller's own row, the owner included (issuer `v0.154.4`, ADR-077 AF-077.1). | Remove your own factor with `DELETE /auth/mfa` and a current code; an admin reset is for another member's row. |
 | `invalid_cursor` | [400] `cursor` is not one this server issued. | Omit it for the first page, or pass the previous `next_cursor` unchanged. |
 | `invalid_limit` | [400] `limit` is not a whole number of at least 1. | Fix it, or omit it for the default of 50. |
 | `session_not_found` | [404] No such session for this identity in the realm. | Re-list sessions. |
