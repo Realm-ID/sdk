@@ -179,8 +179,11 @@ export function useDeviceApproval(userCode: string): DeviceApprovalApi {
               answer = await ceremony();
             } catch (err) {
               const c = (err as { code?: string })?.code;
-              // Cancelled or aborted: the person changed their mind; stay at needs_mfa, no error line.
-              if (c === "passkey_cancelled" || c === "passkey_aborted") return;
+              // Cancelled or aborted: the person changed their mind; stay at needs_mfa and say so (owner, 2026-12-06).
+              if (c === "passkey_cancelled" || c === "passkey_aborted") {
+                setS((q) => ({ ...q, error: { code: "passkey_cancelled", message: "Cancelled. Try again or use a code." } }));
+                return;
+              }
               failed();
               return;
             }

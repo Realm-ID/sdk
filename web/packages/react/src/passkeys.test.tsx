@@ -102,6 +102,45 @@ test("SPEC16_9 <DeviceApproval/> without a passkey on the challenge shows neithe
   await m.unmount();
 });
 
+const BODY = "Use your passkey to approve this device.";
+const CANCELLED = "Cancelled. Try again or use a code.";
+
+async function toPasskeyScreen(realm: ReturnType<typeof gated>["realm"]) {
+  const m = await mount(withRealm(realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Traide", enrollHref: "/a" })));
+  await settle();
+  await click(m.container.querySelectorAll("input[name=realmid-device-revoke]")[0] ?? null);
+  await click(button(m, "Approve"));
+  await settle();
+  return m;
+}
+
+test("SPEC16_9 <DeviceApproval/> passkey screen shows the accepted body copy (owner, 2026-12-06)", async () => {
+  const m = await toPasskeyScreen(gated(async () => ANSWER).realm);
+  assert.ok(m.text().includes(BODY), m.text());
+  await m.unmount();
+});
+
+test("SPEC16_9 a cancelled passkey prompt shows the cancelled note and keeps both actions; a successful retry clears it (owner, 2026-12-06)", async () => {
+  for (const code of ["passkey_cancelled", "passkey_aborted"]) {
+    let tries = 0;
+    const m = await toPasskeyScreen(gated(async () => {
+      tries += 1;
+      if (tries === 1) throw realmErr(code, 0);
+      return ANSWER;
+    }).realm);
+    assert.ok(!m.text().includes(CANCELLED));
+    await click(button(m, "Use a passkey"));
+    await settle();
+    assert.ok(m.text().includes(CANCELLED), code + ": " + m.text());
+    assert.ok(button(m, "Use a passkey"), "passkey button gone");
+    assert.ok(button(m, "Use a code instead"), "code link gone");
+    await click(button(m, "Use a passkey"));
+    await settle();
+    assert.ok(!m.text().includes(CANCELLED), "note stayed after a successful retry");
+    await m.unmount();
+  }
+});
+
 function autofillRealm(conditional: boolean) {
   const { realm } = fakeRealm();
   const log = { started: 0, stopped: 0, handlers: null as any };

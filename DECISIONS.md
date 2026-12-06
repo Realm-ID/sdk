@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-201 entries total — 146 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+202 entries total — 147 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-06 — `<DeviceApproval/>` shows a cancelled-passkey note (owner ruling, web-react 0.7.2)](#2026-12-06--deviceapproval-shows-a-cancelled-passkey-note-owner-ruling-web-react-072)
 - [2026-12-04 — `@realm-id/web` fills `RealmError.details` on every non-2xx answer (bug fix, web 0.16.0)](#2026-12-04--realm-idweb-fills-realmerrordetails-on-every-non-2xx-answer-bug-fix-web-0160)
 - [2026-12-03 — Register `tenant_mismatch` in all four SDK taxonomies (owner ruling, not yet built)](#2026-12-03--register-tenant_mismatch-in-all-four-sdk-taxonomies-owner-ruling-not-yet-built)
 - [2026-12-03 — web-bff-realmid 0.10.1 relays methods on the sign-in mfa_required 412](#2026-12-03--web-bff-realmid-0101-relays-methods-on-the-sign-in-mfa_required-412)
@@ -213,6 +214,14 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-06 — `<DeviceApproval/>` shows a cancelled-passkey note (owner ruling, web-react 0.7.2)
+
+Problem: a cancelled passkey prompt in `<DeviceApproval/>` changed nothing on screen, so the person could not tell whether anything happened. The ui console copy (ui/docs/passkeys-screens.md § 7, accepted by the owner 2026-12-03) has the cancelled line "Cancelled. Try again or use a code."; the sdk's own copy was builder-chosen and had no such line.
+
+Decision (owner, 2026-12-06): add the line. `useDeviceApproval` sets error `passkey_cancelled` on `passkey_cancelled`/`passkey_aborted`; the component renders it as a note (not an alert, a cancel is not a failure) and keeps both buttons. A later attempt clears it (success resets error; failure replaces it with the "didn't work" line). The rest of the passkey copy is accepted as is. Shipped as web-react 0.7.2; SPEC §16.9 and docs/device-approval-component.md §4.7 updated first.
+
+Tradeoff: the hook's `error` is now non-null on a cancel, so a host reading `error` sees code `passkey_cancelled`. Accepted: the code is new and distinct from `passkey_failed`.
 
 ## 2026-12-04 — `@realm-id/web` fills `RealmError.details` on every non-2xx answer (bug fix, web 0.16.0)
 

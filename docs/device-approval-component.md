@@ -136,13 +136,15 @@ out of `withStepUpRetry` (SPEC §15.8), so a host's global step-up modal does no
   this state is never a dead end.
 - A wrong code: "That code didn't work. Try again."
 - **Passkey step-up** (dispatcher-attributed amendment, 2026-12-02; SPEC §16.9; implemented in sdk
-  `a30aa08`; copy is builder-chosen, pending owner review). When the challenge carries a passkey
+  `a30aa08`; the copy is accepted: owner 2026-12-03 in `ui/docs/passkeys-screens.md` § 7, confirmed for
+  the sdk by owner, 2026-12-06). When the challenge carries a passkey
   (`mfa.passkey` is present), `verify` first shows: Title "Confirm it's you", Body "Use your passkey to
   approve this device.", Primary "Use a passkey", Secondary "Cancel", and a "Use a code instead" link.
   The code form is hidden until the link is clicked, then the layout above applies. A failed ceremony
   shows "That passkey didn't work. Try again, or use a code instead." A cancelled or aborted ceremony
-  (`passkey_cancelled`, `passkey_aborted`) adds no error line and stays in `needs_mfa`; it does not clear
-  an error line left by an earlier failed attempt.
+  (`passkey_cancelled`, `passkey_aborted`) stays in `needs_mfa` and shows the note "Cancelled. Try again
+  or use a code." in place of any earlier "didn't work" line, keeping both "Use a passkey" and "Use a code
+  instead" (owner, 2026-12-06); a later successful attempt clears it.
 
 ### 4.8 At the session limit (`ready`, `error.code = "session_limit_reached"`, self case, Q3)
 - Notice: "You're signed in on the most devices this workspace allows. Sign out of one to connect this

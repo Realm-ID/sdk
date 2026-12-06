@@ -7569,11 +7569,13 @@ interface StepUpChallenge { /* existing fields */ passkey?: (o?: { signal?: Abor
   the note "Use your passkey to approve this device.", a primary "Use a passkey", a secondary "Cancel"
   and a "Use a code instead" link. The code form stays hidden until that link is clicked
   (`DeviceApproval.tsx:232-242` [V]). A failed ceremony shows "That passkey didn't work. Try again, or
-  use a code instead." (`useDeviceApproval.ts:175` [V]). `passkey_cancelled` and `passkey_aborted` ADD no
-  error line and the state stays `needs_mfa` (`useDeviceApproval.ts:183` [V]); they do not clear one, so
-  the "didn't work" line from an earlier failed attempt stays on screen through a later cancel.
-  This copy is builder-chosen, pending owner review. The full text is in
-  `docs/device-approval-component.md` §4.7.
+  use a code instead." (`useDeviceApproval.ts:175` [V]). After a cancelled or aborted passkey prompt
+  (`passkey_cancelled`, `passkey_aborted`) the state stays `needs_mfa`, the component shows the note
+  "Cancelled. Try again or use a code." in place of any earlier "didn't work" line, and keeps both "Use a
+  passkey" and "Use a code instead" (owner, 2026-12-06; shipped in web-react `0.7.2`); a later successful
+  attempt clears it. The passkey copy (title, body, button, link, cancelled note) is accepted: owner
+  2026-12-03 accepted it in `ui/docs/passkeys-screens.md` § 7, and the owner ruled 2026-12-06 that the
+  sdk shows it. The full text is in `docs/device-approval-component.md` §4.7.
 - New `usePasskeyAutofill(realm, { onSignedIn })` mounts `realm.passkeys.autofill` and calls `stop()` on
   unmount. It mounts nothing when `conditional` is false.
 

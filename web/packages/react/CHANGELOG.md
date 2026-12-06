@@ -13,6 +13,14 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## 0.7.2 — `<DeviceApproval/>` says so when a passkey prompt is cancelled (2026-12-06)
+
+- Changed: after a cancelled or aborted passkey prompt the component shows "Cancelled. Try again or use a
+  code." and keeps both "Use a passkey" and "Use a code instead"; a later successful attempt clears it.
+  Before, a cancel changed nothing on screen (owner, 2026-12-06; SPEC §16.9).
+- The passkey screen copy ("Use your passkey to approve this device.", "Use a passkey") is unchanged and now
+  pinned by a test.
+
 ## 0.7.1 — peer range accepts `@realm-id/web` 0.16 (2026-12-04)
 
 - Changed: the `@realm-id/web` peer range accepts 0.16. No source change.

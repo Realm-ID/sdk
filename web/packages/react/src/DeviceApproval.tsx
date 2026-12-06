@@ -234,6 +234,7 @@ export function DeviceApproval(props: DeviceApprovalProps) {
         {title("Confirm it's you")}
         {note("Use your passkey to approve this device.")}
         {error?.code === "passkey_failed" && errLine(error.message)}
+        {error?.code === "passkey_cancelled" && note(error.message)}
         {actions(primary("Use a passkey", "button", () => { pending.current = "approved"; void m.passkey?.(); }), secondary("Cancel", m.cancel))}
         <p>
           <button type="button" className={cx("realmid-device__link", k.secondaryButton)} onClick={() => setUseCodeInstead(true)}>Use a code instead</button>
