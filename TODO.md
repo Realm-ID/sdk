@@ -126,6 +126,8 @@ in the same repo.
 
 ## Docs
 
+- [ ] **`docs/error-reference.md` needs a `mfa_reset_self` row** (403 on `DELETE /tenants/{id}/users/{uid}/mfa` when `uid` is the caller's own row; issuer `fa65cd7b`, 2026-12-06). Then the issuer re-vendors with `scripts/revendor-claims.sh` and deletes the pending `mfa_reset_self mfa_admin.go` line in `issuer/internal/docclaims/undocumented_error_codes.txt`.
+
 > **Regrouped 2026-09-18.** This heading held **19 open items and only 3
 > were about documentation** — the rest were parity gaps, web-package
 > defects and drift-gate holes filed under `## Docs` because it was the
