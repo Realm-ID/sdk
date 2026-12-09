@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-202 entries total — 147 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+203 entries total — 148 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-09 — TS dudect timing test: fail only when every independent attempt leaks (flaky test fix)](#2026-12-09--ts-dudect-timing-test-fail-only-when-every-independent-attempt-leaks-flaky-test-fix)
 - [2026-12-06 — `<DeviceApproval/>` shows a cancelled-passkey note (owner ruling, web-react 0.7.2)](#2026-12-06--deviceapproval-shows-a-cancelled-passkey-note-owner-ruling-web-react-072)
 - [2026-12-04 — `@realm-id/web` fills `RealmError.details` on every non-2xx answer (bug fix, web 0.16.0)](#2026-12-04--realm-idweb-fills-realmerrordetails-on-every-non-2xx-answer-bug-fix-web-0160)
 - [2026-12-03 — Register `tenant_mismatch` in all four SDK taxonomies (owner ruling, not yet built)](#2026-12-03--register-tenant_mismatch-in-all-four-sdk-taxonomies-owner-ruling-not-yet-built)
@@ -214,6 +215,17 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-09 — TS dudect timing test: fail only when every independent attempt leaks (flaky test fix)
+
+**Context.** Red-run review of 2026-12-09 (owner rule: every failed run gets a verdict, an RCA and a fix; root `DECISIONS.md` of this date holds the whole table). sdk had one red run in the window: TS CI `45584554892` (2026-11-25, `bbc3bf7`). It is the second sighting: the `ts-v0.62.0` publish hit the same test earlier.
+
+**RCA (bug fix, flaky test).**
+- *Symptom:* `npm run dudect` intermittently failed with `ctExp max|t| >= 10`: 16.79 in `45584554892`, 13.12 in the `ts-v0.62.0` publish. The same run's leaky control reached 4427.72.
+- *Root cause:* the test took ONE measurement of 1500 calls per class on a shared CI runner. That runner was about 10× slower than usual (mean ~190 ms per `ctExp` call in the log), and scheduler and neighbour jitter produced a single |t| spike. One spike failed the job, although a real leak is systematic and reproduces on every measurement. That the 16.79 was jitter is inferred from the control and the slow runner, not proven.
+- *Why it wasn't caught:* the test only ever ran on CI, once per push, with no retry and no record of the max|t| distribution. A limit of 10 is safe against pure noise only on a quiet machine.
+- *Fix:* `sdk/ts/src/ctexp.dudect.ts` fails only when ALL `DUDECT_ATTEMPTS` (default 3) independent measurements reach |t| >= 10, and the first attempt under 10 passes. Retries stop once `DUDECT_BUDGET_S` (default 420) is spent, which keeps the job inside its 10-minute cap; a spent budget counts as a FAILURE, never a pass. The limit, N and the crops are unchanged. The leaky control still runs once per job and must reach >= 10, or the run is vacuous (exit 2). `DUDECT_TARGET=leaky` puts the leaky compare in as the subject.
+- *Prevention / evidence:* 12 consecutive local runs in Docker passed, with max|t| between 0.84 and 3.07 and the leaky control between 2269 and 5319 every run. They were meant to be 20; heavy's 90-minute cap stopped the batch at run 13. The leaky SUBJECT fails all three attempts (682 / 742 / 788, rc=1), so a retry cannot hide a real leak. Residual risk: a leak small enough to straddle |t| = 10 could pass on a lucky attempt.
 
 ## 2026-12-06 — `<DeviceApproval/>` shows a cancelled-passkey note (owner ruling, web-react 0.7.2)
 

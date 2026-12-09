@@ -490,3 +490,4 @@ module hash and demands a version bump (see the note at the top of this file).
 - [ ] `ts/tsconfig.test.json` — 33 ts test files are excluded from the test typecheck because of existing type errors; fix them, then drop the exclude list.
 - [ ] `web/packages/admin/CHANGELOG.md`, `CHANGELOG.md` — the `0.29.0` and `0.30.0` headings name versions never published to npm (0.30.1 carries them); mark them "not published; shipped in 0.30.1".
 - [ ] `ts/src/r9-contacts.test.ts`, `ts/tsconfig.test.json` — the test filename carries a private id; rename it by what it tests.
+- [ ] `CHANGELOG.md` — confirm it records the burned `go/v0.57.0` tag and the `go 0.58.1` never-tagged entry (from memory review 2026-12-09)
