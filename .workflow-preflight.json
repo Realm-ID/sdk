@@ -5,6 +5,7 @@
   "deploy-mcp.yml:deploy": {"node": "22", "reason": "wrangler 4.x needs Node 22; the ts/web test jobs stay on Node 20, the laptop's version"}
  },
  "local_gate": "make check",
+ "caches": {"enforce": true, "waivers": []},
  "adopted": "2026-10-20",
  "jobs": {
   "ci.yml:taxonomy": {"local": "scripts/preflight-check.sh taxonomy gate", "marker": "taxonomy"},

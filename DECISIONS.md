@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-203 entries total — 148 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+204 entries total — 149 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check](#2026-12-10--adopt-reusable-workflows-v690-f-052f-055-re-vendor-preflight-enforce-the-caches-check)
 - [2026-12-09 — TS dudect timing test: fail only when every independent attempt leaks (flaky test fix)](#2026-12-09--ts-dudect-timing-test-fail-only-when-every-independent-attempt-leaks-flaky-test-fix)
 - [2026-12-06 — `<DeviceApproval/>` shows a cancelled-passkey note (owner ruling, web-react 0.7.2)](#2026-12-06--deviceapproval-shows-a-cancelled-passkey-note-owner-ruling-web-react-072)
 - [2026-12-04 — `@realm-id/web` fills `RealmError.details` on every non-2xx answer (bug fix, web 0.16.0)](#2026-12-04--realm-idweb-fills-realmerrordetails-on-every-non-2xx-answer-bug-fix-web-0160)
@@ -215,6 +216,12 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check
+
+Why: owner ruling 2026-12-10, adopt RW v6.9.0 (F-052..F-055). Re-pinned to v6.9.1 (babcbe6c) before commit: v6.9.1 changes only the env-up `missing()` probe, so the reasoning below holds.
+What: sdk calls no RW workflow, so no pin moved. Preflight re-vendored (0 drift). The caches check found one PUBLISH_CACHE: publish-npm.yml:publish restored a setup-node cache. Fixed with package-manager-cache: false on that step (no publish input or output changes); no waiver. The check runs in make workflow-lint, enforced (16 jobs, 0 findings).
+Stayed pinned: nothing to pin.
 
 ## 2026-12-09 — TS dudect timing test: fail only when every independent attempt leaks (flaky test fix)
 

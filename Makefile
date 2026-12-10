@@ -159,3 +159,4 @@ mcp-dev:
 .PHONY: workflow-lint
 workflow-lint:
 	@python3 scripts/workflow_preflight.py lint
+	@python3 scripts/workflow_preflight.py caches
