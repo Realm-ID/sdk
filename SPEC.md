@@ -2116,9 +2116,9 @@ accessToken := mgr.accessToken(ctx)   // cached, or refreshed on demand
   **platform access token** in `Authorization: Bearer ...` (minted from
   the handle's API key / workload credential per §4.0) **and** the
   manager's own refresh token in the request body. This matches the
-  issuer's BFF gate (§4.2 / ADR-041): when the refresh-bound realm has
-  `require_bff_login=true`, the bearer MUST be the platform token and the
-  refresh MUST be in the body. The long-lived client's *identity* is its
+  issuer's BFF gate (§4.2 / ADR-041): the bearer MUST be the platform
+  token and the refresh MUST be in the body. (This is unconditional: the
+  per-realm `require_bff_login` flag was removed by ADR-088.) The long-lived client's *identity* is its
   refresh token; the platform bearer authorizes the *caller* (the handle).
   The raw API key itself is **never** placed on the wire as a credential —
   it is exchanged once for the platform token (§4.0 defense-in-depth) — so
