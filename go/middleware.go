@@ -1257,7 +1257,10 @@ func asRealmError(err error) *RealmError {
 			return re
 		}
 	}
-	return &RealmError{Code: ErrCodeServerError, Message: err.Error(), Cause: err}
+	// The message is the only free text the SPA sees, and err is whatever a
+	// partner hook (or a transport) wrapped: a fixed text, with the real error
+	// kept on Cause for server-side diagnosis.
+	return &RealmError{Code: ErrCodeServerError, Message: "authentication could not be completed", Cause: err}
 }
 
 // ---- glob matcher ----
