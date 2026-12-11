@@ -116,14 +116,6 @@ in the same repo.
 
 ## Go middleware
 
-- [ ] **A partner-hook refusal still leaks hook wording into the SPA's error `message`.**
-      `go/middleware.go` `respondAuthFail` puts `err.Error()` of the wrapped chain into
-      `message` (e.g. "OnIdentityResolved refused the min…"), although code, status and
-      Details are correctly `401 server_error` (go/identity_resolved.go:192-194 says a hook
-      refusal must not look like the partner's own error). Pre-existing before go v0.66.0;
-      found by the v0.66.0 builder 2026-10-12. Fix: a fixed message for non-`*RealmError`
-      refusals, plus a test asserting no hook text reaches the body.
-
 ## Docs
 
 > **Regrouped 2026-09-18.** This heading held **19 open items and only 3
@@ -134,7 +126,6 @@ in the same repo.
 > would ever have looked here. They now sit under the heading that
 > describes them.
 
-- [ ] `SPEC.md` §X.6 — the Go single-factor example passes `RealmID:` to `realmid.OTPLoginRequest`, which has no such field (`go/auth.go:853-858`: Identifier, Presented, Origin, TenantID); §X.4's request line says `{ realmId, … }` too. Found 2026-10-17 (ADR-116 W0 docs).
 - [ ] `docs/partner-integration-guide.md` + `docs/integration-guide.md` — TWO
       partner integration guides now sit side by side (~1600 and ~1700 lines) and
       overlap substantially. The first arrived 2026-08-28 from the private
@@ -148,17 +139,8 @@ in the same repo.
       public copy. A CI grep over the public repo for the partner-name list would
       be cheap, but the list itself is then hand-maintained — see the failure
       class in the global notes before writing one.
-- [ ] `java/CHANGELOG.md` — `0.40.0` (the ADR-101 work: `RoleScopes`, and
-      `required_mfa_methods` / `can_invite_roles` leaving `RoleObject`) had NO
-      per-package heading; `build.gradle.kts` was bumped and only the monorepo
-      `CHANGELOG.md` recorded it. `changelog-hygiene.sh maven` would have caught
-      it at publish. The `0.40.0` heading now added covers only the predicate
-      port, so the ADR-101 java bullets are still missing from that section.
-      *(Filed 2026-08-30.)*
 
 ## Cross-language parity gaps
-
-- [ ] **ts + java: type the identity-providers `passkey` object (`rp_id`, `sign_in`; issuer spec 0.71.0, ADR-126 D8).** go got it in `0.81.0`; `ts/src/identity-providers.ts` and `java/.../idp/IdentityProvidersResponse.java` still drop it on a re-serialising BFF (absent = "did not say", never "off").
 
 - [ ] **ts: the direct-call lock bound does not cancel the issuer call (critic, 2026-10-16).** `HttpClient` takes no `AbortSignal`, so at the 10s bound the per-session lock is released while the issuer call may still be in flight; Go cancels it. A rotation that lands late is still stored, but a waiter can mint on the old token in that window. Thread an `AbortSignal` through `ts/src/http.ts` and the lock path.
 - [ ] **go/ts/java: the `token\0` outcome fingerprint can collide with a crafted middleware refresh (critic, 2026-10-16).** A middleware refresh with `tenant_id:"token"` and matching `custom_claims` produces the same fingerprint string; self-session only, ends in a 500 (`ts/src/middleware.ts` `o.mint!`). Prefix the two namespaces so they cannot meet.
@@ -216,7 +198,6 @@ in the same repo.
       ABSENCE of a per-role MFA floor are asserted by unit tests, so they would
       not go red if the ISSUER changed its mind. `sdk/java`'s gate does parse
       those from the Go source; ts should match. *(Filed 2026-08-30 from W1b.)*
-- `sdk/java/src/main/java/dev/realmid/sdk/Realm.java:162` pass the realm's `clock` to `new RealmInfoClient(http, realmId, true, clock)` so the 30 s discovery retry window follows the injected clock.
 - ts verifier option is `cacheTtlMs` but SPEC §1 says `cacheTtl` generically — align the SPEC wording (sdk/SPEC.md §1)
 
 ## Web packages (`@realm-id/web*`)
@@ -271,11 +252,6 @@ in the same repo.
 
 ## Drift gates and test infra
 
-- [ ] `scripts/pre-push.test.sh` deliberately runs against the REAL repo and creates then deletes `ts-v9.9.9` /
-      `web-v9.9.9` tags there. If it dies between create and delete, a stray release-shaped tag stays local, and a later
-      tag push would publish it. Move it to a throwaway clone (with `git rev-parse --local-env-vars` scrubbed, as
-      `scripts/git-env-leak.test.sh` checks for the other self-tests). Found 2026-12-01, after the self-test GIT_DIR
-      leak fixed in 2036b7a.
 - [ ] CI `TypeScript (tsc + node --test)` job (`.github/workflows/ci.yml`, `timeout-minutes: 10`) runs
       at the cap: 9m47s at `d363fb9`, then cancelled at 10m16s inside the dudect step at `f43a5f2`
       (run 41120371487, 2026-10-30; a re-run was needed before `ts-v0.58.0`). Split dudect into its own
@@ -290,13 +266,6 @@ in the same repo.
       `ctExp max|t|=17.35 >= 10` (leaky control 3588); it blocked `release.py` (ship exit 14) before `go/v0.76.0`.
       Hit again 2026-12-02/03 on `ts-v0.67.0` publish-npm: max|t| 15.31 and 16.79 vs 2.92 on identical code
       (green re-run 47026199859). Options unchanged: retry-on-fail or a higher N; never a raised limit without the owner.
-
-- [ ] Java dudect `CtExpDudectTest.ctExpIsConstantTime` (limit `max|t| < 10`) is a release-blocking
-      FLAKE on hosted runners: the same commit `d1d68b0` scored 1.28 (CI run 41316226067) and 11.19
-      (publish-maven run 41317032442, which blocked `java-v0.56.0` until a re-run); `java-v0.55.0`
-      scored 5.95. Code under test unchanged. Options: repeat-and-take-min (dudect's own advice for noisy
-      hosts), or run it in CI only and not as a publish gate. Measure the spread first. Datapoint
-      2026-11-03: 12.31 on CI run 41590906947 attempt 1 (`main`, before `java-v0.57.0`; attempt 2 green).
 
 - [ ] `scripts/changelog-hygiene.sh` self-test (`_fixture`, and the acknowledged-phantom case) runs
       `git init` / `git commit -qm x` / `git tag` in `$tmp/r` WITHOUT scrubbing the inherited

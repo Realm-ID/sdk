@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-204 entries total — 149 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+205 entries total — 150 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-11 — do-now batch sdk-goj: hook-message leak, Realm clock wiring, java dudect, pre-push self-test clone, passkey typing, doc fixes](#2026-12-11--do-now-batch-sdk-goj-hook-message-leak-realm-clock-wiring-java-dudect-pre-push-self-test-clone-passkey-typing-doc-fixes)
 - [2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check](#2026-12-10--adopt-reusable-workflows-v690-f-052f-055-re-vendor-preflight-enforce-the-caches-check)
 - [2026-12-09 — TS dudect timing test: fail only when every independent attempt leaks (flaky test fix)](#2026-12-09--ts-dudect-timing-test-fail-only-when-every-independent-attempt-leaks-flaky-test-fix)
 - [2026-12-06 — `<DeviceApproval/>` shows a cancelled-passkey note (owner ruling, web-react 0.7.2)](#2026-12-06--deviceapproval-shows-a-cancelled-passkey-note-owner-ruling-web-react-072)
@@ -216,6 +217,20 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-11 — do-now batch sdk-goj: hook-message leak, Realm clock wiring, java dudect, pre-push self-test clone, passkey typing, doc fixes
+
+Batch `do-now/sdk-goj` (9 TODO items; nothing released, tagged or version-bumped).
+
+**Fixed**
+- Go `asRealmError` no longer puts a partner hook's (or transport's) wording into the SPA-facing `message`. Symptom: a 401 `server_error` body read "OnIdentityResolved refused the mint for tenant ...: <hook text>". Root cause: the fall-through branch used `err.Error()` as `Message`; code/status were already flattened but the one free-text field was not. Why not caught: tests asserted code and status, never the message. Fix: fixed text `authentication could not be completed`, real error kept on `Cause`. Prevention: `TestAsRealmErrorDoesNotLeakHookWording`.
+- Java `Realm` passes its injected clock to `RealmInfoClient`, so the 30 s discovery retry window follows the injected clock. Symptom: tests with a fake clock could not advance past a failed discovery. Root cause: the 3-arg constructor (system clock) was used. Why not caught: `RealmInfoClientTest` built the client directly. Fix: one argument. Prevention: `RealmInfoClockWiringTest` goes through `Realm.builder()`.
+- Java `CtExpDudectTest.ctExpIsConstantTime` verdict is the minimum max|t| over up to 3 runs (stops at the first under 10), `DUDECT_RUNS` overrides. Cause of the flake: a single measurement on a shared runner is hit by scheduling noise (1.28 and 11.19 on one commit); a real leak is in every run, a noise spike in one, so the minimum separates them. The positive control uses the same aggregation (max|t| 1927 vs 1.84 measured). The limit is NOT raised. Same approach as the ts fix of 2026-12-09.
+- `scripts/pre-push.test.sh` runs its tag cases (`go/v9.9.9`, `ts-v9.9.9`, `web-v9.9.9`) in a throwaway clone under `.scratch/`, with the working tree's hook and scripts copied over it, and scrubs `git rev-parse --local-env-vars`. A death between create and delete can no longer leave a release-shaped tag in the real repo.
+- ts + java type the identity-providers `passkey` object (`rp_id`, `sign_in`), at parity with go 0.81.0; absent stays absent. Java adds `PasskeyOffer` and a 6th record component with the old constructors kept.
+- Docs: SPEC §X.4/§X.6 no longer show `realmId` / `RealmID:` on the OTP login request (no SDK has the field); `java/CHANGELOG.md` 0.40.0 now records RoleScopes and the `required_mfa_methods` / `can_invite_roles` removals.
+
+**Not built: sdk-54 (java) and sdk-61 (go) `IntegrationsClient.MintToken`.** The removed `grant_type=integration_installation` login is replaced by a two-call, two-realm flow (source platform token mints an install pass with a required `source_org_id`; the target's platform token plus the pass in `X-User-Token` goes to `/auth/token`). It is not a like-for-like swap and changes the public signature, so it is a plan draft with owner questions: `.scratch/plan-sdk-54-61.md` in the worktree. The two TODO items stay open.
 
 ## 2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check
 
