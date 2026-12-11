@@ -31,6 +31,21 @@ test("credential_methods survives a decode → re-encode round trip", () => {
   assert.deepEqual(wire.credential_methods, ["password", "otp"]);
 });
 
+test("passkey (ADR-126 D8) is typed, survives a re-serialising BFF, and absent stays absent", () => {
+  const decoded = JSON.parse(
+    `{"providers":[],"passkey":{"rp_id":"realmid.dev","sign_in":false}}`,
+  ) as IdentityProvidersResponse;
+  assert.equal(decoded.passkey?.rp_id, "realmid.dev");
+  assert.equal(decoded.passkey?.sign_in, false);
+
+  // A BFF re-serialising the typed shape must carry the field onward.
+  const forwarded: IdentityProvidersResponse = { providers: decoded.providers, passkey: decoded.passkey };
+  assert.deepEqual(JSON.parse(JSON.stringify(forwarded)).passkey, { rp_id: "realmid.dev", sign_in: false });
+
+  const absent = JSON.parse(`{"providers":[]}`) as IdentityProvidersResponse;
+  assert.equal(absent.passkey, undefined, "absent means the server did not say, never off");
+});
+
 test("an absent credential_methods stays absent, and is not an empty list", () => {
   const decoded = JSON.parse(`{"providers":[]}`) as IdentityProvidersResponse;
   assert.equal(decoded.credential_methods, undefined);

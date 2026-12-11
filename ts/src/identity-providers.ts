@@ -59,6 +59,16 @@ export interface IdentityProvidersResponse {
    * {@link offersPhoneLogin}.
    */
   phone_channels?: Array<"whatsapp" | "sms">;
+  /**
+   * The realm's passkey offer (ADR-126 D8; issuer spec 0.71.0). Present exactly
+   * when the realm's passkeys are on AND an `rp_id` is set. `rp_id` is the
+   * relying-party id a ceremony runs under; `sign_in` says whether a passkey may
+   * sign a person in ON ITS OWN here (when false, offer no passkey sign-in
+   * button or autofill, but keep offering passkeys at the MFA step). ABSENT means
+   * "the server did not say", never "off". Like `credential_methods` it lives
+   * here so a BFF re-serialising this type does not delete it.
+   */
+  passkey?: { rp_id: string; sign_in: boolean };
 }
 
 /**
