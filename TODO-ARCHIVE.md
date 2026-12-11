@@ -2,6 +2,17 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-11 — ts/web/docs batch on branch `do-now/sdk-tsdocs` (see DECISIONS 2026-12-11)
+
+- [x] **Siblings typecheck against an old PUBLISHED `@realm-id/web`** — admin/firebase/google devDependency ranges raised to `^0.16.0`, nested lock entries gone.
+- [x] **Partner guide: the `role` claim is a partner-visible CONTRACT** (item 1 of the 2026-08-31 list) — stated, with the corollary, in `docs/partner-integration-guide.md`.
+- [x] **ts JWKS fetch has no timeout** — `jwksTimeoutMs`, default 5000; SPEC §2.
+- [x] **CI `TypeScript` job cap and dudect threshold flake** — already fixed: `ci.yml` cap 15, retry-until-all-attempts-leak in `ts/src/ctexp.dudect.ts` (DECISIONS 2026-12-09); header comment corrected.
+- [x] **ts `mfaVerifyOtp` `onBehalfOfIp`** — ts half (java half stays open in TODO.md).
+- [x] **`onAuthFailure` called without `stage`** — `origin` and `verify` now passed (handler stages stay open in TODO.md).
+- [x] **web-admin `0.29.0` / `0.30.0` headings** — marked not published, shipped in 0.30.1.
+- [x] **Test filename with a private id** — renamed `ts/src/contacts-proof.test.ts`.
+
 ## Closed 2026-12-06 — docs on main
 
 - [x] **`docs/error-reference.md` `mfa_reset_self` row** (403 on `DELETE /tenants/{id}/users/{uid}/mfa` for the caller's own row; issuer `v0.154.4`). Written in the "Credential, realm-config, MFA and paging codes" table. The issuer-side re-vendor (`scripts/revendor-claims.sh`, drop the pending line in `undocumented_error_codes.txt`) is filed in `issuer/TODO.md`.

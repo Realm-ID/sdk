@@ -49,7 +49,6 @@ this is the SDK-side work.
 
 ## Web-package test infra
 
-- [ ] **Siblings typecheck against an old PUBLISHED `@realm-id/web`, not this tree.** `web/package-lock.json` carries stale nested registry copies of core: `packages/admin` and `packages/bff-realmid` at 0.6.0, `packages/firebase` and `packages/google` at 0.5.0. So their tsc and tests resolve `@realm-id/web` to that tarball, not to `packages/core`, and a core change that breaks them stays green. web-react lost its copy in the device-login lock refresh, which is how the gap surfaced (DECISIONS 2026-11-03 "web CI builds core"). Fix: drop the nested entries (widen the peer ranges or `npm dedupe`), then confirm each sibling resolves `node_modules/@realm-id/web` → `packages/core`.
 
 - [ ] **`web/packages/firebase/` + `web/packages/react/` are untested**
   (`google/` was backfilled 2026-06-03 with 12 tests). `firebase` statically
@@ -64,15 +63,6 @@ this is the SDK-side work.
 Derived from a live partner incident and the two-round exchange that followed,
 NOT from a review pass. Each item is something a partner actually got wrong, or
 that we got wrong answering them. Ordered by what would have prevented the most.
-
-1. **State that the `role` claim is a partner-visible CONTRACT.** The claim
-   carries `users.role` verbatim (`issuer/internal/tokens/tokens.go:52`), and
-   partners key their own authorization off that string — a partner's GoFr RBAC
-   reads `jwtClaimPath: "role"` against their own catalog. The guide never says
-   this, so a partner cannot know a role rename is a breaking change for them.
-   **Say it, and say the corollary**: do NOT key product authorization off the
-   RealmID role name; that is what ADR-097 `scope` is for. ADR-040 recorded this
-   coupling years ago and the guide never carried it forward.
 
 2. **Document the scoped-token CUTOVER, not just the mint.** §4.2 says how to
    ask for a scope; nothing says how to adopt one on a running system. Needs:
@@ -162,7 +152,6 @@ in the same repo.
 
 - [ ] **ts: the direct-call lock bound does not cancel the issuer call (critic, 2026-10-16).** `HttpClient` takes no `AbortSignal`, so at the 10s bound the per-session lock is released while the issuer call may still be in flight; Go cancels it. A rotation that lands late is still stored, but a waiter can mint on the old token in that window. Thread an `AbortSignal` through `ts/src/http.ts` and the lock path.
 - [ ] **go/ts/java: the `token\0` outcome fingerprint can collide with a crafted middleware refresh (critic, 2026-10-16).** A middleware refresh with `tenant_id:"token"` and matching `custom_claims` produces the same fingerprint string; self-session only, ends in a 500 (`ts/src/middleware.ts` `o.mint!`). Prefix the two namespaces so they cannot meet.
-- [ ] **ts JWKS fetch has no timeout:** a hung JWKS endpoint holds every ts verify waiting on the shared fetch (SPEC §2 states it); decide a bound (go caps 30 s, java 5 s) — `ts/src/verifier.ts`.
 - [ ] **java `AuthClient.tokenLocked` stores refresh outcomes without `Retry-After`,** so the SDK token API (not the middleware route) drops it — `java/src/main/java/dev/realmid/sdk/auth/AuthClient.java`.
 - [ ] **ts/java: no test pins that the SDK's own JWKS fetch failure does not relay `Retry-After`** (go has one) — `ts/test`, `java/src/test`.
 
@@ -276,20 +265,6 @@ in the same repo.
       tag push would publish it. Move it to a throwaway clone (with `git rev-parse --local-env-vars` scrubbed, as
       `scripts/git-env-leak.test.sh` checks for the other self-tests). Found 2026-12-01, after the self-test GIT_DIR
       leak fixed in 2036b7a.
-- [ ] CI `TypeScript (tsc + node --test)` job (`.github/workflows/ci.yml`, `timeout-minutes: 10`) runs
-      at the cap: 9m47s at `d363fb9`, then cancelled at 10m16s inside the dudect step at `f43a5f2`
-      (run 41120371487, 2026-10-30; a re-run was needed before `ts-v0.58.0`). Split dudect into its own
-      job or raise the cap to 15. Hit again 2026-11-03: publish-npm run 41593002483 attempt 1 (`ts-v0.60.0`).
-      TS dudect THRESHOLD flake too (not the cap): `ctExp max|t| = 32.18 >= 10` on publish-npm run
-      41642805034 attempt 1 (`ts-v0.61.0`, 2026-11-03; ctexp.ts untouched since 744c255; leaky control
-      5412); attempt 2 green. Same fix family as the Java item below (repeat-and-take-min, or CI-only).
-      `ts-v0.62.0` (2026-11-04) hit BOTH on one run, publish-npm 41827097996: attempt 1 cancelled in dudect,
-      attempt 2 threshold `max|t|=13.12`, attempt 3 cancelled at the cap (10m08s); npm still 0.61.0. A fix on
-      main does not reach a re-run of an existing tag (the run uses the tag's workflow file).
-      Hit again 2026-11-05 on main CI (not publish) at `762f721`, run 41877824379 attempt 1: threshold
-      `ctExp max|t|=17.35 >= 10` (leaky control 3588); it blocked `release.py` (ship exit 14) before `go/v0.76.0`.
-      Hit again 2026-12-02/03 on `ts-v0.67.0` publish-npm: max|t| 15.31 and 16.79 vs 2.92 on identical code
-      (green re-run 47026199859). Options unchanged: retry-on-fail or a higher N; never a raised limit without the owner.
 
 - [ ] Java dudect `CtExpDudectTest.ctExpIsConstantTime` (limit `max|t| < 10`) is a release-blocking
       FLAKE on hosted runners: the same commit `d1d68b0` scored 1.28 (CI run 41316226067) and 11.19
@@ -482,12 +457,10 @@ module hash and demands a version bump (see the note at the top of this file).
   survives revocation, and it looks fine until the day it does not.
 
 - [ ] `ts/src/rotation.ts` (`splitExponent`, :38-46) — d_ri is drawn from `[0, lambda)` with no zero redraw; SPEC §14.14 wants uniform `[1, lambda)` and a redraw on a zero half. Held back (a constant-time measurement is queued against that file); also expose the pure split so check 1 can run in ts.
-- [ ] `ts/src/auth.ts`, `java/src/main/java/dev/realmid/sdk/auth/MfaVerifyOtpRequest.java` — `mfaVerifyOtp` has no `onBehalfOfIp` (Go `MFAVerifyOTPRequest` does); a direct OTP-MFA verify from a partner server shares its per-IP bucket on the issuer.
+- [ ] `java/src/main/java/dev/realmid/sdk/auth/MfaVerifyOtpRequest.java` — `mfaVerifyOtp` has no `onBehalfOfIp` (Go `MFAVerifyOTPRequest` and ts have it, ts since 2026-12-11); a direct OTP-MFA verify from a partner server shares its per-IP bucket on the issuer.
 - [ ] `SPEC.md` §10.2 is silent on a negative or non-finite `maxAgeSeconds` (`mfaDefaultMaxAgeSeconds` and a rule's `maxAgeSeconds`). ts refuses NaN and ±Infinity at construction (`ts/src/middleware.ts`) but nothing refuses a negative value, and the test `SPEC10_2 a non-finite or negative maxAge is refused at construction` (`ts/src/middleware-spec-rules.test.ts`) names negatives it does not check. A rule is needed in the spec for all three languages (refuse at construction, or define a negative as 0), then the code and a test per language.
-- [ ] `ts/src/middleware.ts` — `onAuthFailure` is called without the `stage` argument that `SPEC.md` §10.5 requires (pre-existing); pass it and add a test.
+- [ ] `ts/src/middleware.ts` — `onAuthFailure` now gets the `stage` for the `origin` and `verify` failures only; the login/refresh/mfa-verify/logout handlers (`handleLogin` etc.) never call the hook, though `SPEC.md` §10.5 lists the `before_login`, `login`, `refresh`, `mfa_verify`, `on_success` stages. Route their failures through `respondAuthFailure` with the stage and add a test per stage.
 - [ ] `web/packages/core/src/realm.ts` — `mfa.recover` / `mfa.verify` with no pending challenge throw `RealmError("mfa_failed", "no challenge pending")` (SPEC 4.3b) with status 0, which the SPEC does not state. Decide the status and state it in SPEC 4.3a/4.3b.
 - [ ] `web/packages/core/src/types.ts` — the `RealmError` `ErrorCode` union has no `mfa_too_many_fails`: the server code arrives as `rate_limited` with `details.server_code`. Type it.
 - [ ] `ts/tsconfig.test.json` — 33 ts test files are excluded from the test typecheck because of existing type errors; fix them, then drop the exclude list.
-- [ ] `web/packages/admin/CHANGELOG.md`, `CHANGELOG.md` — the `0.29.0` and `0.30.0` headings name versions never published to npm (0.30.1 carries them); mark them "not published; shipped in 0.30.1".
-- [ ] `ts/src/r9-contacts.test.ts`, `ts/tsconfig.test.json` — the test filename carries a private id; rename it by what it tests.
 - [ ] `CHANGELOG.md` — confirm it records the burned `go/v0.57.0` tag and the `go 0.58.1` never-tagged entry (from memory review 2026-12-09)

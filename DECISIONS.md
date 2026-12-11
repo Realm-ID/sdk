@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-204 entries total — 149 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+205 entries total — 150 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-11 — ts/web/docs TODO batch: JWKS timeout, onAuthFailure stage, mfaVerifyOtp IP, sibling lock, doc fixes](#2026-12-11--tswebdocs-todo-batch-jwks-timeout-onauthfailure-stage-mfaverifyotp-ip-sibling-lock-doc-fixes)
 - [2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check](#2026-12-10--adopt-reusable-workflows-v690-f-052f-055-re-vendor-preflight-enforce-the-caches-check)
 - [2026-12-09 — TS dudect timing test: fail only when every independent attempt leaks (flaky test fix)](#2026-12-09--ts-dudect-timing-test-fail-only-when-every-independent-attempt-leaks-flaky-test-fix)
 - [2026-12-06 — `<DeviceApproval/>` shows a cancelled-passkey note (owner ruling, web-react 0.7.2)](#2026-12-06--deviceapproval-shows-a-cancelled-passkey-note-owner-ruling-web-react-072)
@@ -216,6 +217,21 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-11 — ts/web/docs TODO batch: JWKS timeout, onAuthFailure stage, mfaVerifyOtp IP, sibling lock, doc fixes
+
+**Context.** Owner 2026-12-11: "take up all the Do Now items". The ts/web/docs batch of the sdk TODO, each item re-verified live first.
+
+**Decision / fixes (each with its RCA).**
+
+- **ts JWKS fetch had no timeout.** Symptom: a hung JWKS endpoint held every ts verify waiting on the shared fetch. Root cause: `Verifier.fetchJwks` called `fetchImpl(url)` with no signal or deadline, and SPEC §2 documented that as the caller's problem. Why not caught: no test fed a never-answering fetch. Fix: `jwksTimeoutMs` (default 5000, java's bound) aborts the request and races the wait, so a fetch that ignores the signal also ends; fails `jwks_fetch_failed`. SPEC §2 now says so. Prevention: `verifier-jwks-failure.test.ts` hang test. The bound is 5 s not go's 30 s because java is the closest peer (a blocking verify path) and the shared fetch gates every request.
+- **`onAuthFailure` was called without `stage` (SPEC §10.5).** Root cause: `respondAuthFailure` had no stage parameter; the hook type had two arguments. Not caught: the observe-only tests assert the hook ran, not what it was given. Fix: optional third argument `stage` (`AuthFailureStage`), `origin` for the origin guard, `verify` for the bearer paths. Backwards compatible. NOT fixed, kept open in TODO: the login/refresh/mfa-verify handlers never call the hook at all. Prevention: stage test.
+- **ts `mfaVerifyOtp` dropped `onBehalfOfIp`.** Root cause: the wrapper listed its fields by hand and omitted the one `mfaVerify` accepts, so a partner's direct OTP verify shared the issuer's per-IP bucket. Not caught: no test on the wrapper's header. Fix: pass it through; test asserts the header present and absent. Java half stays open.
+- **sdk-40 (ts dudect cap/flake) was already fixed**: job cap 15 min at `.github/workflows/ci.yml:202`, fail-only-if-all-3-attempts-leak in `ts/src/ctexp.dudect.ts`, entry 2026-12-09 above. Only its header comment still said "10 min"; corrected. Closed.
+- **Docs.** Partner guide now states the `role` claim is a contract and not to key product authorization off it. `SPEC.md` bridge sentence no longer conditional on `require_bff_login` (flag removed, ADR-088; closes the issuer TODO item). web-admin `0.29.0`/`0.30.0` changelog headings marked not published (checked: `npm view` lists `0.28.0` then `0.30.1`).
+- **Test file with a private id in its name** renamed `contacts-proof.test.ts` (public repo).
+- **Siblings typechecked against a published `@realm-id/web`.** Root cause: admin/firebase/google devDependency ranges stopped at `^0.8.0`, so npm installed nested registry copies instead of linking `packages/core`. Not caught: green CI either way. Fix: devDependency `^0.16.0` (as bff-realmid/react) and the lockfile regenerated, no nested copies. Prevention: grep the lock for `packages/*/node_modules/@realm-id/web`.
+- **Not built: `mfa_too_many_fails` in the `ErrorCode` union** (registering it moves it off `details.server_code` for callers branching on it, SPEC §3.3): owner questions in the plan draft `.scratch/plan-sdk-69.md`, item stays open.
 
 ## 2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check
 
