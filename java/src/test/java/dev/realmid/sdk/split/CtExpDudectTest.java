@@ -22,8 +22,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * Noise: on a shared CI host one run can read max|t| >> 10 on identical code (1.28 and 11.19 on one commit).
  * The verdict is therefore the MINIMUM over up to DUDECT_RUNS (default 3) independent measurements, stopping at
  * the first under the limit (dudect's own advice for noisy hosts). A real data-dependent leak is in EVERY run,
- * so the minimum stays high; a scheduling spike is in one. The positive control uses the same aggregation, so
- * it proves the aggregation still shows a leak.
+ * so the minimum stays high; a scheduling spike is in one. The positive control is ONE run: the leak scores
+ * ~1900 against a limit of 10, so noise cannot hide it, and extra control runs would only add job time (the
+ * Java CI job has a 15 minute cap; `gradle dudect` took 6m49s with the control at 3 runs).
  */
 @Tag("dudect")
 class CtExpDudectTest {
@@ -117,7 +118,7 @@ class CtExpDudectTest {
 
     @Test
     void harnessDetectsLeak() {
-        double got = minOverRuns(CtExpDudectTest::leaky, env("DUDECT_N", 3000), env("DUDECT_RUNS", 3), 10);
+        double got = measure(CtExpDudectTest::leaky, env("DUDECT_N", 3000));
         System.out.printf("DUDECT positive control (leaky square-and-multiply): max|t|=%.1f%n", got);
         assertTrue(got >= 10, "harness is blind: leaky control gave max|t|=" + got + "; the verdict would be vacuous");
     }

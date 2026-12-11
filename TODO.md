@@ -252,13 +252,28 @@ in the same repo.
 
 ## Drift gates and test infra
 
+- [ ] `scripts/pre-push.test.sh`, `scripts/git-env-leak.test.sh` — integration_pending. The tag cases (`go/v9.9.9`,
+      `ts-v9.9.9`, `web-v9.9.9`) now run in a throwaway clone under `.scratch/` with `git rev-parse --local-env-vars`
+      scrubbed (commit 53fbf6b; cases 1, 2, 3, 5 pass on the host 2026-12-11). Left: (a) case 4 (a branch push runs
+      `make check` on the real tree) has not passed since the edit, because the do-now worktree has no sibling
+      `issuer/docs/swagger.yaml` and no `mcp/node_modules`; run `make self-test` from the full checkout;
+      (b) `git-env-leak.test.sh` still covers only changelog-hygiene and tag-hygiene, so add a `leak_case` for
+      `pre-push.test.sh` proving the scrub. Not part of `make check`; only `make self-test` runs it.
+- [ ] `ts/src/middleware.ts:923`, `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java:543-546` — the
+      hook-wording leak go fixed in 0b6c41d is still live: ts sends `message: (err as Error).message` for any
+      non-RealmError, java relays `e.getMessage()` of a `ProductRolesException` / `ScopesException` / hook error
+      as the `server_error` message. Fix: a fixed message with the original kept as the cause/log only, and a
+      test asserting no hook text reaches the body. Wording is also an open owner question
+      (`OPEN-QUESTIONS.md` § Partner handler and hook error text reaches the SPA body); go chose the conservative
+      default. Go's `RealmError.Error()` for every non-RealmError failure now reads `realmid: server_error:
+      authentication could not be completed`; `OnAuthFailure` receives that, the original is on `Unwrap`.
 - [ ] CI `TypeScript (tsc + node --test)` job (`.github/workflows/ci.yml`, `timeout-minutes: 10`) runs
       at the cap: 9m47s at `d363fb9`, then cancelled at 10m16s inside the dudect step at `f43a5f2`
       (run 41120371487, 2026-10-30; a re-run was needed before `ts-v0.58.0`). Split dudect into its own
       job or raise the cap to 15. Hit again 2026-11-03: publish-npm run 41593002483 attempt 1 (`ts-v0.60.0`).
       TS dudect THRESHOLD flake too (not the cap): `ctExp max|t| = 32.18 >= 10` on publish-npm run
       41642805034 attempt 1 (`ts-v0.61.0`, 2026-11-03; ctexp.ts untouched since 744c255; leaky control
-      5412); attempt 2 green. Same fix family as the Java item below (repeat-and-take-min, or CI-only).
+      5412); attempt 2 green. Same fix family as the closed Java dudect item (repeat-and-take-min; see TODO-ARCHIVE.md).
       `ts-v0.62.0` (2026-11-04) hit BOTH on one run, publish-npm 41827097996: attempt 1 cancelled in dudect,
       attempt 2 threshold `max|t|=13.12`, attempt 3 cancelled at the cap (10m08s); npm still 0.61.0. A fix on
       main does not reach a re-run of an existing tag (the run uses the tag's workflow file).
@@ -394,7 +409,7 @@ in the same repo.
       indentation reader would risk inventing drift rather than finding it.
       *(Filed 2026-09-06, W1-B.)*
 
-- [ ] `java/src/main/java/dev/realmid/sdk/integrations/IntegrationsClient.java` — `mintToken` still POSTs `grant_type=integration_installation` with an `rk_live_` key to `/auth/login`, which R34 removed; the replacement is the pass mint (`POST /integrations/installations/{id}/pass`, platform token, no actor) then the pass in `X-User-Token` to `POST /auth/token`, a two-call two-realm change; Go has the same gap (the `go/integrations.go` line under Go SDK only), so this is the java half (split-signing S7b)
+- [ ] `java/src/main/java/dev/realmid/sdk/integrations/IntegrationsClient.java` — `mintToken` still POSTs `grant_type=integration_installation` with an `rk_live_` key to `/auth/login`, which R34 removed; the replacement is the pass mint (`POST /integrations/installations/{id}/pass`, platform token, no actor) then the pass in `X-User-Token` to `POST /auth/token`, a two-call two-realm change; Go has the same gap (the `go/integrations.go` line under Go SDK only), so this is the java half (split-signing S7b) Plan draft with 4 owner questions: `plans/2026-12-11-sdk-54-61-integration-install-pass.md`.
 - [ ] `java/src/test/java/dev/realmid/sdk/FakeServer.java` — R44 login-echo shim answers an unstubbed user mint at /auth/token with the last login 200; replace with explicit /auth/token stubs in the ~20 legacy login tests (test-quality, accepted 2026-10-28)
 
 ## Tracked privately
@@ -415,7 +430,7 @@ module hash and demands a version bump (see the note at the top of this file).
 - [ ] `.githooks/pre-push` release-check + root `scripts/release.py` — no rule for the nested-module tag forms `go/secrets/gsm/v*` and `go/secrets/redis/v*`. `go/secrets/gsm/v0.1.0` (2026-11-01, first tag) was cut by hand with `git tag -a` and pushed UNGATED (pre-push: "has no release-check rule — NOT gated"); release.py refuses the form. Add a gate (changelog entry + module builds with no `replace` resolved) and teach release.py the form. `go/secrets/redis` is still untagged. Also `.github/workflows/verify-go-release.yml` fires on every `go/**` tag and compares the CORE `realmid.Version` against the nested tag: run 41317385041 went red on `go/secrets/gsm/v0.1.0` ("realmid.Version=0.72.0 does not match tag"), and `release_verify.py` then reports go/v0.72.0's `ship-ci` as FAIL. Exclude or handle nested-module tags there.
 
 - [ ] `go/trust.go` — SPEC §14.6/§14.7/§14.5/§14.9 items Go lacks (S5c did not build them, SPEC names are proposals): `(*Realm).SplitReady(ctx)` startup handshake + readiness after every reload; metrics hooks `realmid_cosign_total` / `realmid_share_load_total`; `rotation_due` on the env source; `PublicKeyList` + `NewPublicKeySource` (verify-only services); `ShareWatcher` hook for pub/sub add-ons; `KEKRing` (`REALM_ID_SHARE_KEK` parsing, multi-KEK write-back); unpinned-kid log should name the key FINGERPRINT, not the kid (trust.go still logs the kid); a unit that gives ts/java the same pilot before S6/S7 green
-- [ ] `go/integrations.go` — `IntegrationsClient.MintToken` still POSTs `grant_type=integration_installation` to `/auth/login`, which R34 removed; the replacement is `POST /integrations/installations/{id}/pass` (platform token, no actor) then the pass in `X-User-Token` to `POST /auth/token`; no Go method exists for the pass mint (split-signing S5b)
+- [ ] `go/integrations.go` — `IntegrationsClient.MintToken` still POSTs `grant_type=integration_installation` to `/auth/login`, which R34 removed; the replacement is `POST /integrations/installations/{id}/pass` (platform token, no actor) then the pass in `X-User-Token` to `POST /auth/token`; no Go method exists for the pass mint (split-signing S5b) Plan draft with 4 owner questions: `plans/2026-12-11-sdk-54-61-integration-install-pass.md`.
 - [ ] `go/` — split-signing G16 startup handshake, `realmid_cosign_total` / `realmid_share_load_total` metrics (SPEC 14.6/14.7) and the integration-handler registration canary are not built; no red test covers them (split-signing S5b)
 
 

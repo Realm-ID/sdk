@@ -5400,7 +5400,7 @@ Wraps `POST /auth/login` with `grant_type=otp` (ADR-071 §4; formerly
 `otp_internal`). Optional `deliveryMode` (`view_bff`) selects OTP
 delivery. Realm precondition: `otp_login_enabled = true`.
 
-Request: `{ identifier, presented, tenantId? }` — `identifier` is an
+Request: `{ identifier, presented, tenantId?, origin? }` — `identifier` is an
 E.164 phone or email; the server resolves it to a tenant-scoped user.
 Response: same shape as `login()`.
 

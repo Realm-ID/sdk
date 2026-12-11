@@ -642,8 +642,13 @@ Unreleased — no `java-v*` tag is cut by this work.
   (and their setters), and **`RoleCreate` / `RolePatch` lose the same two
   fields** (ADR-101 removed `required_mfa_methods` and `can_invite_roles` and
   their columns). `RoleCreate` is now
-  `(name, displayName, permissions, assignableTo)`; the 4-/5-argument
-  back-compat constructors that carried them are gone. An unknown key on a
+  `(name, displayName, permissions, assignableTo)` and `RolePatch` is now
+  `(displayName, permissions, assignableTo)`. **Silent rebinding:** the old
+  4-arg `RoleCreate(name, displayName, permissions, requiredMfaMethods)` and
+  3-arg `RolePatch(displayName, permissions, requiredMfaMethods)` have the SAME
+  signatures as the new canonical constructors, so an existing call compiles
+  with no error and now sends its last list as `assignable_to` (the server
+  answers 400). Audit every such call site by hand. An unknown key on a
   served role is still ignored on read.
 - **Role authoring is base-realm only** (ADR-101 D4): `RolesClient` create/patch
   answer `403 role_authoring_retired` for every realm but RealmID's own.

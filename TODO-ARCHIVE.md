@@ -21,11 +21,6 @@ Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TO
       *(Filed 2026-08-30.)*
 - [x] **ts + java: type the identity-providers `passkey` object (`rp_id`, `sign_in`; issuer spec 0.71.0, ADR-126 D8).** go got it in `0.81.0`; `ts/src/identity-providers.ts` and `java/.../idp/IdentityProvidersResponse.java` still drop it on a re-serialising BFF (absent = "did not say", never "off").
 - [x] `sdk/java/src/main/java/dev/realmid/sdk/Realm.java:162` pass the realm's `clock` to `new RealmInfoClient(http, realmId, true, clock)` so the 30 s discovery retry window follows the injected clock.
-- [x] `scripts/pre-push.test.sh` deliberately runs against the REAL repo and creates then deletes `ts-v9.9.9` /
-      `web-v9.9.9` tags there. If it dies between create and delete, a stray release-shaped tag stays local, and a later
-      tag push would publish it. Move it to a throwaway clone (with `git rev-parse --local-env-vars` scrubbed, as
-      `scripts/git-env-leak.test.sh` checks for the other self-tests). Found 2026-12-01, after the self-test GIT_DIR
-      leak fixed in 2036b7a.
 - [x] Java dudect `CtExpDudectTest.ctExpIsConstantTime` (limit `max|t| < 10`) is a release-blocking
       FLAKE on hosted runners: the same commit `d1d68b0` scored 1.28 (CI run 41316226067) and 11.19
       (publish-maven run 41317032442, which blocked `java-v0.56.0` until a re-run); `java-v0.55.0`
