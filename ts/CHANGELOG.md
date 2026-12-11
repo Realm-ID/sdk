@@ -4,6 +4,13 @@ All notable changes to the TypeScript SDK. Ships with a language-prefixed
 tag (`ts-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records
 cross-cutting items affecting every SDK at once.
 
+## 0.69.0 — bounded JWKS fetch, `onAuthFailure` stage, `mfaVerifyOtp` on-behalf-of IP (2026-12-11)
+
+Root `../CHANGELOG.md` carries the entry.
+- Changed: the JWKS fetch is bounded by the new `Verifier` option `jwksTimeoutMs` (default 5000); a hung endpoint now fails `jwks_fetch_failed` with "timed out" instead of holding every verify.
+- Added: `onAuthFailure` receives an optional third argument `stage` (`AuthFailureStage`: `origin` or `verify`, SPEC §10.5).
+- Added: `mfaVerifyOtp` accepts `onBehalfOfIp` and sends it as `X-On-Behalf-Of-IP`.
+
 ## 0.68.0 — `tenant_mismatch` registered (SPEC §3.1; owner ruling A) (2026-12-04)
 
 Combined release with go `0.82.0` and java `0.65.0`; root `../CHANGELOG.md` carries the entry.

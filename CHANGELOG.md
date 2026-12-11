@@ -4,9 +4,7 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
-## Unreleased
-
-### ts
+## ts `0.69.0` — bounded JWKS fetch, `onAuthFailure` stage, `mfaVerifyOtp` on-behalf-of IP (2026-12-11)
 
 - Changed: the JWKS fetch is now bounded. A fetch or a response body that does not finish within `jwksTimeoutMs` (new `Verifier` option, default 5000, must be a positive number) fails `jwks_fetch_failed` with a "timed out" message; before, a hung JWKS endpoint held every verify forever. Same bound as java (SPEC §2).
 - Added: `onAuthFailure` receives an optional third argument `stage` (type `AuthFailureStage` in `middleware.ts`): `origin` for the origin guard, `verify` for bearer verification (SPEC §10.5). The login, refresh, mfa-verify and logout handlers still do not call the hook (open in `TODO.md`).
