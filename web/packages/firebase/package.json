@@ -25,7 +25,7 @@
     "firebase": ">=10"
   },
   "devDependencies": {
-    "@realm-id/web": "^0.4.0 || ^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0",
+    "@realm-id/web": "^0.16.0",
     "firebase": "^12.0.0",
     "typescript": "^5.5.0"
   },
