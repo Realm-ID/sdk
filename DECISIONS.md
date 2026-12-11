@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-206 entries total — 151 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+207 entries total — 152 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-11 — TS dudect retry budget could never fit a second attempt (flaky test fix, ts-v0.69.0 publish)](#2026-12-11--ts-dudect-retry-budget-could-never-fit-a-second-attempt-flaky-test-fix-ts-v0690-publish)
 - [2026-12-11 — ts/web/docs TODO batch: JWKS timeout, onAuthFailure stage, mfaVerifyOtp IP, sibling lock, doc fixes](#2026-12-11--tswebdocs-todo-batch-jwks-timeout-onauthfailure-stage-mfaverifyotp-ip-sibling-lock-doc-fixes)
 - [2026-12-11 — do-now batch sdk-goj: hook-message change reversed, Realm clock wiring, java dudect, pre-push self-test clone, passkey typing, doc fixes](#2026-12-11--do-now-batch-sdk-goj-hook-message-change-reversed-realm-clock-wiring-java-dudect-pre-push-self-test-clone-passkey-typing-doc-fixes)
 - [2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check](#2026-12-10--adopt-reusable-workflows-v690-f-052f-055-re-vendor-preflight-enforce-the-caches-check)
@@ -218,6 +219,15 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-11 — TS dudect retry budget could never fit a second attempt (flaky test fix, ts-v0.69.0 publish)
+
+**RCA (bug fix, flaky test).**
+- *Symptom:* the `ts-v0.69.0` publish-npm run `48747368639` failed on `npm run dudect`: `ctExp max|t| >= 10 in all 1 independent attempts [11.64]`, then `attempt 2 skipped: time budget spent`. The leaky control reached 3657. npm never saw 0.69.0.
+- *Root cause:* the 2026-12-09 fix retries up to 3 times but stops once `DUDECT_BUDGET_S` (420) is spent, measured from the first attempt. One attempt is 2 × 1500 calls at ~140 ms on the CI runner, about 420 s, so attempt 1 always spent the whole budget and the guard was single-shot in CI. The 15-min job cap left no room for a second attempt either.
+- *Why it wasn't caught:* the 12-09 evidence was 12 local Docker runs, where one attempt is far faster than 420 s, and every CI run since passed on its first attempt, so the retry path never ran where it mattered. Nothing checked that the budget covers more than one attempt.
+- *Fix:* `DUDECT_BUDGET_S` default 420 → 1200 and the TS job's `timeout-minutes` 15 → 30, so three attempts (~21 min worst case) fit. N and the limit are unchanged, so sensitivity is unchanged; a passing run still takes ~9 min. `ts-v0.69.0` is re-cut on the fixed commit (safe: the publisher refused before npm saw the version).
+- *Prevention:* the script header and the `ci.yml` comment both state the rule (the budget must exceed two attempts at CI speed) and cite this entry.
 
 ## 2026-12-11 — ts/web/docs TODO batch: JWKS timeout, onAuthFailure stage, mfaVerifyOtp IP, sibling lock, doc fixes
 

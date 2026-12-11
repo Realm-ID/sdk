@@ -199,7 +199,10 @@ jobs:
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',ts,') }}
     name: TypeScript (tsc + node --test)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30, not 15: one ctExp dudect attempt is ~420s on this runner (2 x 1500 calls x ~140ms), so
+    # the 3-attempt flake guard (DUDECT_BUDGET_S=1200) needs ~21 min in the worst case. A pass
+    # still finishes in ~9 min. sdk DECISIONS 2026-12-11.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ts

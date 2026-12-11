@@ -12,8 +12,10 @@
  * does not. ctExp therefore FAILS only if all DUDECT_ATTEMPTS (default 3) independent measurements
  * reach the limit; the first one under it passes. The leaky control is measured once and must reach
  * the limit (it reaches thousands), so a harness that cannot see a leak still fails as vacuous.
- * DUDECT_BUDGET_S (default 420) stops retrying so the job cap (15 min in ci.yml) is not outrun;
- * a spent budget counts as a failed attempt, never a pass.
+ * DUDECT_BUDGET_S (default 1200) stops retrying so the job cap (30 min in ci.yml) is not outrun;
+ * a spent budget counts as a failed attempt, never a pass. It must exceed TWO attempts (~420s each
+ * on the CI runner): at 420 the first attempt spent it and the guard never retried (ts-v0.69.0
+ * publish, |t|=11.64, sdk DECISIONS 2026-12-11).
  */
 import { randomBytes } from "node:crypto";
 import { ctExp } from "./ctexp.js";
@@ -96,7 +98,7 @@ function maxT(name: string, fn: Fn): number {
 
 const control = maxT("control (leaky square-and-multiply)", (e) => nativeExp(base, toBig(e), modulus));
 const ATTEMPTS = Number(process.env["DUDECT_ATTEMPTS"] ?? 3);
-const BUDGET_MS = Number(process.env["DUDECT_BUDGET_S"] ?? 420) * 1000;
+const BUDGET_MS = Number(process.env["DUDECT_BUDGET_S"] ?? 1200) * 1000;
 const started = Date.now();
 const tries: number[] = [];
 let ladder = Infinity;
