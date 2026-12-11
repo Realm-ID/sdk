@@ -4,6 +4,14 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
+## Unreleased
+
+### ts
+
+- Changed: the JWKS fetch is now bounded. A fetch or a response body that does not finish within `jwksTimeoutMs` (new `Verifier` option, default 5000, must be a positive number) fails `jwks_fetch_failed` with a "timed out" message; before, a hung JWKS endpoint held every verify forever. Same bound as java (SPEC §2).
+- Added: `onAuthFailure` receives an optional third argument `stage` (type `AuthFailureStage` in `middleware.ts`): `origin` for the origin guard, `verify` for bearer verification (SPEC §10.5). The login, refresh, mfa-verify and logout handlers still do not call the hook (open in `TODO.md`).
+- Added: `mfaVerifyOtp` accepts `onBehalfOfIp` and sends it as `X-On-Behalf-Of-IP`, as go's `MFAVerifyOTPRequest` does. java still lacks it (open in `TODO.md`).
+
 ## go `0.82.0` · ts `0.68.0` · java `0.65.0` — `tenant_mismatch` registered (SPEC §3.1; owner ruling A) (2026-12-04)
 
 - Added: `tenant_mismatch` is now a REGISTERED code (SPEC §3.1 amendment 2026-12-03, owner ruling A; BFF-only: the RealmID BFF answers 400 on `POST /auth/mfa/enroll/passkey/options` when `tenant_id` is not the session's org; the issuer never sends it). BEHAVIOURAL CHANGE: it now arrives on `Code` instead of `details.server_code` (an older SDK saw `bad_request` + `details.server_code: "tenant_mismatch"`), so any caller reading `details.server_code` for it must read `code` instead. `missing_tenant_id` stays unregistered. Go `ErrCodeTenantMismatch` (const + `knownCodes`), ts `"tenant_mismatch"` (union + `KNOWN_CODES`), java `ErrorCode.TENANT_MISMATCH`. `scripts/taxonomy-parity.py` now also checks the `@realm-id/web` ErrorCode union is a subset of ts (browser-only allow-list).

@@ -112,6 +112,9 @@ export class Verifier {
     this.fetchImpl = cfg.fetch ?? globalThis.fetch.bind(globalThis);
     this.cacheTtlMs = cfg.cacheTtlMs ?? 10 * 60 * 1000;
     this.jwksTimeoutMs = cfg.jwksTimeoutMs ?? 5_000;
+    if (!Number.isFinite(this.jwksTimeoutMs) || this.jwksTimeoutMs <= 0) {
+      throw new Error("realmid: jwksTimeoutMs must be a positive number");
+    }
     this.leewaySeconds = cfg.leewaySeconds ?? 30;
     this.now = cfg.now ?? (() => new Date());
     this.logger = cfg.logger ?? NOOP_LOGGER;
@@ -318,35 +321,43 @@ export class Verifier {
     let resp: Response;
     // Bound the shared fetch: a hung JWKS endpoint would otherwise hold every verify waiting on it.
     // The abort signal cancels a fetch that honours it; the race ends the wait for one that does not.
+    // The same deadline covers the body read: headers followed by a stalled body must not hold verifies either.
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        ctl.abort();
+        reject(new Error(`timed out after ${this.jwksTimeoutMs}ms`));
+      }, this.jwksTimeoutMs);
+    });
+    deadline.catch(() => {}); // a deadline that fires after the work settled has no listener
     try {
-      const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          ctl.abort();
-          reject(new Error(`timed out after ${this.jwksTimeoutMs}ms`));
-        }, this.jwksTimeoutMs);
-      });
-      resp = await Promise.race([this.fetchImpl(url, { signal: ctl.signal }), deadline]);
-    } catch (e) {
-      throw new RealmError({
-        code: "jwks_fetch_failed",
-        message: `jwks fetch network error: ${(e as Error).message}`,
-        cause: e,
-      });
+      try {
+        resp = await Promise.race([this.fetchImpl(url, { signal: ctl.signal }), deadline]);
+      } catch (e) {
+        throw new RealmError({
+          code: "jwks_fetch_failed",
+          message: `jwks fetch network error: ${(e as Error).message}`,
+          cause: e,
+        });
+      }
+      if (!resp.ok) {
+        throw rerr("jwks_fetch_failed", `jwks fetch returned ${resp.status}`);
+      }
+      return await this.decodeJwks(resp, deadline);
     } finally {
       clearTimeout(timer);
     }
-    if (!resp.ok) {
-      throw rerr("jwks_fetch_failed", `jwks fetch returned ${resp.status}`);
-    }
+  }
+
+  private async decodeJwks(resp: Response, deadline: Promise<never>): Promise<Map<string, CryptoKey>> {
     // Any failure past the status check is the same error as a failed fetch, and one bad key
     // fails the whole set (as in go and java).
     const bad = (what: string, cause: unknown) =>
       new RealmError({ code: "jwks_fetch_failed", message: `${what}: ${(cause as Error)?.message ?? cause}`, cause });
     let doc: { keys?: JWK[] } | null;
     try {
-      doc = (await resp.json()) as { keys?: JWK[] } | null;
+      doc = (await Promise.race([resp.json(), deadline])) as { keys?: JWK[] } | null;
     } catch (e) {
       throw bad("decode jwks", e);
     }

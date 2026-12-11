@@ -276,7 +276,8 @@ most **once per 5 seconds per realm**:
   `0.79.0`). java's JWKS request has a 5-second timeout. ts bounds the JWKS
   fetch at 5 seconds too (`jwksTimeoutMs`, default 5000): it aborts the request
   and fails `jwks_fetch_failed` (message "timed out"), and the wait ends even
-  when a custom `fetch` ignores the abort signal.
+  when a custom `fetch` ignores the abort signal. The same deadline covers the
+  response body, so headers followed by a stalled body also fail it.
 
 ## 3. Errors
 

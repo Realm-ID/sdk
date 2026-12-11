@@ -49,6 +49,10 @@ this is the SDK-side work.
 
 ## Web-package test infra
 
+- [ ] **Nothing guards against nested `packages/*/node_modules/@realm-id/web` lock entries coming back.** The sibling devDependency ranges are now `^0.16.0`, but a core minor bump (0.17.0 does not satisfy `^0.16.0`) makes npm nest a registry copy again and siblings typecheck against it silently. Add a CI/preflight check on `web/package-lock.json` (or widen the ranges). Found in review of the 2026-12-11 sdk-5 fix.
+- [ ] **ts: `createRealm` does not pass `jwksTimeoutMs` to its `Verifier`** (`ts/src/realm.ts` ~:398-423); only a directly constructed `Verifier` can tune the 5 s bound. Add the option and a test.
+- [ ] **ts: `onAuthFailure` takes `stage` as a third positional argument, SPEC §10.5 shows it on the event** (`ts/src/middleware.ts`, `SPEC.md` §10.5). Decide the shape when the handler stages are routed through the hook.
+
 
 - [ ] **`web/packages/firebase/` + `web/packages/react/` are untested**
   (`google/` was backfilled 2026-06-03 with 12 tests). `firebase` statically

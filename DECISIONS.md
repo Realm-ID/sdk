@@ -231,7 +231,8 @@ Newest first.
 - **Docs.** Partner guide now states the `role` claim is a contract and not to key product authorization off it. `SPEC.md` bridge sentence no longer conditional on `require_bff_login` (flag removed, ADR-088; closes the issuer TODO item). web-admin `0.29.0`/`0.30.0` changelog headings marked not published (checked: `npm view` lists `0.28.0` then `0.30.1`).
 - **Test file with a private id in its name** renamed `contacts-proof.test.ts` (public repo).
 - **Siblings typechecked against a published `@realm-id/web`.** Root cause: admin/firebase/google devDependency ranges stopped at `^0.8.0`, so npm installed nested registry copies instead of linking `packages/core`. Not caught: green CI either way. Fix: devDependency `^0.16.0` (as bff-realmid/react) and the lockfile regenerated, no nested copies. Prevention: grep the lock for `packages/*/node_modules/@realm-id/web`.
-- **Not built: `mfa_too_many_fails` in the `ErrorCode` union** (registering it moves it off `details.server_code` for callers branching on it, SPEC §3.3): owner questions in the plan draft `.scratch/plan-sdk-69.md`, item stays open.
+- **Review fix-up (JWKS body, web gate).** The first 5 s bound ended at the response headers; a body that stalled after `200` still hung every verify. Fix: one deadline now covers fetch and `resp.json()`, `jwksTimeoutMs` must be a positive number, red test with a never-ending body stream. The sibling-devDependency change ran the CI-faithful web gate on the host (ts build, `npm ci`, core build, typecheck, tests: rc 0, 481 tests). Prevention gap filed in `TODO.md`.
+- **Not built: `mfa_too_many_fails` in the `ErrorCode` union** (registering it moves it off `details.server_code` for callers branching on it, SPEC §3.3): owner questions filed in `OPEN-QUESTIONS.md` § "Type `mfa_too_many_fails`", item stays open.
 
 ## 2026-12-10 — Adopt reusable-workflows v6.9.0 (F-052..F-055): re-vendor preflight, enforce the caches check
 

@@ -79,6 +79,16 @@ test("verify: a JWKS fetch that never answers fails jwks_fetch_failed after jwks
   await assert.rejects(v.verify(tok), (e: unknown) => isFetchFailed(e) && /timed out/.test((e as Error).message));
 });
 
+test("verify: a JWKS body that stalls after the headers fails jwks_fetch_failed after jwksTimeoutMs", async () => {
+  const other = await mintKey("kid-stall");
+  const fetch = (async () =>
+    new Response(new ReadableStream({ start() {} }), { status: 200 })) as unknown as typeof fetch;
+  const v = new Verifier({ realmId: REALM_ID, baseUrl: BASE_URL, audience: AUD, fetch, jwksTimeoutMs: 50 });
+  const iat = Math.floor(Date.now() / 1000);
+  const tok = await other.sign({ iss: `${BASE_URL}/${REALM_ID}`, sub: "u1", aud: AUD, iat, exp: iat + 900 });
+  await assert.rejects(v.verify(tok), (e: unknown) => isFetchFailed(e) && /timed out/.test((e as Error).message));
+});
+
 test("verify: a 200 with an empty keys array is unknown_kid", async () => {
   const other = await mintKey("kid-other");
   const fetch = (async () => new Response(JSON.stringify({ keys: [] }), { status: 200 })) as typeof fetch;

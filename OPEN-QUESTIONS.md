@@ -82,3 +82,20 @@ When a realm's cached key set passes its TTL (10 minutes by default; ts and java
 
 The trade-off, in plain words. Serving the expired set would keep signed-in users working through a short issuer blip (availability). But a key the issuer has rotated out would stay accepted until a refetch succeeds, so a leaked or retired key keeps working for as long as the blip lasts (security). Parked: not yet decided, and no code change is planned until it is.
 
+## Type `mfa_too_many_fails` in the web core `ErrorCode` union? (filed 2026-12-11, sdk-69; not built)
+
+Goal: `RealmError.code` in `web/packages/core` can be compared to `"mfa_too_many_fails"` without a cast. Not built, because registering a code is a breaking change for callers already reading it elsewhere (SPEC §3.1 registration rule, §3.3).
+
+Facts checked 2026-12-11:
+- `web/packages/core/src/errors.ts` `ErrorCode` has no `mfa_too_many_fails`.
+- The MFA calls use `classifyKeepingServerCode`, so on those routes the wire code already arrives on `code` (as a cast) today (`mfa-recover.test.ts:118-127` asserts it from `e.body`).
+- Anywhere else, a 429 with that code goes through `errorDetails`: `code` is the status class and the wire code is in `details.server_code` (SPEC §3.3).
+- SPEC §3.3 (~line 517/547): registering a code that has shipped moves it off `details.server_code` for existing callers.
+
+Owner questions:
+1. Register it (the code moves onto `code` everywhere and off `details.server_code`; a caller branching on `server_code` breaks), or only add it to the type as a documented "may arrive" literal without touching classification?
+2. Which routes can answer it today: MFA verify, recover, passkey MFA, OTP MFA? SPEC §3.1 needs a row per route.
+3. The TODO says it arrives as `rate_limited`, but `rate_limited` is not in the union either (a 429 classifies as a status-class fallback). Which is intended?
+
+Plan once answered: (1) SPEC §3.1 row plus §3.3 note, with the Retry-After relay; (2) red tests: extend `mfa-recover.test.ts` to assert `e.code === "mfa_too_many_fails"` for verify and recover, one test per other route named in Q2; (3) add to `ErrorCode` and the `Record<ErrorCode, true>` set in `errors.ts`, classify it in `classifyHttpStatus` if Q1 is "register"; (4) CHANGELOG + DECISIONS entry.
+
