@@ -116,6 +116,16 @@ in the same repo.
 
 ## Go middleware
 
+- [ ] **A partner-hook refusal still leaks hook wording into the SPA's error `message`.**
+      `go/middleware.go` `respondAuthFail` puts `err.Error()` of the wrapped chain into
+      `message` (e.g. "OnIdentityResolved refused the min…"), although code, status and
+      Details are correctly `401 server_error` (go/identity_resolved.go:192-194 says a hook
+      refusal must not look like the partner's own error). Pre-existing before go v0.66.0;
+      found by the v0.66.0 builder 2026-10-12. Fix: a fixed message for non-`*RealmError`
+      refusals, plus a test asserting no hook text reaches the body. **Pending the owner ruling
+      in `OPEN-QUESTIONS.md` § Partner handler and hook error text reaches the SPA body.** A
+      conservative attempt was tried and reversed (0b6c41d, reversed in the following commit).
+
 ## Docs
 
 > **Regrouped 2026-09-18.** This heading held **19 open items and only 3
@@ -259,14 +269,10 @@ in the same repo.
       `issuer/docs/swagger.yaml` and no `mcp/node_modules`; run `make self-test` from the full checkout;
       (b) `git-env-leak.test.sh` still covers only changelog-hygiene and tag-hygiene, so add a `leak_case` for
       `pre-push.test.sh` proving the scrub. Not part of `make check`; only `make self-test` runs it.
-- [ ] `ts/src/middleware.ts:923`, `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java:543-546` — the
-      hook-wording leak go fixed in 0b6c41d is still live: ts sends `message: (err as Error).message` for any
-      non-RealmError, java relays `e.getMessage()` of a `ProductRolesException` / `ScopesException` / hook error
-      as the `server_error` message. Fix: a fixed message with the original kept as the cause/log only, and a
-      test asserting no hook text reaches the body. Wording is also an open owner question
-      (`OPEN-QUESTIONS.md` § Partner handler and hook error text reaches the SPA body); go chose the conservative
-      default. Go's `RealmError.Error()` for every non-RealmError failure now reads `realmid: server_error:
-      authentication could not be completed`; `OnAuthFailure` receives that, the original is on `Unwrap`.
+- [ ] `ts/src/middleware.ts:923`, `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java:543-546` — ts and java put a
+      partner hook's / handler's error text into the `server_error` `message` (ts `(err as Error).message`, java
+      `e.getMessage()`), the same as go. Pending the `OPEN-QUESTIONS.md` § Partner handler and hook error text
+      reaches the SPA body ruling; do not change the wording in any language before the owner rules.
 - [ ] CI `TypeScript (tsc + node --test)` job (`.github/workflows/ci.yml`, `timeout-minutes: 10`) runs
       at the cap: 9m47s at `d363fb9`, then cancelled at 10m16s inside the dudect step at `f43a5f2`
       (run 41120371487, 2026-10-30; a re-run was needed before `ts-v0.58.0`). Split dudect into its own

@@ -4,6 +4,13 @@ All notable changes to the Java SDK. Ships with a language-prefixed tag
 (`java-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records cross-cutting
 items affecting every SDK at once.
 
+## Unreleased — passkey offer typed; `Realm` clock wiring
+
+No `java-v*` tag is cut by this work.
+
+- `IdentityProvidersResponse` gains a 6th record component `passkey` (`PasskeyOffer`: `rp_id`, `sign_in`; issuer spec 0.71.0, ADR-126 D8, parity with go 0.81.0). `null` means the server did not say, never "off", and is omitted on re-serialisation. The 5-arg, 4-arg and 3-arg constructors still compile and mean `passkey = null`; **record deconstruction patterns over `IdentityProvidersResponse` no longer compile** (arity changed again).
+- `Realm` now passes its injected clock to the discovery client, so the 30 s discovery retry window follows the injected clock.
+
 ## 0.65.0 — `tenant_mismatch` registered (SPEC §3.1; owner ruling A) (2026-12-04)
 
 Combined release with go `0.82.0` and ts `0.68.0`; root `../CHANGELOG.md` carries the entry.

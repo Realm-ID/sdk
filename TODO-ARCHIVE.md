@@ -4,13 +4,6 @@ Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TO
 
 ## Closed 2026-12-11 — do-now batch sdk-goj (fixed on branch do-now/sdk-goj; nothing released or tagged)
 
-- [x] **A partner-hook refusal still leaks hook wording into the SPA's error `message`.**
-      `go/middleware.go` `respondAuthFail` puts `err.Error()` of the wrapped chain into
-      `message` (e.g. "OnIdentityResolved refused the min…"), although code, status and
-      Details are correctly `401 server_error` (go/identity_resolved.go:192-194 says a hook
-      refusal must not look like the partner's own error). Pre-existing before go v0.66.0;
-      found by the v0.66.0 builder 2026-10-12. Fix: a fixed message for non-`*RealmError`
-      refusals, plus a test asserting no hook text reaches the body.
 - [x] `SPEC.md` §X.6 — the Go single-factor example passes `RealmID:` to `realmid.OTPLoginRequest`, which has no such field (`go/auth.go:853-858`: Identifier, Presented, Origin, TenantID); §X.4's request line says `{ realmId, … }` too. Found 2026-10-17 (ADR-116 W0 docs).
 - [x] `java/CHANGELOG.md` — `0.40.0` (the ADR-101 work: `RoleScopes`, and
       `required_mfa_methods` / `can_invite_roles` leaving `RoleObject`) had NO
