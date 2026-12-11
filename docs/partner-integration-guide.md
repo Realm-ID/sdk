@@ -211,6 +211,16 @@ means "this realm has exactly one administrator, its owner". So do **not**
 hardcode the names: `GET /platforms/{id}/roles` remains the honest way to learn
 what a realm offers.
 
+**The `role` claim is a contract with you.** The token carries the user's role
+name verbatim, so any check of yours that reads that string (an RBAC rule keyed
+on the `role` claim, a `role == "admin"` comparison, a stored role column)
+breaks if RealmID renames, removes or splits a role. Treat a change to the role
+vocabulary as a breaking change for you, and expect to be told before it ships.
+The corollary: do **not** key your product's authorization off the RealmID role
+name. That is what ADR-097 scopes are for (next section). Also do not let your
+own test doubles echo any role name back as valid: a stub issuer that accepts
+every role passes your suite for a role RealmID would refuse.
+
 ### Your product's roles live in your system
 
 They reach RealmID as **ADR-097 scopes**, and the SDK ships the map:
