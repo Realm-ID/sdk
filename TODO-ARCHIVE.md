@@ -4,7 +4,7 @@ Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TO
 
 ## Closed 2026-12-11 — ts/web/docs batch on branch `do-now/sdk-tsdocs` (see DECISIONS 2026-12-11)
 
-- [x] **Siblings typecheck against an old PUBLISHED `@realm-id/web`** — admin/firebase/google devDependency ranges raised to `^0.16.0`, nested lock entries gone.
+- [x] **Siblings typecheck against an old PUBLISHED `@realm-id/web`** — admin/firebase/google devDependency ranges raised to `^0.16.0`, nested lock entries gone. **Re-checked 2026-12-12 (the gate had run on the host only):** `/usr/bin/grep -c 'packages/[a-z-]*/node_modules/@realm-id/web' web/package-lock.json` = 0; commit `99664de` was never pushed alone (no run has that head sha), but CI run 48745707166 on `a733e12` (a descendant) ran the `Web (tsc + node --test, per package)` job: success, as did da8bd5e and d40eedf. Stays closed; the regression guard is still open in `TODO.md` (Web-package test infra).
 - [x] **Partner guide: the `role` claim is a partner-visible CONTRACT** (item 1 of the 2026-08-31 list) — stated, with the corollary, in `docs/partner-integration-guide.md`.
 - [x] **ts JWKS fetch has no timeout** — `jwksTimeoutMs`, default 5000; SPEC §2. Body stall covered, test `ts/src/verifier-jwks-failure.test.ts` ("body that stalls"); validation test added 2026-12-12.
 - [x] **CI `TypeScript` job cap and dudect threshold flake** — already fixed: `ci.yml` cap 15, retry-until-all-attempts-leak in `ts/src/ctexp.dudect.ts` (DECISIONS 2026-12-09); header comment corrected.
