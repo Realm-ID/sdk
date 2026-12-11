@@ -12,7 +12,7 @@
  * does not. ctExp therefore FAILS only if all DUDECT_ATTEMPTS (default 3) independent measurements
  * reach the limit; the first one under it passes. The leaky control is measured once and must reach
  * the limit (it reaches thousands), so a harness that cannot see a leak still fails as vacuous.
- * DUDECT_BUDGET_S (default 420) stops retrying so the job cap (10 min in ci.yml) is not outrun;
+ * DUDECT_BUDGET_S (default 420) stops retrying so the job cap (15 min in ci.yml) is not outrun;
  * a spent budget counts as a failed attempt, never a pass.
  */
 import { randomBytes } from "node:crypto";
