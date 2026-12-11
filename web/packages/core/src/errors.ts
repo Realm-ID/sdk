@@ -59,6 +59,10 @@ export type ErrorCode =
   // BFF-only (SPEC §3.1 amendment 2026-12-03, owner ruling A): the passkey enrol-options route answers 400
   // `tenant_mismatch` when the `tenant_id` sent is not the session's org. The issuer never sends it.
   | "tenant_mismatch"
+  // A "may arrive" literal (SPEC §3.3): typed so `e.code === "mfa_too_many_fails"` compiles without a cast, but
+  // NOT registered in KNOWN_ERROR_CODES. On the MFA routes (`classifyKeepingServerCode`) it arrives on `code`;
+  // elsewhere it stays in `details.server_code`.
+  | "mfa_too_many_fails"
   | "unknown";
 
 /**
@@ -66,7 +70,9 @@ export type ErrorCode =
  * here, so `isKnownErrorCode` cannot drift from the type (SPEC §3.3/§3.4: a code NOT in here is preserved
  * as `details.server_code`).
  */
-const KNOWN_ERROR_CODES: Record<ErrorCode, true> = {
+// `mfa_too_many_fails` is excluded on purpose: a may-arrive literal is typed, never registered (SPEC §3.3), so
+// `isKnownErrorCode` and the envelope are unchanged.
+const KNOWN_ERROR_CODES: Record<Exclude<ErrorCode, "mfa_too_many_fails">, true> = {
   network_error: true, unauthorized: true, forbidden: true, session_expired: true, session_replaced: true,
   session_revoked: true, token_stale: true, mfa_required: true, mfa_registration_required: true,
   mfa_failed: true, session_limit_reached: true, tenants_required: true, tenant_not_found: true,

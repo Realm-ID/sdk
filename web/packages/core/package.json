@@ -18,7 +18,7 @@
   "scripts": {
     "build": "tsc",
     "test": "node --test --import tsx --test-reporter=spec src/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.typetest.json"
   },
   "keywords": [
     "realmid",

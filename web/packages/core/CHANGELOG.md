@@ -14,6 +14,10 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## Unreleased
+
+**Added (type only).** `"mfa_too_many_fails"` joins the `ErrorCode` union as a "may arrive" literal (SPEC §3.3), so `e.code === "mfa_too_many_fails"` compiles without a cast. It is NOT registered: `isKnownErrorCode` and the envelope are unchanged, and outside the MFA routes the code still lands in `details.server_code`. Note: an exhaustive `switch` over `ErrorCode` with a `never` default now needs a case for it.
+
 ## 0.16.0 — `RealmError.details` is filled on every non-2xx answer; `tenant_mismatch` registered (SPEC §3.4, §3.1) (2026-12-04)
 
 **Fixed.** The generic non-2xx path in `transport.ts` put the parsed body on `.body` and left `details` undefined, so a console had to read `body.error.server_code` by hand. It now sweeps the envelope siblings from both levels (nested wins a clash; `code`/`message`/`error` never copied) into `details`, and keeps a code the taxonomy does not name as `details.server_code`, put-if-absent (SPEC §3.2, §3.3). The sweep is `errorDetails` in `envelope.ts`, held equal to `@realm-id/sdk` by a parity test. The gate-matched path is unchanged.

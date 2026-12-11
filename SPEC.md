@@ -838,6 +838,17 @@ This is what lets a console branch on a specific remedy the union has not yet
 absorbed: ADR-101's `role_owner_only` is a 403 whose `code` is `forbidden` and
 whose `details.server_code` is `role_owner_only`.
 
+**A "may arrive" literal (web core, owner ruling 2026-12-12).** A code may be
+TYPED on `ErrorCode` without being REGISTERED: the union lets a caller write
+`e.code === "mfa_too_many_fails"` with no cast, but the code is deliberately
+absent from the known set, so `isKnownErrorCode` and the envelope are
+unchanged and nothing is re-classified. `mfa_too_many_fails` (`429`) arrives on
+`code` only on the MFA routes that use `classifyKeepingServerCode` (verify,
+recovery redeem); everywhere else it stays in `details.server_code` exactly as
+before. Registering it (moving it onto `code` everywhere) is a separate,
+breaking decision and is not made here. An exhaustive `switch` over
+`ErrorCode` with a `never` default needs a case for it.
+
 ### 3.4 `@realm-id/web` fills `details` on every non-2xx answer (web `0.16.0`)
 
 The browser SDK's `RealmError` carries the same `details` as the three server

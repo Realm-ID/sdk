@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-207 entries total — 152 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+208 entries total — 153 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-12 — mfa_too_many_fails typed as a may-arrive literal in web core](#2026-12-12--mfa_too_many_fails-typed-as-a-may-arrive-literal-in-web-core)
 - [2026-12-11 — TS dudect retry budget could never fit a second attempt (flaky test fix, ts-v0.69.0 publish)](#2026-12-11--ts-dudect-retry-budget-could-never-fit-a-second-attempt-flaky-test-fix-ts-v0690-publish)
 - [2026-12-11 — ts/web/docs TODO batch: JWKS timeout, onAuthFailure stage, mfaVerifyOtp IP, sibling lock, doc fixes](#2026-12-11--tswebdocs-todo-batch-jwks-timeout-onauthfailure-stage-mfaverifyotp-ip-sibling-lock-doc-fixes)
 - [2026-12-11 — do-now batch sdk-goj: hook-message change reversed, Realm clock wiring, java dudect, pre-push self-test clone, passkey typing, doc fixes](#2026-12-11--do-now-batch-sdk-goj-hook-message-change-reversed-realm-clock-wiring-java-dudect-pre-push-self-test-clone-passkey-typing-doc-fixes)
@@ -219,6 +220,17 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-12 — mfa_too_many_fails typed as a may-arrive literal in web core
+
+Item 10 (owner ruling 2026-12-12): type `mfa_too_many_fails` in the web core `ErrorCode` union as a "may arrive" literal, with no re-classification. Not a bug fix (no RCA).
+
+Design: the literal is added to the union; `KNOWN_ERROR_CODES` is retyped `Record<Exclude<ErrorCode, "mfa_too_many_fails">, true>` so it is typed but never registered. `isKnownErrorCode` and `errorDetails` are unchanged. OQ Q2/Q3 answered "unchanged by this ruling": it arrives on `code` only via `classifyKeepingServerCode` MFA routes, else `details.server_code`. SPEC section 3.3 states it.
+
+Red: `web/packages/core/typetests/may-arrive.ts` via `tsconfig.typetest.json` (noEmit), chained into the package `typecheck` script (run by preflight "web: typecheck"). A comparison in a `src/*.test.ts` would be inert (tests are excluded from tsc and run by tsx). Before the edit: `typetests/may-arrive.ts(7,10): error TS2367: ... 'ErrorCode' and '"mfa_too_many_fails"' have no overlap.` Green after.
+Guard (not a red; passes before and after): `src/may-arrive.test.ts` asserts `isKnownErrorCode("mfa_too_many_fails") === false` and the envelope keeps it in `details.server_code`.
+
+Closed the OPEN-QUESTIONS section and the TODO line. Registering the code stays an unmade, breaking decision.
 
 ## 2026-12-11 — TS dudect retry budget could never fit a second attempt (flaky test fix, ts-v0.69.0 publish)
 
