@@ -35,6 +35,8 @@ export interface VerifierConfig {
   fetch?: typeof fetch;
   /** JWKS cache TTL in ms. Default 10m. */
   cacheTtlMs?: number;
+  /** Bound on one JWKS fetch, in ms; a slower endpoint fails `jwks_fetch_failed`. Default 5000 (java's bound). */
+  jwksTimeoutMs?: number;
   /** Clock skew leeway in seconds. Default 30. */
   leewaySeconds?: number;
   /** Clock override for tests. Default () => new Date(). */
@@ -82,6 +84,7 @@ export class Verifier {
   private readonly resolver?: (realmId: string) => Promise<string>;
   private readonly fetchImpl: typeof fetch;
   private readonly cacheTtlMs: number;
+  private readonly jwksTimeoutMs: number;
   private readonly leewaySeconds: number;
   private readonly now: () => Date;
   private readonly cache = new Map<string, CachedKeys>();
@@ -108,6 +111,7 @@ export class Verifier {
     this.resolver = cfg.audienceResolver;
     this.fetchImpl = cfg.fetch ?? globalThis.fetch.bind(globalThis);
     this.cacheTtlMs = cfg.cacheTtlMs ?? 10 * 60 * 1000;
+    this.jwksTimeoutMs = cfg.jwksTimeoutMs ?? 5_000;
     this.leewaySeconds = cfg.leewaySeconds ?? 30;
     this.now = cfg.now ?? (() => new Date());
     this.logger = cfg.logger ?? NOOP_LOGGER;
@@ -312,14 +316,26 @@ export class Verifier {
   private async fetchJwks(realmId: string): Promise<Map<string, CryptoKey>> {
     const url = `${this.baseUrl}/${realmId}/.well-known/jwks.json`;
     let resp: Response;
+    // Bound the shared fetch: a hung JWKS endpoint would otherwise hold every verify waiting on it.
+    // The abort signal cancels a fetch that honours it; the race ends the wait for one that does not.
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      resp = await this.fetchImpl(url);
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          ctl.abort();
+          reject(new Error(`timed out after ${this.jwksTimeoutMs}ms`));
+        }, this.jwksTimeoutMs);
+      });
+      resp = await Promise.race([this.fetchImpl(url, { signal: ctl.signal }), deadline]);
     } catch (e) {
       throw new RealmError({
         code: "jwks_fetch_failed",
         message: `jwks fetch network error: ${(e as Error).message}`,
         cause: e,
       });
+    } finally {
+      clearTimeout(timer);
     }
     if (!resp.ok) {
       throw rerr("jwks_fetch_failed", `jwks fetch returned ${resp.status}`);

@@ -273,9 +273,10 @@ most **once per 5 seconds per realm**:
   release after ts `0.65.0` / java `0.62.0`). Go runs the shared fetch
   detached from every caller's deadline and cancels it after 30 seconds, or
   sooner when the configured HTTP client's own timeout is shorter (go
-  `0.79.0`). java's JWKS request has a 5-second timeout. ts sets no timeout on
-  the JWKS fetch: a hung JWKS endpoint holds every ts verify waiting on the
-  shared fetch, so bound it with your own `fetch` or agent timeout.
+  `0.79.0`). java's JWKS request has a 5-second timeout. ts bounds the JWKS
+  fetch at 5 seconds too (`jwksTimeoutMs`, default 5000): it aborts the request
+  and fails `jwks_fetch_failed` (message "timed out"), and the wait ends even
+  when a custom `fetch` ignores the abort signal.
 
 ## 3. Errors
 
