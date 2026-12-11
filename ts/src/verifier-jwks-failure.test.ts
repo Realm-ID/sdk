@@ -89,6 +89,16 @@ test("verify: a JWKS body that stalls after the headers fails jwks_fetch_failed 
   await assert.rejects(v.verify(tok), (e: unknown) => isFetchFailed(e) && /timed out/.test((e as Error).message));
 });
 
+test("construct: jwksTimeoutMs must be a positive finite number", () => {
+  for (const bad of [0, -1, NaN, Infinity]) {
+    assert.throws(
+      () => new Verifier({ realmId: REALM_ID, baseUrl: BASE_URL, audience: AUD, jwksTimeoutMs: bad }),
+      /jwksTimeoutMs must be a positive number/,
+      `jwksTimeoutMs=${bad}`,
+    );
+  }
+});
+
 test("verify: a 200 with an empty keys array is unknown_kid", async () => {
   const other = await mintKey("kid-other");
   const fetch = (async () => new Response(JSON.stringify({ keys: [] }), { status: 200 })) as typeof fetch;

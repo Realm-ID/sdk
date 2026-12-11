@@ -7,7 +7,7 @@ cross-cutting items affecting every SDK at once.
 ## 0.69.0 — bounded JWKS fetch, `onAuthFailure` stage, `mfaVerifyOtp` on-behalf-of IP (2026-12-11)
 
 Root `../CHANGELOG.md` carries the entry.
-- Changed: the JWKS fetch is bounded by the new `Verifier` option `jwksTimeoutMs` (default 5000); a hung endpoint now fails `jwks_fetch_failed` with "timed out" instead of holding every verify.
+- Changed: the JWKS fetch is bounded by the new `Verifier` option `jwksTimeoutMs` (default 5000; must be a positive finite number, anything else throws at construction); a hung endpoint now fails `jwks_fetch_failed` with "timed out" instead of holding every verify.
 - Added: `onAuthFailure` receives an optional third argument `stage` (`AuthFailureStage`: `origin` or `verify`, SPEC §10.5).
 - Added: `mfaVerifyOtp` accepts `onBehalfOfIp` and sends it as `X-On-Behalf-Of-IP`.
 

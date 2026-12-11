@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-208 entries total — 153 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+209 entries total — 154 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-12 — S3: jwksTimeoutMs validation test, sdk-21 closure](#2026-12-12--s3-jwkstimeoutms-validation-test-sdk-21-closure)
 - [2026-12-12 — mfa_too_many_fails typed as a may-arrive literal in web core](#2026-12-12--mfa_too_many_fails-typed-as-a-may-arrive-literal-in-web-core)
 - [2026-12-11 — TS dudect retry budget could never fit a second attempt (flaky test fix, ts-v0.69.0 publish)](#2026-12-11--ts-dudect-retry-budget-could-never-fit-a-second-attempt-flaky-test-fix-ts-v0690-publish)
 - [2026-12-11 — ts/web/docs TODO batch: JWKS timeout, onAuthFailure stage, mfaVerifyOtp IP, sibling lock, doc fixes](#2026-12-11--tswebdocs-todo-batch-jwks-timeout-onauthfailure-stage-mfaverifyotp-ip-sibling-lock-doc-fixes)
@@ -220,6 +221,10 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-12 — S3: jwksTimeoutMs validation test, sdk-21 closure
+
+S3 (open-items): `jwksTimeoutMs` validation was untested; sdk-21 body-stall already fixed (c61d268, test "body that stalls"). Added `construct: jwksTimeoutMs must be a positive finite number` in `ts/src/verifier-jwks-failure.test.ts` (0, -1, NaN, Infinity throw). Not a bug fix: no RCA, no code change. Proved it bites: removed the guard at `verifier.ts` (3 lines) by Edit, run failed `not ok 6 - construct: jwksTimeoutMs must be a positive finite number`, guard restored by Edit, 7/7 pass. `ts/CHANGELOG.md` now states the rule; sdk-21 archive line closed with the evidence. `TODO.md:"does not pass `jwksTimeoutMs`"` stays open.
 
 ## 2026-12-12 — mfa_too_many_fails typed as a may-arrive literal in web core
 
