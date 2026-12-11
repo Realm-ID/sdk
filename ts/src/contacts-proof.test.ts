@@ -1,5 +1,5 @@
-// R7+R9 (issuer ADR-117, spec 0.62.0): contacts.unique_kinds config, contact
-// proof, invitation inspect/accept/resend, and the new error codes.
+// Contacts: contacts.unique_kinds config, contact
+// proof, invitation inspect/accept/resend, and the new error codes (spec 0.62.0).
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { createMemorySessionStore } from "./session-store.js";
