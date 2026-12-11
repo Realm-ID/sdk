@@ -5400,7 +5400,7 @@ Wraps `POST /auth/login` with `grant_type=otp` (ADR-071 §4; formerly
 `otp_internal`). Optional `deliveryMode` (`view_bff`) selects OTP
 delivery. Realm precondition: `otp_login_enabled = true`.
 
-Request: `{ realmId, identifier, presented }` — `identifier` is an
+Request: `{ identifier, presented, tenantId? }` — `identifier` is an
 E.164 phone or email; the server resolves it to a tenant-scoped user.
 Response: same shape as `login()`.
 
@@ -5529,7 +5529,7 @@ try {
 
 // Single-factor login
 const session = await realm.auth.otpLogin({
-  realmId, identifier: "+919999000011", presented: otp.value,
+  identifier: "+919999000011", presented: otp.value,
 });
 
 // Delivery gate
@@ -5555,7 +5555,7 @@ if errors.As(err, &rerr) && rerr.Code == "mfa_required" {
 
 // Single-factor login
 _, _ = r.Auth.OTPLogin(ctx, realmid.OTPLoginRequest{
-    RealmID: realmID, Identifier: "+919999000011", Presented: otp.Value,
+    Identifier: "+919999000011", Presented: otp.Value,
 })
 ```
 
