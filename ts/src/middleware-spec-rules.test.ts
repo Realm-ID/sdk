@@ -99,6 +99,14 @@ test("SPEC10_5_origin_all onAuthFailure sees an origin refusal and the envelope 
   assert.equal(out.res.json["error"]["code"], "realm_origin_mismatch");
 });
 
+test("SPEC10_5 onAuthFailure receives the stage: origin for an origin refusal, verify for a bearer failure", async () => {
+  const stages: unknown[] = [];
+  const s = await setup({ onAuthFailure: (_req: unknown, _err: unknown, stage?: unknown) => { stages.push(stage); } });
+  await drive(s.mw as never, { url: "/login", method: "POST", headers: { origin: "https://evil.test" }, body: {} });
+  await drive(s.mw as never, { url: "/api/x" });
+  assert.deepEqual(stages, ["origin", "verify"]);
+});
+
 test("SPEC10_5_origin_all modes: auto follows policy, off never enforces, on enforces regardless; auto fails open on discovery error", async () => {
   const evil = { origin: "https://evil.test" };
   const opt = await setup({}, "optional");

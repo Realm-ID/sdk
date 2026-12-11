@@ -48,6 +48,8 @@ export interface MFARule {
 
 /** Reason the gate rejected. Mirrors the wire `reason` field. */
 export type MFAGateReason = "no_mfa" | "stale_mfa" | "fresh_required";
+/** The SPEC §10.5 `stage` of an auth failure. This middleware reports `origin` and `verify`. */
+export type AuthFailureStage = "origin" | "before_login" | "login" | "refresh" | "mfa_verify" | "on_success" | "verify";
 
 export interface MiddlewareConfig {
   exemptPaths?: string[];
@@ -111,7 +113,7 @@ export interface MiddlewareConfig {
    */
   originEnforcement?: "auto" | "on" | "off";
   /** Observe-only: called on every auth failure; the SDK always writes the error envelope (SPEC §10.5). */
-  onAuthFailure?: (req: ConnectReq, err: RealmError) => void | Promise<void>;
+  onAuthFailure?: (req: ConnectReq, err: RealmError, stage?: AuthFailureStage) => void | Promise<void>;
   /** Logger override; falls back to the realm handle's logger. */
   logger?: Logger;
 }
@@ -242,7 +244,7 @@ export function createMiddleware(realm: Realm, cfg: MiddlewareConfig = {}): Conn
         || (merged.passkeyLoginOptionsPath !== undefined && path === merged.passkeyLoginOptionsPath)
         || (merged.mfaPasskeyOptionsPath !== undefined && path === merged.mfaPasskeyOptionsPath))) {
         const refusal = await checkOrigin(realm, req, merged, logger);
-        if (refusal) return void await respondAuthFailure(res, refusal, req, onFail);
+        if (refusal) return void await respondAuthFailure(res, refusal, req, "origin", onFail);
       }
 
       // 2-5. Auth ingress routes.
@@ -277,7 +279,7 @@ export function createMiddleware(realm: Realm, cfg: MiddlewareConfig = {}): Conn
           httpStatus: 401,
         });
         logger.warn("realmid: auth failure", { path, code: err.code });
-        return void await respondAuthFailure(res, err, req, onFail);
+        return void await respondAuthFailure(res, err, req, "verify", onFail);
       }
       const token = auth.slice("bearer ".length).trim();
       let claims: Claims;
@@ -289,7 +291,7 @@ export function createMiddleware(realm: Realm, cfg: MiddlewareConfig = {}): Conn
           : new RealmError({ code: "unauthorized", message: (e as Error).message ?? "verify failed", cause: e });
         logger.warn("realmid: auth failure", { path, code: err.code });
         // Verification's own key fetch is not a call made for this request: no Retry-After.
-        return void await respondAuthFailure(res, err, req, onFail, false);
+        return void await respondAuthFailure(res, err, req, "verify", onFail, false);
       }
 
       // 6a (SPEC §10.1): the §6.7 logout / superseded check, on the realm's own
@@ -300,7 +302,7 @@ export function createMiddleware(realm: Realm, cfg: MiddlewareConfig = {}): Conn
       } catch (e) {
         const err = e instanceof RealmError ? e : new RealmError({ code: "unauthorized", message: "access token revoked", cause: e });
         logger.warn("realmid: auth failure", { path, code: err.code });
-        return void await respondAuthFailure(res, err, req, onFail);
+        return void await respondAuthFailure(res, err, req, "verify", onFail);
       }
 
       // MFA gating (SPEC §10.1, §10.4).
@@ -881,10 +883,10 @@ async function checkOrigin(realm: Realm, req: ConnectReq, cfg: Resolved, logger:
   return ok ? null : new RealmError({ code: "realm_origin_mismatch", message: "Origin not allowed for this realm", httpStatus: 403 });
 }
 
-async function respondAuthFailure(res: ConnectRes, err: RealmError, req: ConnectReq, hook?: MiddlewareConfig["onAuthFailure"], relay = true) {
+async function respondAuthFailure(res: ConnectRes, err: RealmError, req: ConnectReq, stage: AuthFailureStage, hook?: MiddlewareConfig["onAuthFailure"], relay = true) {
   if (hook) {
     try {
-      await hook(req, err);
+      await hook(req, err, stage);
     } catch {
       // observe-only: a hook error never changes the response
     }
