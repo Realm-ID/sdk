@@ -214,6 +214,18 @@ test("auth.mfaVerifyOtp: routes through /auth/mfa/verify with method=otp (ADR-07
   assert.equal(body["code"], "654321");
 });
 
+test("auth.mfaVerifyOtp: onBehalfOfIp is sent as X-On-Behalf-Of-IP, and absent when not given", async () => {
+  const ok = () => new Response(JSON.stringify({
+    access_token: "at2", refresh_token: "rt2", expires_in: 900, user: { id: "u" }, tenants: [],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  const { fetch, calls } = recorder([ok, ok]);
+  const realm = createRealm({ sessionStore: createMemorySessionStore(), realmId: REALM_ID, apiKey: API_KEY, baseUrl: "https://auth.test", fetch, origin: "https://app.example" });
+  await realm.auth.mfaVerifyOtp({ mfaToken: "ch_9", presented: "654321", onBehalfOfIp: "203.0.113.9" });
+  assert.equal(calls[1]!.headers.get("x-on-behalf-of-ip"), "203.0.113.9");
+  await realm.auth.mfaVerifyOtp({ mfaToken: "ch_9", presented: "654321" });
+  assert.equal(calls[2]!.headers.get("x-on-behalf-of-ip"), null);
+});
+
 test("auth.logout: returns ok", async () => {
   const { fetch, calls } = recorder([
     () => new Response(JSON.stringify({ status: "ok" }), { status: 200, headers: { "content-type": "application/json" } }),

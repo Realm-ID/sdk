@@ -1463,6 +1463,8 @@ export class AuthClient {
     origin?: string;
     /** See {@link MfaVerifyRequest.refreshToken}. */
     refreshToken?: string;
+    /** The END USER's IP, sent as `X-On-Behalf-Of-IP`; see {@link MfaVerifyRequest.onBehalfOfIp}. */
+    onBehalfOfIp?: string;
   }): Promise<LoginResponse> {
     return this.mfaVerify({
       challengeToken: req.mfaToken,
@@ -1470,6 +1472,7 @@ export class AuthClient {
       method: "otp",
       origin: req.origin,
       refreshToken: req.refreshToken,
+      onBehalfOfIp: req.onBehalfOfIp,
     });
   }
 
