@@ -13,6 +13,25 @@ Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TO
 - [x] **web-admin `0.29.0` / `0.30.0` headings** — marked not published, shipped in 0.30.1.
 - [x] **Test filename with a private id** — renamed `ts/src/contacts-proof.test.ts`.
 
+## Closed 2026-12-11 — do-now batch sdk-goj (fixed on branch do-now/sdk-goj; nothing released or tagged)
+
+- [x] `SPEC.md` §X.6 — the Go single-factor example passes `RealmID:` to `realmid.OTPLoginRequest`, which has no such field (`go/auth.go:853-858`: Identifier, Presented, Origin, TenantID); §X.4's request line says `{ realmId, … }` too. Found 2026-10-17 (ADR-116 W0 docs).
+- [x] `java/CHANGELOG.md` — `0.40.0` (the ADR-101 work: `RoleScopes`, and
+      `required_mfa_methods` / `can_invite_roles` leaving `RoleObject`) had NO
+      per-package heading; `build.gradle.kts` was bumped and only the monorepo
+      `CHANGELOG.md` recorded it. `changelog-hygiene.sh maven` would have caught
+      it at publish. The `0.40.0` heading now added covers only the predicate
+      port, so the ADR-101 java bullets are still missing from that section.
+      *(Filed 2026-08-30.)*
+- [x] **ts + java: type the identity-providers `passkey` object (`rp_id`, `sign_in`; issuer spec 0.71.0, ADR-126 D8).** go got it in `0.81.0`; `ts/src/identity-providers.ts` and `java/.../idp/IdentityProvidersResponse.java` still drop it on a re-serialising BFF (absent = "did not say", never "off").
+- [x] `sdk/java/src/main/java/dev/realmid/sdk/Realm.java:162` pass the realm's `clock` to `new RealmInfoClient(http, realmId, true, clock)` so the 30 s discovery retry window follows the injected clock.
+- [x] Java dudect `CtExpDudectTest.ctExpIsConstantTime` (limit `max|t| < 10`) is a release-blocking
+      FLAKE on hosted runners: the same commit `d1d68b0` scored 1.28 (CI run 41316226067) and 11.19
+      (publish-maven run 41317032442, which blocked `java-v0.56.0` until a re-run); `java-v0.55.0`
+      scored 5.95. Code under test unchanged. Options: repeat-and-take-min (dudect's own advice for noisy
+      hosts), or run it in CI only and not as a publish gate. Measure the spread first. Datapoint
+      2026-11-03: 12.31 on CI run 41590906947 attempt 1 (`main`, before `java-v0.57.0`; attempt 2 green).
+
 ## Closed 2026-12-06 — docs on main
 
 - [x] **`docs/error-reference.md` `mfa_reset_self` row** (403 on `DELETE /tenants/{id}/users/{uid}/mfa` for the caller's own row; issuer `v0.154.4`). Written in the "Credential, realm-config, MFA and paging codes" table. The issuer-side re-vendor (`scripts/revendor-claims.sh`, drop the pending line in `undocumented_error_codes.txt`) is filed in `issuer/TODO.md`.

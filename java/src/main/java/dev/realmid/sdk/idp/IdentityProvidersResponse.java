@@ -44,12 +44,27 @@ public record IdentityProvidersResponse(
          */
         @JsonProperty("phone_channels") @JsonAlias("phoneChannels")
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-        List<String> phoneChannels) {
+        List<String> phoneChannels,
+        /**
+         * The realm's passkey offer (ADR-126 D8; spec 0.71.0), present exactly when the realm's passkeys
+         * are on AND an rp_id is set. {@code null} means the server did not say, never "off": a BFF
+         * re-serialising this response must not delete or invent it, so a null is omitted on write.
+         */
+        @JsonProperty("passkey")
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        PasskeyOffer passkey) {
+
+    /** Pre-ADR-126 constructor: no passkey offer (absent). */
+    public IdentityProvidersResponse(String tenantId, List<PublicIdentityProvider> providers,
+                                     List<String> credentialMethods, PasswordPolicy passwordPolicy,
+                                     List<String> phoneChannels) {
+        this(tenantId, providers, credentialMethods, passwordPolicy, phoneChannels, null);
+    }
 
     /** Pre-ADR-115 constructor: no phone channels (absent). */
     public IdentityProvidersResponse(String tenantId, List<PublicIdentityProvider> providers,
                                      List<String> credentialMethods, PasswordPolicy passwordPolicy) {
-        this(tenantId, providers, credentialMethods, passwordPolicy, null);
+        this(tenantId, providers, credentialMethods, passwordPolicy, null, null);
     }
 
     /** True when a login screen should offer a phone option: credentialMethods has "otp" AND phoneChannels is present and non-empty. */
@@ -62,6 +77,6 @@ public record IdentityProvidersResponse(
     /** Pre-ADR-111 constructor: no password policy. */
     public IdentityProvidersResponse(String tenantId, List<PublicIdentityProvider> providers,
                                      List<String> credentialMethods) {
-        this(tenantId, providers, credentialMethods, null, null);
+        this(tenantId, providers, credentialMethods, null, null, null);
     }
 }

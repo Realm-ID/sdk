@@ -206,6 +206,21 @@ class MessagingClientTest {
     }
 
     @Test
+    void passkeyOfferSurvivesRoundTripAndAbsentStaysAbsent() throws Exception {
+        IdentityProvidersResponse on = idp("{\"providers\":[],\"passkey\":{\"rp_id\":\"realmid.dev\",\"sign_in\":false}}");
+        assertEquals("realmid.dev", on.passkey().rpId());
+        assertFalse(on.passkey().signIn());
+        JsonNode wire = reserialise(on).get("passkey");
+        assertEquals("realmid.dev", wire.get("rp_id").asText());
+        assertTrue(wire.has("sign_in"), "sign_in=false must be written, not dropped");
+        assertFalse(wire.get("sign_in").asBoolean());
+
+        IdentityProvidersResponse absent = idp("{\"providers\":[]}");
+        assertNull(absent.passkey());
+        assertFalse(reserialise(absent).has("passkey"), "absent must stay absent, never invented as off");
+    }
+
+    @Test
     void phoneChannelsAbsentVersusEmptySurvivesRoundTrip() throws Exception {
         IdentityProvidersResponse full = idp("{\"providers\":[],\"credential_methods\":[\"otp\"],\"phone_channels\":[\"whatsapp\",\"sms\"]}");
         assertEquals(List.of("whatsapp", "sms"), full.phoneChannels());

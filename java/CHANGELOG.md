@@ -4,6 +4,13 @@ All notable changes to the Java SDK. Ships with a language-prefixed tag
 (`java-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records cross-cutting
 items affecting every SDK at once.
 
+## Unreleased — passkey offer typed; `Realm` clock wiring
+
+No `java-v*` tag is cut by this work.
+
+- `IdentityProvidersResponse` gains a 6th record component `passkey` (`PasskeyOffer`: `rp_id`, `sign_in`; issuer spec 0.71.0, ADR-126 D8, parity with go 0.81.0). `null` means the server did not say, never "off", and is omitted on re-serialisation. The 5-arg, 4-arg and 3-arg constructors still compile and mean `passkey = null`; **record deconstruction patterns over `IdentityProvidersResponse` no longer compile** (arity changed again).
+- `Realm` now passes its injected clock to the discovery client, so the 30 s discovery retry window follows the injected clock.
+
 ## 0.65.0 — `tenant_mismatch` registered (SPEC §3.1; owner ruling A) (2026-12-04)
 
 Combined release with go `0.82.0` and ts `0.68.0`; root `../CHANGELOG.md` carries the entry.
@@ -635,6 +642,23 @@ inheriting whatever that role grants today.
 
 Unreleased — no `java-v*` tag is cut by this work.
 
+- **New `dev.realmid.sdk.scope.RoleScopes`** (ADR-101, commit `a92cdac`) — the
+  partner's role→scope map as a plain type, at parity with go and ts. Product
+  RBAC is ADR-097 opaque scopes; RealmID stores no partner catalog.
+- **Breaking: `RoleObject` loses `requiredMfaMethods()` / `canInviteRoles()`**
+  (and their setters), and **`RoleCreate` / `RolePatch` lose the same two
+  fields** (ADR-101 removed `required_mfa_methods` and `can_invite_roles` and
+  their columns). `RoleCreate` is now
+  `(name, displayName, permissions, assignableTo)` and `RolePatch` is now
+  `(displayName, permissions, assignableTo)`. **Silent rebinding:** the old
+  4-arg `RoleCreate(name, displayName, permissions, requiredMfaMethods)` and
+  3-arg `RolePatch(displayName, permissions, requiredMfaMethods)` have the SAME
+  signatures as the new canonical constructors, so an existing call compiles
+  with no error and now sends its last list as `assignable_to` (the server
+  answers 400). Audit every such call site by hand. An unknown key on a
+  served role is still ignored on read.
+- **Role authoring is base-realm only** (ADR-101 D4): `RolesClient` create/patch
+  answer `403 role_authoring_retired` for every realm but RealmID's own.
 - **New `dev.realmid.sdk.roles.RolePredicates`** — `confersAuthority(RoleObject)`
   / `confersAuthority(List<String>)` (ADR-101 D6) and
   `isRoleAssignableTo(RoleObject, String kind)` (ADR-081), plus the

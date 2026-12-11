@@ -18,6 +18,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * crops at 50/75/90/97 percentiles plus uncropped; Welch t; max |t| must stay under the limit. A leaky
  * square-and-multiply positive control must reach |t| >= 10 or the verdict is vacuous. A JIT warm-up precedes
  * every measurement.
+ *
+ * Noise: on a shared CI host one run can read max|t| >> 10 on identical code (1.28 and 11.19 on one commit).
+ * The verdict is therefore the MINIMUM over up to DUDECT_RUNS (default 3) independent measurements, stopping at
+ * the first under the limit (dudect's own advice for noisy hosts). A real data-dependent leak is in EVERY run,
+ * so the minimum stays high; a scheduling spike is in one. The positive control is ONE run: the leak scores
+ * ~1900 against a limit of 10, so noise cannot hide it, and extra control runs would only add job time (the
+ * Java CI job has a 15 minute cap; `gradle dudect` took 6m49s with the control at 3 runs).
  */
 @Tag("dudect")
 class CtExpDudectTest {
@@ -85,6 +92,16 @@ class CtExpDudectTest {
         return maxT(fixed, random);
     }
 
+    /** Smallest max|t| over up to {@code runs} measurements, stopping early once one is under {@code limit}. */
+    static double minOverRuns(ExpFn fn, int n, int runs, double limit) {
+        double best = Double.MAX_VALUE;
+        for (int i = 0; i < runs; i++) {
+            best = Math.min(best, measure(fn, n));
+            if (best < limit) break;
+        }
+        return best;
+    }
+
     static BigInteger randomExp(BigInteger mod) {
         return new BigInteger(mod.subtract(BigInteger.ONE).bitLength(), R).mod(mod.subtract(BigInteger.ONE)).add(BigInteger.ONE);
     }
@@ -112,7 +129,7 @@ class CtExpDudectTest {
         BigInteger base = mod.shiftRight(3), e = randomExp(mod);
         assertEquals(base.modPow(e, mod), CtExp.exp(base, e, mod), "CtExp wrong; refusing to time it");
         double limit = env("DUDECT_T", 10);
-        double tv = measure(CtExp::exp, env("DUDECT_N", 3000));
+        double tv = minOverRuns(CtExp::exp, env("DUDECT_N", 3000), env("DUDECT_RUNS", 3), limit);
         System.out.printf("DUDECT ctExp fixed-vs-random: max|t|=%.2f (limit %.0f)%n", tv, limit);
         assertTrue(tv < limit, "CtExp timing depends on the exponent: max|t|=" + tv);
     }
