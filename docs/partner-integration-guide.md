@@ -76,6 +76,12 @@ this transparently — partner code calls `realm.auth.login(...)` /
 `realm.auth.token(...)` / `realm.auth.logout(...)` and the SDK attaches
 the right headers. See §6 below.
 
+> **Who talks to whom (owner ruling, 2026-11-02).** A partner's BFF never talks to the RealmID BFF
+> (`api.realmid.dev`). Every BFF, RealmID's own and every partner's, talks only to the RealmID issuer
+> (`auth.realmid.dev`). Every client (a browser app, a CLI, a sync agent) talks only to its own BFF.
+> So a flow meant for partners is never a route on `api.realmid.dev`: it is an issuer route, or SDK
+> logic running inside your BFF over issuer routes.
+
 This is the entry point for any platform integrating with RealmID. It does not replace the ADRs or `design.md` — it indexes them and fills the gaps a real partner hits when wiring things up.
 
 ## 0. Getting started (one-time setup)
