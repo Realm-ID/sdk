@@ -91,7 +91,7 @@ that affect every SDK at once are recorded under a shared heading.
 > **not** a resolvable module version. TS and Java are not subdirectory
 > Go modules, so their `ts-vX.Y.Z` / `java-vX.Y.Z` labels are fine as-is.
 
-## web-bff-realmid `0.9.0` · web-admin `0.30.0` — recovery-code adapter and route; `ContactVerification` masked fields (SPEC §4.3b) (2026-11-20)
+## web-bff-realmid `0.9.0` · web-admin `0.30.0` — recovery-code adapter and route; `ContactVerification` masked fields (SPEC §4.3b) (2026-11-20) (web-admin `0.30.0` was not published to npm; it shipped in `0.30.1`)
 
 - **web-bff-realmid `0.9.0`:** the preset sends `{ mfa_challenge_token, code }` for `realm.mfa.recover(code)` and sets `Endpoints.mfaRecovery` to `/api/auth/mfa/recovery`.
 - **web-admin `0.30.0`:** `ContactVerification` carries the optional masked contact fields and `asserted_identity`; the entry point re-exports `AssertedIdentity`.
