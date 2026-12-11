@@ -159,7 +159,7 @@ public final class Realm {
                 this.realmId);
         this.http = new HttpTransport(this.baseUrl, httpClient, mapper, this.logger, this.platformTokens);
 
-        this.info = new RealmInfoClient(this.http, this.realmId, true);
+        this.info = new RealmInfoClient(this.http, this.realmId, true, clock);
         this.verifier = new Verifier(
                 this.baseUrl,
                 b.audience,
