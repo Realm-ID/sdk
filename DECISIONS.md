@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-212 entries total — 157 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+213 entries total — 158 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-13 — UX audit W6 round 3: web-react 0.7.4 DeviceApproval names the account, no destructive preselect, a way forward from an unknown code (F4)](#2026-12-13--ux-audit-w6-round-3-web-react-074-deviceapproval-names-the-account-no-destructive-preselect-a-way-forward-from-an-unknown-code-f4)
 - [2026-12-13 — UX audit W6 round 2: web-react DeviceApproval keys its action row (B21) (RCA)](#2026-12-13--ux-audit-w6-round-2-web-react-deviceapproval-keys-its-action-row-b21-rca)
 - [2026-12-12 — CI runners pinned to ubuntu-24.04 (owner ruling)](#2026-12-12--ci-runners-pinned-to-ubuntu-2404-owner-ruling)
 - [2026-12-12 — taxonomy-parity learns may-arrive literals (make check red since 67e552b)](#2026-12-12--taxonomy-parity-learns-may-arrive-literals-make-check-red-since-67e552b)
@@ -224,6 +225,22 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-13 — UX audit W6 round 3: web-react 0.7.4 DeviceApproval names the account, no destructive preselect, a way forward from an unknown code (F4)
+
+## UX audit W6 r3: device approval page (V2/F4, LINK-14, LINK-K1)
+
+Commits: sdk 9a4bf4e (web-react 0.7.4, not tagged or published); ui 94e5258 (vendored tarball + styling); root e449714 (test.fail markers removed).
+
+### V2/F4: device approval said "Signs in as: You", dead-ended on an unknown code, and looked unfinished
+- Symptom: "Signs in as: You" and "Connected as you." did not name the account; the unknown/expired-code view was one sentence with nothing to click; the details `dl` was indented by the browser, the fieldset had the raw border, and Deny/Cancel looked disabled (full-width dim `lg-deny`).
+- Root cause: `<DeviceApproval/>` hard-coded "You"/"you" for the self case and had no prop to name the account; its not_found/expired returns rendered a notice with no actions; the ui mounted it with no styling for the documented `realmid-device__details/detail/choice/actions` parts and reused the sign-in card's full-width dim `lg-deny` for Deny/Cancel.
+- Why it wasn't caught: the unit tests pinned "You" as the intended copy and had no test of the dead-end views' actions; the ui never looked at the page at rendered size, and jsdom computes no layout.
+- Fix: `selfLabel` and `homeHref` props (web-react 0.7.4); "Enter another code" button plus optional "Go back" link on unknown/expired views; ui passes the profile email (else name) and `homeHref="/"`; scoped CSS on the documented class names; guard tests in `device-approval-styles.test.ts`. "No destructive option preselected" already held (both radios start unchecked); now pinned by a test. Session defaults written into sdk/docs/device-approval-component.md and ui/docs/device-approval-screens.md § 4 items 6-7.
+- Prevention: a CSS-text guard for each themed part; the e2e LINK-14b step asserts the email in "Signs in as".
+
+### LINK-K1: React key warning on the approval page
+- Fixed by 0.7.3 (committed earlier, unpublished); now vendored as 0.7.4, so the marker was removed. The e2e KNOWN_WARNINGS quieting (comment + init script) was left alone: out of scope for "only those markers".
 
 ## 2026-12-13 — UX audit W6 round 2: web-react DeviceApproval keys its action row (B21) (RCA)
 
