@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-211 entries total — 156 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+212 entries total — 157 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-13 — UX audit W6 round 2: web-react DeviceApproval keys its action row (B21) (RCA)](#2026-12-13--ux-audit-w6-round-2-web-react-deviceapproval-keys-its-action-row-b21-rca)
 - [2026-12-12 — CI runners pinned to ubuntu-24.04 (owner ruling)](#2026-12-12--ci-runners-pinned-to-ubuntu-2404-owner-ruling)
 - [2026-12-12 — taxonomy-parity learns may-arrive literals (make check red since 67e552b)](#2026-12-12--taxonomy-parity-learns-may-arrive-literals-make-check-red-since-67e552b)
 - [2026-12-12 — S3: jwksTimeoutMs validation test, sdk-21 closure](#2026-12-12--s3-jwkstimeoutms-validation-test-sdk-21-closure)
@@ -223,6 +224,17 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-13 — UX audit W6 round 2: web-react DeviceApproval keys its action row (B21) (RCA)
+
+UX audit W6 round 2 (findings: root `plans/2026-12-13-ux-flow-findings.md`; root `DECISIONS.md` 2026-12-12 "UX audit runs for real"). Commits: sdk 7e70582 (web-react 0.7.3, not tagged or published); ui a0b6ab9 (vendored tarball). Merged by the W6 round-2 verify step from the unit's RCA records; one block per finding, each with Symptom, Root cause, Why it wasn't caught, Fix, Prevention where the unit recorded them.
+
+**B21 DeviceApproval unkeyed children console error.**
+- Symptom: every render of <DeviceApproval/> logged "Each child in a list should have a unique key prop".
+- Root cause: `actions(...c)` rendered its rest-array `c` as an unkeyed array child (Children.toArray did not clear React's dev warning either; per-item Fragment key does).
+- Why it wasn't caught: no test spied console.error.
+- Fix: wrap each action in `<Fragment key={i}>`; web-react 0.7.3; re-vendored in ui.
+- Prevention: B21 test asserts no key warning on render.
 
 ## 2026-12-12 — CI runners pinned to ubuntu-24.04 (owner ruling)
 
