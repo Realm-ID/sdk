@@ -5,7 +5,7 @@
  * the doc's § 4 verbatim.
  */
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRealm } from "./index.js";
 import { timer, useDeviceApproval, type DeviceApprovalApi } from "./useDeviceApproval.js";
 
@@ -117,7 +117,7 @@ export function DeviceApproval(props: DeviceApprovalProps) {
   const secondary = (label: string, onClick: () => void) => (
     <button type="button" onClick={onClick} className={cx("realmid-device__button realmid-device__button--secondary", k.secondaryButton)}>{label}</button>
   );
-  const actions = (...c: ReactNode[]) => <div className={cx("realmid-device__actions", k.actions)}>{c}</div>;
+  const actions = (...c: ReactNode[]) => <div className={cx("realmid-device__actions", k.actions)}>{c.map((x, i) => <Fragment key={i}>{x}</Fragment>)}</div>;
 
   const denyAction = () => { pending.current = "denied"; void h.deny(); };
 

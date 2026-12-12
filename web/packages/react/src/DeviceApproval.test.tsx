@@ -23,6 +23,19 @@ async function page(over: Over = {}, props: Record<string, unknown> = {}, tenant
 
 const root = (m: Mounted) => m.container.querySelector("section") as HTMLElement;
 
+test("B21: rendering the ready screen logs no React key warning", async () => {
+  const errs: string[] = [];
+  const orig = console.error;
+  console.error = (...a: unknown[]) => { errs.push(a.map(String).join(" ")); };
+  try {
+    const { m } = await page();
+    assert.ok(button(m, "Approve"));
+  } finally {
+    console.error = orig;
+  }
+  assert.deepEqual(errs.filter((e) => /unique "key"|key prop/i.test(e)), []);
+});
+
 test("no code yet: code-entry screen", async () => {
   const f = fakeRealm();
   const m = await mount(withRealm(f.realm, createElement(R.DeviceApproval, { partnerName: "Traide", enrollHref: "/e" })));

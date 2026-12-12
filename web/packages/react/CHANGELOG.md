@@ -13,6 +13,12 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## 0.7.3 — `<DeviceApproval/>` no longer logs a React key warning (2026-12-13)
+
+- Fixed: every render of the component logged "Each child in a list should have a unique key prop" to the
+  console, because the action-button row passed its buttons as an unkeyed array. The row now keys them
+  (a `Fragment` per button). No visible change (UX audit B21).
+
 ## 0.7.2 — `<DeviceApproval/>` says so when a passkey prompt is cancelled (2026-12-06)
 
 - Changed: after a cancelled or aborted passkey prompt the component shows "Cancelled. Try again or use a
