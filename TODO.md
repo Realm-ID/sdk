@@ -122,6 +122,8 @@ in the same repo.
 
 ## Docs
 
+- [ ] **Stale: user API key exchanged at `/auth/login`** (found by the RevvUp review, 2026-12-12). Since R62 every bot grant at `POST /auth/login` answers `400 login_grant_removed` and the exchange is `POST /auth/token` (issuer swagger "Bot grants are REMOVED here"; `docs/error-reference.md` `login_grant_removed` row). Still saying `/auth/login`: `docs/claims.yaml` `user-api-key-grant` statement, `docs/migrating-to-realmid.md` (CI user-token FAQ, "No bearer" line and its Spec pointer), `docs/partner-integration-guide.md` §4.1 callout, `SPEC.md` (user_api_key section, "`POST /auth/login {grant_type: \"user_api_key\"}`"). The claim is "pinned" by issuer `internal/httpapi/doc_claims_test.go` `TestDocClaim_UserAPIKeyGrantAndNoTestUser`, which therefore cannot be checking the endpoint: fix the test to assert the refusal at login + success at `/auth/token` (issuer side) with the doc fix.
+
 > **Regrouped 2026-09-18.** This heading held **19 open items and only 3
 > were about documentation** — the rest were parity gaps, web-package
 > defects and drift-gate holes filed under `## Docs` because it was the
