@@ -73,6 +73,11 @@ WEB_ONLY = {
     "mfa_failed", "network_error", "no_pending_login", "provider_not_configured", "session_expired",
     "session_replaced", "session_revoked", "tenant_not_found", "tenants_required", "unsupported_provider",
 }
+# "May arrive" literals (SPEC §3.3, owner ruling 2026-12-12): TYPED on the web core union so a caller can
+# compare without a cast, but deliberately NOT registered — absent from KNOWN_ERROR_CODES and from the ts
+# taxonomy. Registering one is a separate, breaking decision. The gate checks each is still excluded from
+# KNOWN_ERROR_CODES, so a code cannot become registered while hiding behind this list.
+WEB_MAY_ARRIVE = {"mfa_too_many_fails"}
 MIN_CODES = 40  # sanity floor; the taxonomy has ~60 and only ever grows
 
 
@@ -167,14 +172,26 @@ def main():
     web = web_codes()
     if len(web) < 20:
         die(f"web core: parsed only {len(web)} codes from {WEB_CORE} — the parser is broken")
-    web_missing = sorted(web - langs["ts"] - WEB_ONLY)
+    web_src = read(WEB_CORE)
+    excl = re.search(r"KNOWN_ERROR_CODES:\s*Record<Exclude<ErrorCode,([^>]*)>", web_src)
+    excluded = set(re.findall(r'"([a-z_]+)"', excl.group(1))) if excl else set()
+    for code in sorted(WEB_MAY_ARRIVE):
+        if code not in web:
+            print(f"::error::may-arrive `{code}` is no longer on the web core union: drop it from WEB_MAY_ARRIVE")
+        elif code not in excluded:
+            print(f"::error::may-arrive `{code}` is not excluded from KNOWN_ERROR_CODES: it is registered now, "
+                  f"so it must join the ts taxonomy (SPEC §3.3)")
+        else:
+            print(f"- ⏭️  `{code}` — may-arrive literal (SPEC §3.3): typed in web core, not registered.")
+    may_arrive_bad = sorted(c for c in WEB_MAY_ARRIVE if c not in web or c not in excluded)
+    web_missing = sorted(web - langs["ts"] - WEB_ONLY - WEB_MAY_ARRIVE)
     print(f"- web core declares **{len(web)}** codes; {len(web & WEB_ONLY)} browser-only (allow-listed), "
           f"{len(web & langs['ts'])} shared with ts.")
     for code in web_missing:
         print(f"::error::web core declares `{code}` which the ts SDK taxonomy lacks (and it is not browser-only)")
 
     unexplained = sorted(drift - set(EXCEPTIONS))
-    if not unexplained and not web_missing:
+    if not unexplained and not web_missing and not may_arrive_bad:
         print("Parity holds.")
         return 0
     if not unexplained:

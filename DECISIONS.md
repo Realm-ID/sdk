@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-209 entries total — 154 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+210 entries total — 155 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-12 — taxonomy-parity learns may-arrive literals (make check red since 67e552b)](#2026-12-12--taxonomy-parity-learns-may-arrive-literals-make-check-red-since-67e552b)
 - [2026-12-12 — S3: jwksTimeoutMs validation test, sdk-21 closure](#2026-12-12--s3-jwkstimeoutms-validation-test-sdk-21-closure)
 - [2026-12-12 — mfa_too_many_fails typed as a may-arrive literal in web core](#2026-12-12--mfa_too_many_fails-typed-as-a-may-arrive-literal-in-web-core)
 - [2026-12-11 — TS dudect retry budget could never fit a second attempt (flaky test fix, ts-v0.69.0 publish)](#2026-12-11--ts-dudect-retry-budget-could-never-fit-a-second-attempt-flaky-test-fix-ts-v0690-publish)
@@ -221,6 +222,15 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-12 — taxonomy-parity learns may-arrive literals (make check red since 67e552b)
+
+**Symptom:** `make check` failed `taxonomy-parity.py`: "web core declares `mfa_too_many_fails` which the ts SDK taxonomy lacks". Local `main` could not be pushed.
+**Root cause:** 67e552b added a third kind of web core code, the SPEC §3.3 "may arrive" literal (typed on the union, not registered). The checker knew two kinds: shared with ts, or browser-only (`WEB_ONLY`). It read the new literal as drift.
+**Why it wasn't caught:** 67e552b ran the web typecheck and its own tests, not the full `make check`, before committing.
+**Fix:** a `WEB_MAY_ARRIVE` set in `scripts/taxonomy-parity.py`. Every entry must still be on the web core union AND excluded from `KNOWN_ERROR_CODES`, so a code that becomes registered cannot hide behind the list (it then has to join the ts taxonomy). Adding `mfa_too_many_fails` to the ts taxonomy was rejected: per the SPEC §3.3 ruling, registering it is a separate, breaking decision.
+**Evidence:** rc=0 on the real tree. Negative controls, each restored after: `KNOWN_ERROR_CODES` retyped to `Record<ErrorCode, true>` gives rc=1 "is not excluded from KNOWN_ERROR_CODES"; the union line deleted gives rc=1 "no longer on the web core union".
+**Prevention:** run the whole `make check` before a commit that changes the `ErrorCode` union. The pre-push hook runs it and caught this before anything reached the remote.
 
 ## 2026-12-12 — S3: jwksTimeoutMs validation test, sdk-21 closure
 
