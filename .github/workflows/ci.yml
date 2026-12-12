@@ -52,7 +52,7 @@ jobs:
   taxonomy:
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',taxonomy,') }}
     name: Error-code taxonomy parity
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,7 +85,7 @@ jobs:
   changelogs:
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',changelogs,') }}
     name: Changelogs read in descending order
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -133,7 +133,7 @@ jobs:
   go:
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',go,') }}
     name: Go (fmt, vet, test)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
@@ -198,7 +198,7 @@ jobs:
   ts:
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',ts,') }}
     name: TypeScript (tsc + node --test)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # 30, not 15: one ctExp dudect attempt is ~420s on this runner (2 x 1500 calls x ~140ms), so
     # the 3-attempt flake guard (DUDECT_BUDGET_S=1200) needs ~21 min in the worst case. A pass
     # still finishes in ~9 min. sdk DECISIONS 2026-12-11.
@@ -241,7 +241,7 @@ jobs:
   web:
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',web,') }}
     name: Web (tsc + node --test, per package)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
@@ -302,7 +302,7 @@ jobs:
   java:
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',java,') }}
     name: Java (gradle test)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:

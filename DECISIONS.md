@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-210 entries total — 155 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+211 entries total — 156 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-12 — CI runners pinned to ubuntu-24.04 (owner ruling)](#2026-12-12--ci-runners-pinned-to-ubuntu-2404-owner-ruling)
 - [2026-12-12 — taxonomy-parity learns may-arrive literals (make check red since 67e552b)](#2026-12-12--taxonomy-parity-learns-may-arrive-literals-make-check-red-since-67e552b)
 - [2026-12-12 — S3: jwksTimeoutMs validation test, sdk-21 closure](#2026-12-12--s3-jwkstimeoutms-validation-test-sdk-21-closure)
 - [2026-12-12 — mfa_too_many_fails typed as a may-arrive literal in web core](#2026-12-12--mfa_too_many_fails-typed-as-a-may-arrive-literal-in-web-core)
@@ -222,6 +223,10 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-12 — CI runners pinned to ubuntu-24.04 (owner ruling)
+
+Owner ruling 2026-12-12 (root `DECISIONS.md`, post-release rulings): pin the six service/client repos the way root was pinned. 13 `runs-on: ubuntu-latest` lines in 6 workflow files are now `ubuntu-24.04`; 0 remain. Why: `ubuntu-latest` moves without notice. When it moved to Ubuntu 26.04 in 2026-11, Playwright refused to install and docker `.Id` changed meaning, and two root release pairs burned. A pinned label changes only when we change it. The `printf … ubuntu-latest` line in `workflow-hygiene.yml` is a canary fixture and stays. No repo guard was added, because the vendored preflight does not flag a plain `ubuntu-latest` job. Root asked devops for a canonical check.
 
 ## 2026-12-12 — taxonomy-parity learns may-arrive literals (make check red since 67e552b)
 
