@@ -44,6 +44,10 @@ export interface DeviceApprovalProps {
   workspaces?: Array<{ id: string; displayName?: string }>;
   /** Optional preselected workspace id in the picker (R41). */
   defaultTenantId?: string;
+  /** What to call the signed-in account in "Signs in as" / "Connected as" (e.g. its email); absent reads "You" / "you". */
+  selfLabel?: string;
+  /** Where "Go back" leads from the unknown / expired code views; absent shows no link. */
+  homeHref?: string;
 }
 
 const REASONS: Record<string, (account: string | undefined) => string> = {
@@ -117,13 +121,20 @@ export function DeviceApproval(props: DeviceApprovalProps) {
   const secondary = (label: string, onClick: () => void) => (
     <button type="button" onClick={onClick} className={cx("realmid-device__button realmid-device__button--secondary", k.secondaryButton)}>{label}</button>
   );
-  const actions = (...c: ReactNode[]) => <div className={cx("realmid-device__actions", k.actions)}>{c.map((x, i) => <Fragment key={i}>{x}</Fragment>)}</div>;
+  const actions = (...c: ReactNode[]) => <div className={cx("realmid-device__actions", k.actions)}>{c.filter(Boolean).map((x, i) => <Fragment key={i}>{x}</Fragment>)}</div>;
 
   const denyAction = () => { pending.current = "denied"; void h.deny(); };
 
   // ---- one copy for not_found and not_owner (Q2) ----
+  const wayForward = () => actions(
+    secondary("Enter another code", () => { setCode(""); setActiveCode(""); }),
+    props.homeHref ? <a href={props.homeHref} className={cx("realmid-device__button", k.secondaryButton)}>Go back</a> : null,
+  );
   if (state === "not_found" || state === "not_owner") {
-    return root(note("We couldn't find a request you can approve with this code. Check the code, or ask the person who manages this workspace."));
+    return root(<>
+      {note("We couldn't find a request you can approve with this code. Check the code, or ask the person who manages this workspace.")}
+      {wayForward()}
+    </>);
   }
 
   // ---- code entry / inspect failures that have no request ----
@@ -167,7 +178,7 @@ export function DeviceApproval(props: DeviceApprovalProps) {
 
   if (state === "loading") return root(note("Checking the code…"), true);
 
-  if (state === "expired") return root(note("This code has expired. Start again on your device to get a new code."));
+  if (state === "expired") return root(<>{note("This code has expired. Start again on your device to get a new code.")}{wayForward()}</>);
 
   if (state === "denied") {
     const reason = request?.failureReason;
@@ -182,7 +193,7 @@ export function DeviceApproval(props: DeviceApprovalProps) {
     if (signedOut) return root(<>{title("Signed out")}{note("Signed out. The device must ask for a new code to connect again.")}</>);
     if (request?.status === "collected") {
       const from = request.reportedIp ? ` from ${request.reportedIp}` : "";
-      const who = request.subjectType === "user" ? "you" : (request.subjectLabel ?? "the account");
+      const who = request.subjectType === "user" ? (props.selfLabel ?? "you") : (request.subjectLabel ?? "the account");
       if (confirmingSignOut) {
         return root(<>
           {title("Device connected")}
@@ -316,7 +327,7 @@ export function DeviceApproval(props: DeviceApprovalProps) {
         {row("Device IP", req.reportedIp ?? "Not reported", req.reportedIp ? `reported by ${partnerName}` : undefined)}
         {row("Requested", relative(req.createdAt))}
         {row("Time left", <Countdown expiresAt={req.expiresAt} className={cx("realmid-device__countdown", k.countdown)} />)}
-        {row("Signs in as", self ? "You" : req.subjectLabel)}
+        {row("Signs in as", self ? (props.selfLabel ?? "You") : req.subjectLabel)}
       </dl>
       {note("Approve only if you started this on your device yourself in the last 10 minutes. The device name was typed by the device and could be anything.")}
       {showWorkspacePicker && (

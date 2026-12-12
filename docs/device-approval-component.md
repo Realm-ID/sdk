@@ -24,6 +24,8 @@ import "@realm-id/web-react/device-approval.css"; // optional
   classNames={{ root: "my-page", primaryButton: "btn btn-primary" }}
   workspaces={[{ id: "t1", displayName: "Acme" }]} // optional: ordered picker list; exactly one = pinned (4.4)
   defaultTenantId="t1"              // optional: preselected workspace (4.4)
+  selfLabel="ana@example.com"       // optional: names the signed-in account in "Signs in as" / "Connected as"; absent reads "You" / "you" (session default 2026-12-13, owner may overrule)
+  homeHref="/"                      // optional: "Go back" link on the unknown / expired code views (4.13, 4.14)
   onDone={(outcome) => {}}          // "approved" | "denied" | "signed_out"
 />
 ```
@@ -182,12 +184,15 @@ out of `withStepUpRetry` (SPEC §15.8), so a host's global step-up modal does no
 
 ### 4.13 Expired (`expired`)
 - "This code has expired. Start again on your device to get a new code."
+- Not a dead end (session default 2026-12-13, owner may overrule): the view also offers an "Enter another
+  code" button (returns to the code-entry screen) and, when the host passes `homeHref`, a "Go back" link.
 
 ### 4.14 Not found and not allowed (`not_found`, `not_owner`) — ONE copy (Q2)
 - "We couldn't find a request you can approve with this code. Check the code, or ask the person who
   manages this workspace."
 - Both states render byte-identical text and markup (a test asserts it): Q2 makes an unknown code and a
   request you cannot act on the same answer, and the page must not undo that.
+- The same way forward as 4.13: "Enter another code", plus "Go back" when `homeHref` is given.
 
 ### 4.15 Other errors
 - Network or `server_error`: "Something went wrong. Try again." with "Try again".

@@ -335,3 +335,37 @@ test("Q3: no approve call goes out until a revoke radio is picked; a visible pro
   assert.equal(calls.approve.length, 1);
   assert.equal(calls.approve[0].revokeExistingSessions, true);
 });
+
+// ---- UX audit V2/F4 (sdk3, 2026-12-13) ----
+
+test("F4: selfLabel names the account in 'Signs in as' and 'Connected as'; absent keeps 'You'", async () => {
+  const self = () => view({ subjectType: "user", subjectLabel: "you" });
+  const named = await page({ inspect: async () => self() }, { selfLabel: "ana@example.com" });
+  const dd = [...named.m.container.querySelectorAll("dt")].find((d) => d.textContent === "Signs in as")?.nextElementSibling;
+  assert.equal(dd?.textContent, "ana@example.com");
+  const bare = await page({ inspect: async () => self() });
+  assert.match(bare.m.text(), /Signs in as\s*You/);
+
+  const done = await page({ inspect: async () => view({ status: "collected", subjectType: "user", subjectLabel: "you", collectedSessionId: "s" }) }, { selfLabel: "ana@example.com" });
+  assert.match(done.m.text(), /Connected as ana@example\.com from 203\.0\.113\.9\./);
+});
+
+test("F4: no destructive option is preselected: neither session radio starts checked", async () => {
+  const { m } = await page({ inspect: async () => view({ subjectType: "user", subjectLabel: "you" }) });
+  const radios = [...m.container.querySelectorAll("input[name=realmid-device-revoke]")] as HTMLInputElement[];
+  assert.equal(radios.length, 2);
+  assert.deepEqual(radios.map((r) => r.checked), [false, false]);
+});
+
+test("F4: an unknown or expired code is not a dead end: enter another code, and a home link when given", async () => {
+  const nf = await page({ inspect: async () => { throw realmErr("forbidden", 403); } }, { homeHref: "/home" });
+  assert.match(nf.m.text(), /We couldn't find a request you can approve with this code\./);
+  assert.equal(nf.m.container.querySelector("a[href='/home']")?.textContent, "Go back");
+  await click(button(nf.m, "Enter another code"));
+  assert.match(nf.m.text(), /Connect a device/);
+
+  const ex = await page({ inspect: async () => view({ status: "expired" }) });
+  assert.match(ex.m.text(), /This code has expired\./);
+  assert.ok(button(ex.m, "Enter another code"));
+  assert.equal(ex.m.container.querySelector("a"), null, "no home link without homeHref");
+});

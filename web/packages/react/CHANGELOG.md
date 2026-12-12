@@ -13,6 +13,15 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## 0.7.4 — `<DeviceApproval/>` names the account and no longer dead-ends (2026-12-13)
+
+- Added: `selfLabel` prop. "Signs in as" and "Connected as" show it (e.g. the account's email) instead of the
+  bare "You" / "you"; absent keeps the old copy (UX audit V2/F4).
+- Added: the unknown-code and expired-code views offer "Enter another code" and, with the new `homeHref`
+  prop, a "Go back" link. Before they were a single sentence and nothing to click.
+- Pinned by a test: neither "other sessions" radio starts checked, so nothing destructive is preselected.
+- `0.7.3` was committed but never published; its change (the React key warning fix) ships in this version.
+
 ## 0.7.3 — `<DeviceApproval/>` no longer logs a React key warning (2026-12-13)
 
 - Fixed: every render of the component logged "Each child in a list should have a unique key prop" to the
