@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-213 entries total — 158 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+214 entries total — 159 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-14 — ts dudect gate: vary the base in both classes + A-vs-B subject; publish-npm dudect failures (RCA)](#2026-12-14--ts-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-publish-npm-dudect-failures-rca)
 - [2026-12-13 — UX audit W6 round 3: web-react 0.7.4 DeviceApproval names the account, no destructive preselect, a way forward from an unknown code (F4)](#2026-12-13--ux-audit-w6-round-3-web-react-074-deviceapproval-names-the-account-no-destructive-preselect-a-way-forward-from-an-unknown-code-f4)
 - [2026-12-13 — UX audit W6 round 2: web-react DeviceApproval keys its action row (B21) (RCA)](#2026-12-13--ux-audit-w6-round-2-web-react-deviceapproval-keys-its-action-row-b21-rca)
 - [2026-12-12 — CI runners pinned to ubuntu-24.04 (owner ruling)](#2026-12-12--ci-runners-pinned-to-ubuntu-2404-owner-ruling)
@@ -225,6 +226,16 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-14 — ts dudect gate: vary the base in both classes + A-vs-B subject; publish-npm dudect failures (RCA)
+
+RCA for the repeated `publish-npm` / ts dudect gate failures (owner ruling 2026-12-14, root `DECISIONS.md` "sdk ts dudect: Intel failures are a repeated-trace artifact").
+
+- **Symptom:** the ts dudect gate (`ts/src/ctexp.dudect.ts`, `npm run dudect`) went red on `publish-npm` and CI runs (45584554892, ts-v0.62.0, ts-v0.69.0 and the 12-13 runs) with max|t| 11-18, and passed on other runs of the same commit. Retries (DUDECT_ATTEMPTS) did not help when every attempt landed on the same CPU type.
+- **Root cause:** the harness held ONE base constant for the whole run, so the fixed class replayed an IDENTICAL trace of intermediate values on every call. GitHub's Intel Xeon runners (6975P-C, 6973P-C, Platinum 8573C) run an exactly repeated trace about 0.3-0.9% slower; AMD EPYC does not. Probe runs: 49240511608 (ctExp failed on all 5 Intel jobs, 12.1-18.1; AMD 1.52), 49254718157 (bare ctMontMul with constant operands passed on Intel, a fixed full-weight exponent vs fresh failed 10.6-19.5), 49259597413 (random base in both classes: every variant passed on every CPU, fixed exponent 1.49-2.57, A-vs-B 0.64 and 2.21, exp3 0.81 and 0.95; the leaky control still failed at 4960). The cause of the CPU effect (a data-dependent prefetcher is one candidate) is UNVERIFIED; it is not the exponent's value, since A vs B cannot be told apart.
+- **Why it wasn't caught:** a constant-base harness, and a pass/fail that depended on which CPU the runner drew. Earlier fixes (flake guard, larger time budget) treated it as scheduler noise; a rerun that landed on AMD read as proof.
+- **Fix:** `ts/src/ctexp.dudect.ts` draws a fresh random base (< modulus) per call in BOTH classes, prepared outside the timed region; the fixed class keeps exponent 3. A second gate subject, A-vs-B (two fixed full-weight random exponents drawn at startup, fresh base per call), is added and both subjects must pass. The leaky square-and-multiply control stays on exp3 under the new harness and must still reach |t| >= 10. `ctExp` itself is unchanged.
+- **Prevention:** vary the public inputs in both classes, so no trace repeats; A-vs-B shows a pass is not an artifact of a low-weight exponent. A dudect red is read by CPU type (the runner's model is in the job log) before it is called flake or leak. Publish only after the gate has passed on Intel runners at least twice (owner).
 
 ## 2026-12-13 — UX audit W6 round 3: web-react 0.7.4 DeviceApproval names the account, no destructive preselect, a way forward from an unknown code (F4)
 
