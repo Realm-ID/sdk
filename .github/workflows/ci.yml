@@ -229,6 +229,11 @@ jobs:
 
       # R27: the partner half-signing ladder must not leak its secret exponent through timing.
       # Its own step, after the suite, so nothing else runs on the runner while it measures.
+      # The CPU model first: a dudect verdict is read by CPU type (Intel timed a repeated
+      # trace slower, AMD did not; sdk DECISIONS 2026-12-14), and the publish gate counts
+      # Intel passes.
+      - name: Runner CPU (read a dudect verdict by CPU type)
+        run: lscpu | grep -E 'Model name|Vendor ID' || true
       - name: Constant-time timing test (dudect)
         run: npm run dudect
 
