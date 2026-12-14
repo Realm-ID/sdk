@@ -250,7 +250,7 @@ RCA for the repeated `publish-npm` / ts dudect gate failures (owner ruling 2026-
 
 ## 2026-12-13 — UX audit W6 round 3: web-react 0.7.4 DeviceApproval names the account, no destructive preselect, a way forward from an unknown code (F4)
 
-## UX audit W6 r3: device approval page (V2/F4, LINK-14, LINK-K1)
+### UX audit W6 r3: device approval page (V2/F4, LINK-14, LINK-K1)
 
 Commits: sdk 9a4bf4e (web-react 0.7.4, not tagged or published); ui 94e5258 (vendored tarball + styling); root e449714 (test.fail markers removed).
 
