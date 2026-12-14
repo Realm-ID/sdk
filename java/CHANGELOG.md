@@ -8,6 +8,8 @@ items affecting every SDK at once.
 
 No `java-v*` tag is cut by this work.
 
+- **Fixed: a refused platform token is re-minted for every platform-bearer call, not only `origins` (SPEC §4.0 step 4).** `HttpTransport` now discards the cached platform token, re-mints it (`PlatformTokenManager.remintAfterRefusal`, concurrent refusals collapse into one mint) and retries the call ONCE when a call that sent it as bearer gets `401 unauthorized`. Never on another code (`x_user_token_invalid`, `platform_bearer_required`, ...), never twice, never for a per-call bearer that is not the cached platform token, never when the refused token was minted under 5 s ago; a caller holding an already-discarded token retries with the current one without minting. Before, a revoked or issuer-expired token was reused for up to ~4.5 min of `401`s. `OriginsClient`'s own invalidate-and-retry is removed (the transport does it); its refusal of a token under 5 s old now surfaces instead of re-minting. The pre-expiry window already used the injected wall `Clock`, unchanged.
+
 - `IdentityProvidersResponse` gains a 6th record component `passkey` (`PasskeyOffer`: `rp_id`, `sign_in`; issuer spec 0.71.0, ADR-126 D8, parity with go 0.81.0). `null` means the server did not say, never "off", and is omitted on re-serialisation. The 5-arg, 4-arg and 3-arg constructors still compile and mean `passkey = null`; **record deconstruction patterns over `IdentityProvidersResponse` no longer compile** (arity changed again).
 - `Realm` now passes its injected clock to the discovery client, so the 30 s discovery retry window follows the injected clock.
 

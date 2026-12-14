@@ -175,8 +175,23 @@ test("origins.validate: 401 invalidates platform token and retries once", async 
     );
   }) as typeof fetch;
 
-  const realm = createRealm({ sessionStore: createMemorySessionStore(), realmId: REALM_ID, apiKey: API_KEY, baseUrl: "https://auth.test", fetch: fetchImpl });
-  const ok = await realm.origins.validate({ realmId: REALM_ID, origin: "https://app.acme.com" });
+  // The retry lives in HttpClient (SPEC §4.0 step 4) and skips a token minted under 5 s ago, so
+  // drive the classes directly with an injected clock and age the first token past 5 s.
+  const { OriginsClient } = await import("./origins.js");
+  const { HttpClient } = await import("./http.js");
+  const { PlatformTokenManager } = await import("./platform-token-manager.js");
+  const { staticApiKey } = await import("./credential.js");
+  const { NOOP_LOGGER } = await import("./logger.js");
+  let now = 1_000_000;
+  const ptm = new PlatformTokenManager({
+    credential: staticApiKey(API_KEY), baseUrl: "https://auth.test", realmId: REALM_ID,
+    fetch: fetchImpl, logger: NOOP_LOGGER, now: () => now,
+  });
+  const http = new HttpClient({ baseUrl: "https://auth.test", fetch: fetchImpl, platformTokens: ptm, logger: NOOP_LOGGER });
+  await ptm.getToken();
+  now += 10_000;
+  const origins = new OriginsClient(http, ptm, () => now);
+  const ok = await origins.validate({ realmId: REALM_ID, origin: "https://app.acme.com" });
   assert.equal(ok, true);
   assert.equal(mintCalls, 2, "401 forces a second mint");
 });

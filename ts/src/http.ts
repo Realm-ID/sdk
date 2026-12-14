@@ -140,6 +140,23 @@ export class HttpClient {
       });
     }
 
+    // SPEC §4.0 step 4: re-mint + retry ONCE when the platform bearer itself was refused.
+    if (resp.status === 401) {
+      const fresh = await this.refreshOnRefusal(resp, headers);
+      if (fresh !== undefined) {
+        headers["authorization"] = `Bearer ${fresh}`;
+        try {
+          resp = await this.fetch(url, init);
+        } catch (e) {
+          throw new RealmError({
+            code: "network",
+            message: `network error calling ${opts.method ?? "GET"} ${opts.path}: ${(e as Error).message}`,
+            cause: e,
+          });
+        }
+      }
+    }
+
     if (resp.status === 204) {
       this.logger.debug("realmid: response 204", { path: opts.path });
       return undefined as T;
@@ -190,15 +207,49 @@ export class HttpClient {
     for (const [k, v] of Object.entries(opts.headers ?? {})) headers[k.toLowerCase()] = v;
     const init: RequestInit = { method: opts.method ?? "GET", headers };
     if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
-    try {
-      return await this.fetch(this.buildUrl(opts.path, opts.query), init);
-    } catch (e) {
-      throw new RealmError({
-        code: "network",
-        message: `network error calling ${opts.method ?? "GET"} ${opts.path}: ${(e as Error).message}`,
-        cause: e,
-      });
+    const url = this.buildUrl(opts.path, opts.query);
+    const send = async (): Promise<Response> => {
+      try {
+        return await this.fetch(url, init);
+      } catch (e) {
+        throw new RealmError({
+          code: "network",
+          message: `network error calling ${opts.method ?? "GET"} ${opts.path}: ${(e as Error).message}`,
+          cause: e,
+        });
+      }
+    };
+    const resp = await send();
+    if (resp.status === 401) {
+      const fresh = await this.refreshOnRefusal(resp, headers);
+      if (fresh !== undefined) {
+        headers["authorization"] = `Bearer ${fresh}`;
+        return send();
+      }
     }
+    return resp;
+  }
+
+  /**
+   * SPEC §4.0 step 4. When a 401 is generic (`unauthorized` or code-less) and the bearer actually
+   * sent is the cached platform token, asks the manager for a replacement; undefined = do not
+   * retry. Reads a CLONE of the response, so the caller still owns the original body.
+   */
+  private async refreshOnRefusal(resp: Response, headers: Record<string, string>): Promise<string | undefined> {
+    if (!this.platformTokens) return undefined;
+    const m = /^Bearer (.+)$/.exec(headers["authorization"] ?? "");
+    if (!m || !m[1]) return undefined;
+    let stated: string | undefined;
+    try {
+      const text = await resp.clone().text();
+      stated = parseErrorEnvelope(text.length ? JSON.parse(text) : undefined, 401).code;
+    } catch {
+      return undefined;
+    }
+    // Generic = `unauthorized` OR no stated code (GoFr's auth middleware refuses an expired
+    // bearer code-less: `{"error":{"message":"your session has expired, ..."}}`).
+    if (stated !== undefined && stated !== "unauthorized") return undefined;
+    return this.platformTokens.refreshAfterRefusal(m[1]);
   }
 
   private buildUrl(path: string, query?: Record<string, string | number | undefined>): string {

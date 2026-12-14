@@ -43,6 +43,11 @@ type httpClient struct {
 	baseURL string
 	hc      *http.Client
 	logger  *slog.Logger
+	// onPlatformUnauthorized, when set, is asked what to do after a generic 401
+	// on a call that carried bearer `sent` (SPEC §4.0 step 4). It returns a
+	// fresh platform token and true when `sent` was the platform token and a
+	// retry with the fresh one is worthwhile; false otherwise.
+	onPlatformUnauthorized func(ctx context.Context, sent string) (string, bool)
 }
 
 func newHTTPClient(baseURL string, hc *http.Client, logger *slog.Logger) *httpClient {
@@ -69,7 +74,34 @@ type requestOptions struct {
 // do executes the request and JSON-decodes the response into out (if
 // non-nil). On non-2xx, returns *RealmError. On network error, returns
 // *RealmError{Code: network}.
+//
+// A generic 401 on a platform-bearer call re-mints the platform token and
+// retries ONCE (SPEC §4.0 step 4). A 401 naming a specific cause
+// (x_user_token_invalid, platform_bearer_required, ...) is never retried: a new
+// platform token would not change the answer.
 func (c *httpClient) do(ctx context.Context, opts requestOptions, out any) error {
+	err := c.doOnce(ctx, opts, out)
+	if err == nil || c.onPlatformUnauthorized == nil || opts.Bearer == "" {
+		return err
+	}
+	re, ok := err.(*RealmError)
+	if !ok || re.HTTPStatus != http.StatusUnauthorized || re.Code != ErrCodeUnauthorized {
+		return err
+	}
+	if dc := detailCode(re); dc != "" && dc != "unauthorized" {
+		return err
+	}
+	fresh, ok := c.onPlatformUnauthorized(ctx, opts.Bearer)
+	if !ok || fresh == "" {
+		return err
+	}
+	opts.Bearer = fresh
+	return c.doOnce(ctx, opts, out)
+}
+
+// doOnce is one attempt. The body is marshalled per attempt, so a retry
+// resends it intact.
+func (c *httpClient) doOnce(ctx context.Context, opts requestOptions, out any) error {
 	method := opts.Method
 	if method == "" {
 		method = http.MethodGet

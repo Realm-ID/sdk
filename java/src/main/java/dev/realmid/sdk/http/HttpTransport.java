@@ -124,6 +124,15 @@ public final class HttpTransport {
     }
 
     private HttpResponse<byte[]> exchange(Request r) {
+        return exchange(r, null, false);
+    }
+
+    /**
+     * One call, plus the SPEC §4.0 step 4 re-mint: when the cached platform token was the bearer and
+     * the issuer answers {@code 401 unauthorized}, the token manager discards and re-mints it and the
+     * call is sent ONCE more with the replacement ({@code retried} bars a second round).
+     */
+    private HttpResponse<byte[]> exchange(Request r, String bearerOverride, boolean retried) {
         URI uri = URI.create(baseUrl + (r.path.startsWith("/") ? r.path : "/" + r.path) + buildQuery(r.query));
         HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30));
         Map<String, String> headers = new LinkedHashMap<>();
@@ -132,7 +141,7 @@ public final class HttpTransport {
         // Authorization: the realm's platform token, always (R60). A user's token is never the bearer.
         String bearer = null;
         if (!r.skipPlatformToken && tokens != null) {
-            bearer = tokens.getToken();
+            bearer = bearerOverride != null ? bearerOverride : tokens.getToken();
         }
         if (bearer != null) headers.put("authorization", "Bearer " + bearer);
         // The transport-scoped user token is ADDITIVE — the platform token stays
@@ -191,7 +200,35 @@ public final class HttpTransport {
             throw new RealmException(ErrorCode.NETWORK,
                     "interrupted calling " + method + " " + r.path, e);
         }
+        // A per-call "authorization" header replaces the platform bearer; only a call that really
+        // sent the cached platform token is re-minted for.
+        boolean platformSent = bearer != null && ("Bearer " + bearer).equals(headers.get("authorization"));
+        if (!retried && platformSent && resp.statusCode() == 401 && isGenericUnauthorized(resp.body())) {
+            String next = tokens.remintAfterRefusal(bearer);
+            if (next != null) {
+                if (logger.isLoggable(Level.WARNING)) {
+                    logger.log(Level.WARNING,
+                            "realmid: platform token refused (401 unauthorized); re-minted, retrying once method={0} path={1}",
+                            method, r.path);
+                }
+                return exchange(r, next, true);
+            }
+        }
         return resp;
+    }
+
+    /** True for a 401 body that states the generic {@code unauthorized} code, or states none. */
+    private boolean isGenericUnauthorized(byte[] body) {
+        if (body == null || body.length == 0) return true;
+        try {
+            JsonNode n = mapper.readTree(body);
+            if (n == null || !n.isObject()) return true;
+            JsonNode env = n.get("error");
+            JsonNode c = env != null && env.isObject() ? env.get("code") : n.get("code");
+            return c == null || !c.isTextual() || "unauthorized".equals(c.asText());
+        } catch (IOException e) {
+            return true;
+        }
     }
 
     private JsonNode decode(Request r, String method, HttpResponse<byte[]> resp, long latencyMs) {

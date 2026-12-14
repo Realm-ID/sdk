@@ -86,13 +86,20 @@ interface LoginWire {
 interface CachedSession {
   accessToken: string;
   expiresAt: number;
+  /** Wall-clock ms (injected `now` / Date.now, never performance.now) at which it was minted. */
+  mintedAt: number;
 }
+
+/** SPEC §4.0 step 4: a token minted under this long ago is not re-minted on a refusal. */
+const MIN_REMINT_AGE_MS = 5_000;
 
 const DEFAULT_REFRESH_SKEW_MS = 30_000;
 
 export class PlatformTokenManager {
   private cached?: CachedSession;
   private inflight?: Promise<CachedSession>;
+  /** The platform token most recently discarded after a refusal (SPEC §4.0 step 4). */
+  private discarded?: string;
 
   constructor(private readonly opts: PlatformTokenManagerOptions) {}
 
@@ -131,6 +138,26 @@ export class PlatformTokenManager {
     } finally {
       this.inflight = undefined;
     }
+  }
+
+  /**
+   * SPEC §4.0 step 4. A call that sent `refused` as its bearer got 401 `unauthorized`. Returns the
+   * token to retry with, or undefined when no retry is allowed: `refused` is neither the cached
+   * platform token nor the one just discarded, or the cached token was minted under 5 s ago.
+   * Concurrent callers refused with the same stale token share ONE mint (the first discards it,
+   * the rest join the in-flight login through getToken); a caller holding an already-discarded
+   * token gets the current one without a mint.
+   */
+  async refreshAfterRefusal(refused: string, opts?: { signal?: AbortSignal }): Promise<string | undefined> {
+    if (!refused) return undefined;
+    if (this.cached && this.cached.accessToken === refused) {
+      if (this.now() - this.cached.mintedAt < MIN_REMINT_AGE_MS) return undefined;
+      this.discarded = refused;
+      this.cached = undefined;
+      return this.getToken(opts);
+    }
+    if (refused === this.discarded) return this.getToken(opts);
+    return undefined;
   }
 
   private now(): number {
@@ -223,7 +250,7 @@ export class PlatformTokenManager {
       accessToken: redactCredential(wire.access_token),
       expiresInSec: wire.expires_in,
     });
-    return { accessToken: wire.access_token, expiresAt };
+    return { accessToken: wire.access_token, expiresAt, mintedAt: this.now() };
   }
 
   private async postJSON(

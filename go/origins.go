@@ -197,16 +197,9 @@ func (c *OriginsClient) fetchAllowlist(ctx ctxpkg.Context, realmID string) (map[
 }
 
 func (c *OriginsClient) fetchPage(ctx ctxpkg.Context, realmID string, po PageOpts) (*Page[Origin], error) {
-	page, err := c.doListCall(ctx, realmID, po)
-	if err == nil {
-		return page, nil
-	}
-	// On 401, force a fresh platform token mint and retry once.
-	if re, ok := err.(*RealmError); ok && re.Code == ErrCodeUnauthorized {
-		c.realm.platformToken.invalidate()
-		return c.doListCall(ctx, realmID, po)
-	}
-	return nil, err
+	// A refused platform token is re-minted and the call retried ONCE by the
+	// shared HTTP path (SPEC §4.0 step 4); a second retry here would break "never twice".
+	return c.doListCall(ctx, realmID, po)
 }
 
 func (c *OriginsClient) doListCall(ctx ctxpkg.Context, realmID string, po PageOpts) (*Page[Origin], error) {

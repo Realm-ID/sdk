@@ -157,22 +157,12 @@ export class OriginsClient {
    * the error propagates to the caller (matches ADR-047 §1.1).
    */
   private async callList(realmId: string, opts: PageOpts): Promise<unknown> {
-    try {
-      return await this.http.request<unknown>({
-        method: "GET",
-        path: `/platforms/${encodeURIComponent(realmId)}/origins`,
-        query: { cursor: opts.cursor, limit: opts.limit },
-      });
-    } catch (e) {
-      if (e instanceof RealmError && e.code === "unauthorized") {
-        this.platformTokens.invalidate();
-        return await this.http.request<unknown>({
-          method: "GET",
-          path: `/platforms/${encodeURIComponent(realmId)}/origins`,
-          query: { cursor: opts.cursor, limit: opts.limit },
-        });
-      }
-      throw e;
-    }
+    // The refresh-on-401 retry moved into HttpClient (SPEC §4.0 step 4) so every platform-bearer
+    // call gets it; a second retry here would break the "retry ONCE" rule.
+    return this.http.request<unknown>({
+      method: "GET",
+      path: `/platforms/${encodeURIComponent(realmId)}/origins`,
+      query: { cursor: opts.cursor, limit: opts.limit },
+    });
   }
 }

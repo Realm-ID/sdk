@@ -278,7 +278,7 @@ type Realm struct {
 // version-by-version narrative this comment used to carry was removed in
 // the same change that added the check: duplicating release notes at the
 // declaration is what made the stale value look maintained.
-const Version = "0.82.0"
+const Version = "0.83.0"
 
 // NewRealm constructs a *Realm from cfg.
 func NewRealm(cfg Config) (*Realm, error) {
@@ -327,6 +327,7 @@ func NewRealm(cfg Config) (*Realm, error) {
 	}
 	r.http = newHTTPClient(cfg.BaseURL, cfg.HTTPClient, cfg.Logger)
 	r.platformToken = newSessionManager(cred, cfg.RealmID, r.http, cfg.Logger, cfg.Clock)
+	r.http.onPlatformUnauthorized = r.platformToken.remintAfterRefusal
 	r.revocation = cfg.Revocation
 	r.authority = cfg.Authority
 	r.info = &infoClient{realm: r}

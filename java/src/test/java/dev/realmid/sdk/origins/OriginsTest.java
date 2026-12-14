@@ -146,6 +146,7 @@ class OriginsTest {
         AtomicInteger loginCount = new AtomicInteger();
         AtomicInteger refreshCount = new AtomicInteger();
         AtomicInteger listCount = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicLong skewMs = new java.util.concurrent.atomic.AtomicLong();
         fs.on("POST /auth/login", (ex, body) -> {
             loginCount.incrementAndGet();
             return FakeServer.Reply.json(200, Map.of(
@@ -161,6 +162,8 @@ class OriginsTest {
         fs.on("GET /platforms/" + REALM_ID + "/origins", (ex, body) -> {
             int n = listCount.incrementAndGet();
             if (n == 1) {
+                // SPEC 4.0 step 4: a token refused under 5 s after its mint is not re-minted for.
+                skewMs.addAndGet(6_000);
                 return FakeServer.Reply.json(401, Map.of(
                         "error", Map.of("code", "unauthorized", "message", "stale")));
             }
@@ -168,7 +171,13 @@ class OriginsTest {
                     Map.of("id", "o1", "domain", "app.acme.com", "entity_type", "tenant", "entity_id", "t1")
             ), null));
         });
-        Realm r = realm(null);
+        Realm r = realm(new Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId z) { return this; }
+            @Override public java.time.Instant instant() {
+                return java.time.Instant.now().plusMillis(skewMs.get());
+            }
+        });
         assertTrue(r.origins().validate(REALM_ID, "https://app.acme.com"));
         assertEquals(2, loginCount.get(), "401 forces a re-mint via /auth/login");
         assertEquals(0, refreshCount.get(), "ADR-089: /auth/token must not be used");

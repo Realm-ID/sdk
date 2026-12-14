@@ -927,12 +927,16 @@ keeps a per-handle session manager that:
    process or VM paused past `exp` must see the token as expired the
    moment it resumes.
 4. **Re-mint on refusal** — any call that sent the cached platform
-   access token as its bearer and got `401` with the generic code
-   `unauthorized` (the issuer's "invalid bearer": expired by the
-   issuer's clock, session revoked, key rotated) discards that token,
+   access token as its bearer and got a GENERIC `401` (the issuer's
+   "invalid bearer": expired by the issuer's clock, session revoked, key
+   rotated) discards that token,
    re-mints it (step 1, collapsed as in step 3) and retries the call
-   ONCE with the new token. It never retries twice, never on another
-   code (`x_user_token_invalid` is the PERSON's token and a re-mint
+   ONCE with the new token. GENERIC means the body states the code
+   `unauthorized` OR states no code at all: the issuer answers a refused
+   bearer in two shapes, `{"error":{"code":"unauthorized","message":"invalid bearer"}}`
+   from a handler and the code-less `{"error":{"message":"your session has
+   expired, please log in again"}}` from GoFr's auth middleware. It never
+   retries twice, never on another stated code (`x_user_token_invalid` is the PERSON's token and a re-mint
    cannot fix it; `platform_bearer_required`, `bff_bearer_realm_mismatch`
    and the rest are deterministic), never when the call carried a bearer
    other than the cached platform token, and never when the refused token

@@ -4,6 +4,11 @@ All notable changes to the TypeScript SDK. Ships with a language-prefixed
 tag (`ts-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records
 cross-cutting items affecting every SDK at once.
 
+## Unreleased
+
+- Fixed: a refused platform token is no longer reused until its own pre-expiry window (up to ~4.5 min of `401`s). `HttpClient` (`request` and `requestRaw`) now re-mints the cached platform token and retries the call ONCE when a call that sent it as bearer gets a generic `401` (code `unauthorized`, or no code: GoFr's auth middleware refuses an expired bearer code-less) (SPEC §4.0 steps 3-4). Never on another code (`x_user_token_invalid`, `platform_bearer_required`, ...), never twice, never for a bearer other than the cached platform token, never when the refused token was minted under 5 s ago; concurrent refusals collapse into one mint and a caller holding an already-discarded token retries with the current one. The window uses the wall clock (`Date.now()` / injected `now`).
+- Changed: `OriginsClient` no longer carries its own invalidate-and-retry on `401` (the shared path does it); `PlatformTokenManager` gains `refreshAfterRefusal(refused)`.
+
 ## 0.69.0 — bounded JWKS fetch, `onAuthFailure` stage, `mfaVerifyOtp` on-behalf-of IP (2026-12-11)
 
 Root `../CHANGELOG.md` carries the entry.

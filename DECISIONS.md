@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-214 entries total — 159 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+215 entries total — 160 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-14 — platform token: re-mint on a generic 401 and retry once, wall-clock expiry window (all three SDKs, RCA)](#2026-12-14--platform-token-re-mint-on-a-generic-401-and-retry-once-wall-clock-expiry-window-all-three-sdks-rca)
 - [2026-12-14 — ts dudect gate: vary the base in both classes + A-vs-B subject; publish-npm dudect failures (RCA)](#2026-12-14--ts-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-publish-npm-dudect-failures-rca)
 - [2026-12-13 — UX audit W6 round 3: web-react 0.7.4 DeviceApproval names the account, no destructive preselect, a way forward from an unknown code (F4)](#2026-12-13--ux-audit-w6-round-3-web-react-074-deviceapproval-names-the-account-no-destructive-preselect-a-way-forward-from-an-unknown-code-f4)
 - [2026-12-13 — UX audit W6 round 2: web-react DeviceApproval keys its action row (B21) (RCA)](#2026-12-13--ux-audit-w6-round-2-web-react-deviceapproval-keys-its-action-row-b21-rca)
@@ -226,6 +227,16 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-14 — platform token: re-mint on a generic 401 and retry once, wall-clock expiry window (all three SDKs, RCA)
+
+Owner ruling 2026-12-14 ("fix it now"): folded into the current release wave rather than parked. SPEC §4.0 steps 3-4 (commit `2688906`, code-less clause after) first, then go/ts/java.
+
+- **Symptom:** in the local e2e stack (run-7, 2026-12-14) every anonymous BFF call (`GET /identity-providers`) returned `401` for ~3 min after the laptop slept 8 min; the issuer logged "invalid bearer" for the BFF's OWN platform JWT. It healed by itself at 10:13:00Z, within 1 s of the SDK's own re-mint time.
+- **Root cause:** two gaps in the platform-token cache, identical in go/ts/java. (1) Go measured the 30 s pre-expiry window with `time.Now()`'s MONOTONIC reading, which stopped while the VM was paused, while the issuer judges `exp` on the wall clock; the SDK kept presenting a token already expired by the issuer's clock (ts/java already used a wall clock). (2) Nothing re-minted on a refusal except the origins list (`origins.go` fetchPage and its ts/java twins), so every other platform-bearer call reused a refused token until its own window: up to ~4.5 min of `401`s for ANY early invalidation (session revoked, key rotation, store reset), not only a pause.
+- **Why it wasn't caught:** SPEC §4.0 only described the pre-expiry re-mint; the refusal case and the clock basis were unstated, so each SDK copied the origins-only retry. No test paused a clock or refused a still-fresh token outside origins. Prod's low traffic and the absence of pauses on Cloud Run hide it.
+- **Fix:** SPEC §4.0 step 3 (wall clock) and step 4 (re-mint on a GENERIC 401 and retry once; generic = stated `unauthorized` OR code-less, because GoFr's auth middleware refuses an expired bearer with no code; never on another code, never twice, never for a non-platform bearer, never for a token minted under 5 s ago; a caller holding an already-discarded token retries with the current one; concurrent re-mints collapse). One central retry in each SDK's shared HTTP path (go `httpClient.do`, ts `HttpClient` request/requestRaw, java `HttpTransport.exchange`); the origins-only hand-rolled retry is REMOVED in all three, since keeping it would retry twice and skip the 5 s floor. Go's `Realm.Do` (the BFF's `/api/*` passthrough) built its own request and bypassed the shared path, so it got the same retry, buffering the body to re-send it and returning a non-retried 401 with its body intact. Go `0.83.0`; ts and java in their next release.
+- **Prevention:** a test per SDK for each SPEC step-4 clause (generic and code-less 401 re-mint once; `x_user_token_invalid` and `platform_bearer_required` do not; fresh-token floor; one re-mint for concurrent refusals; non-platform bearer untouched), plus Go's passthrough (body re-sent; non-retried 401 body readable). Go also pins that the cached expiry carries no monotonic reading. Issuer follow-up filed: `issuer/TODO.md:"invalid bearer" hides WHY`.
 
 ## 2026-12-14 — ts dudect gate: vary the base in both classes + A-vs-B subject; publish-npm dudect failures (RCA)
 

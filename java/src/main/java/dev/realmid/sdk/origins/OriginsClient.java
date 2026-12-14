@@ -136,15 +136,8 @@ public final class OriginsClient {
     }
 
     private Page<Origin> fetchPage(String realmId, PageOpts opts) {
-        try {
-            return doListCall(realmId, opts);
-        } catch (RealmException e) {
-            if (e.getCode() == ErrorCode.UNAUTHORIZED && tokens != null) {
-                tokens.invalidate();
-                return doListCall(realmId, opts);
-            }
-            throw e;
-        }
+        // A refused platform token is re-minted and the call retried once by HttpTransport (SPEC 4.0 step 4).
+        return doListCall(realmId, opts);
     }
 
     private Page<Origin> doListCall(String realmId, PageOpts opts) {

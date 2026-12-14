@@ -1,6 +1,7 @@
 package realmid
 
 import (
+	"bytes"
 	ctxpkg "context"
 	"fmt"
 	"io"
@@ -90,7 +91,41 @@ func (r *Realm) Do(ctx ctxpkg.Context, method, path string, body io.Reader, opts
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
+	// Buffered so a refused platform token can be re-minted and the call re-sent
+	// (SPEC §4.0 step 4): an io.Reader can be read only once.
+	var payload []byte
+	if body != nil {
+		if payload, err = io.ReadAll(body); err != nil {
+			return nil, &RealmError{Code: ErrCodeBadRequest, Message: fmt.Sprintf("read body: %v", err), Cause: err}
+		}
+	}
+	resp, err := r.doPassthrough(ctx, method, path, payload, body != nil, tok, opts)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || r.http.onPlatformUnauthorized == nil {
+		return resp, err
+	}
+	raw, rerr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	_ = resp.Body.Close()
+	if rerr != nil {
+		return nil, &RealmError{Code: ErrCodeNetwork, Message: fmt.Sprintf("read body: %v", rerr), Cause: rerr}
+	}
+	re := mapErrorResponse(resp.StatusCode, raw, method, path)
+	if dc := detailCode(re); re.Code == ErrCodeUnauthorized && (dc == "" || dc == "unauthorized") {
+		if fresh, ok := r.http.onPlatformUnauthorized(ctx, tok); ok && fresh != "" {
+			return r.doPassthrough(ctx, method, path, payload, body != nil, fresh, opts)
+		}
+	}
+	// Not retried: hand the caller the 401 with its body intact.
+	resp.Body = io.NopCloser(bytes.NewReader(raw))
+	return resp, nil
+}
+
+// doPassthrough sends one Realm.Do attempt with the given platform bearer.
+func (r *Realm) doPassthrough(ctx ctxpkg.Context, method, path string, payload []byte, hasBody bool, tok string, opts *PassthroughOptions) (*http.Response, error) {
 	full := r.baseURL + path
+	var body io.Reader
+	if hasBody {
+		body = bytes.NewReader(payload)
+	}
 
 	req, err := http.NewRequestWithContext(ctx, method, full, body)
 	if err != nil {

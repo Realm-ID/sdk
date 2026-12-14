@@ -115,8 +115,13 @@ func TestOrigins_TTLExpiry(t *testing.T) {
 func TestOrigins_RefreshOn401(t *testing.T) {
 	var mintCount, listCount int32
 	var failed atomic.Bool
+	// The refusal lands 10 s after the mint: SPEC §4.0 step 4 never re-mints a token
+	// minted under 5 s ago, and the re-mint now comes from the shared HTTP path.
+	var now atomic.Int64
+	now.Store(time.Now().UnixNano())
 	srv := originsServer(t, &mintCount, &listCount, func(w http.ResponseWriter, _ *http.Request) {
 		if failed.CompareAndSwap(false, true) {
+			now.Add(int64(10 * time.Second))
 			w.WriteHeader(http.StatusUnauthorized)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]any{"code": "unauthorized", "message": "stale"},
@@ -132,7 +137,10 @@ func TestOrigins_RefreshOn401(t *testing.T) {
 	})
 	defer srv.Close()
 
-	r, _ := NewRealm(Config{SessionStore: NewMemorySessionStore(), RealmID: testRealmID, APIKey: "rk", BaseURL: srv.URL})
+	r, _ := NewRealm(Config{
+		SessionStore: NewMemorySessionStore(), RealmID: testRealmID, APIKey: "rk", BaseURL: srv.URL,
+		Clock: func() time.Time { return time.Unix(0, now.Load()) },
+	})
 	ok, err := r.Origins.Validate(context.Background(), ValidateOriginOptions{
 		RealmID: testRealmID, Origin: "https://app.acme.com",
 	})

@@ -18,8 +18,14 @@ import (
 //
 //  1. POST /auth/token {grant_type:"platform_api_key", api_key} (or the
 //     token-exchange grant) → {access_token, expires_in}.
-//  2. When the cached access token is within 30s of expiry (or after a
-//     401 invalidate): do exactly the same thing again.
+//  2. When the cached access token is within 30s of expiry, by WALL clock
+//     (the stored expiry carries no monotonic reading, so a paused VM or a
+//     clock step counts): do exactly the same thing again.
+//  3. When a call that carried the platform token is refused with a generic
+//     401, httpClient.do asks remintAfterRefusal for a fresh one and retries
+//     the call once (SPEC §4.0 step 4). A token minted under 5s ago is not
+//     re-minted (a fresh token refused is not a stale one), and concurrent
+//     refusals of the same token share one re-mint.
 //
 // There is no refresh step. ADR-089 (issuer v0.68.0) withdrew the refresh
 // token from every credential-bootstrapped session: the caller is holding the
@@ -43,6 +49,11 @@ type sessionManager struct {
 	mu              sync.RWMutex
 	accessToken     string
 	accessExpiresAt time.Time
+	// mintedAt is when accessToken was stored; retired is the last token this
+	// manager discarded after a refusal, so a peer refused with the same token
+	// joins the re-mint instead of causing a second one.
+	mintedAt time.Time
+	retired  string
 	// inflight dedups concurrent acquisitions. When set, a login is already
 	// running; other callers wait on it rather than each firing their own,
 	// which would stampede /auth/token on every token expiry.
@@ -270,13 +281,17 @@ func (m *sessionManager) checkIssuer(jwt string) error {
 }
 
 func (m *sessionManager) store(resp loginResponse) {
-	exp := m.now().Add(time.Duration(resp.ExpiresIn) * time.Second)
+	// Round(0) strips the monotonic reading: the comparison must be wall-clock,
+	// or a paused VM leaves a token "fresh" that the issuer already expired.
+	now := m.now()
+	exp := now.Add(time.Duration(resp.ExpiresIn) * time.Second).Round(0)
 	if resp.ExpiresIn == 0 {
-		exp = m.now().Add(5 * time.Minute) // SPEC §4.0 default
+		exp = now.Add(5 * time.Minute).Round(0) // SPEC §4.0 default
 	}
 	m.mu.Lock()
 	m.accessToken = resp.AccessToken
 	m.accessExpiresAt = exp
+	m.mintedAt = now.Round(0)
 	m.mu.Unlock()
 }
 
@@ -332,6 +347,40 @@ func peekJWTUserFields(jwt string) (sub, email, name string, err error) {
 		return "", "", "", &RealmError{Code: ErrCodeBadRequest, Message: "jwt: payload not json"}
 	}
 	return c.Sub, c.Email, c.Name, nil
+}
+
+// minRemintAge is how old a token must be before a refusal re-mints it.
+const minRemintAge = 5 * time.Second
+
+// remintAfterRefusal is httpClient.onPlatformUnauthorized for the platform
+// token. sent is the bearer a call carried when it was refused with a generic
+// 401. It returns a token to retry with, or false when the refusal is not
+// evidence of a stale platform token.
+func (m *sessionManager) remintAfterRefusal(ctx ctxpkg.Context, sent string) (string, bool) {
+	m.mu.Lock()
+	switch {
+	case sent == "":
+		m.mu.Unlock()
+		return "", false
+	case sent == m.accessToken:
+		if m.now().Sub(m.mintedAt) < minRemintAge {
+			m.mu.Unlock()
+			return "", false
+		}
+		m.retired = sent
+		m.accessToken = ""
+		m.accessExpiresAt = time.Time{}
+		m.mu.Unlock()
+		tok, err := m.acquire(ctx)
+		return tok, err == nil
+	case sent == m.retired:
+		// A peer already discarded this token; use whatever it minted.
+		m.mu.Unlock()
+		tok, err := m.get(ctx)
+		return tok, err == nil
+	}
+	m.mu.Unlock()
+	return "", false
 }
 
 // invalidate clears the cached access token. Used after an auth failure to

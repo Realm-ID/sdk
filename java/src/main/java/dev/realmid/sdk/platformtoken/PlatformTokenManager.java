@@ -64,8 +64,15 @@ public final class PlatformTokenManager {
     private final Duration refreshSkew;
     private final Sleeper sleeper;
 
+    /** SPEC §4.0 step 4: a token refused this soon after its mint is never re-minted for. */
+    private static final Duration MIN_REMINT_AGE = Duration.ofSeconds(5);
+
+    // Expiry and mint time are WALL-clock (the injected Clock, Instant.now() by default): the issuer
+    // judges exp on the wall clock, and nanoTime would not advance across a process/VM pause.
     private String cachedToken;
     private long cachedExpiresAtMs;
+    private long cachedMintedAtMs;
+    private String lastDiscardedToken;
 
     /**
      * Pre-realm-pin constructor. Kept for source compatibility; the ADR-041
@@ -122,6 +129,31 @@ public final class PlatformTokenManager {
     public synchronized void invalidate() {
         cachedToken = null;
         cachedExpiresAtMs = 0L;
+    }
+
+    /**
+     * SPEC §4.0 step 4. Called by the transport after a call that sent {@code refused} as its bearer
+     * got {@code 401 unauthorized}. Returns the bearer to retry with, or null when the call must not
+     * be retried:
+     * <ul>
+     *   <li>{@code refused} is the token already discarded: the caller lost a race, so the current
+     *       token is returned and nothing is minted;</li>
+     *   <li>{@code refused} is not the cached token: not ours to replace, null;</li>
+     *   <li>the cached token was minted under {@link #MIN_REMINT_AGE} ago: a fresh token's refusal
+     *       is not curable by minting again, null;</li>
+     *   <li>otherwise the token is discarded and re-minted. Synchronized, so concurrent refusals of
+     *       one stale token collapse into one mint.</li>
+     * </ul>
+     * A failed mint throws, as {@link #getToken()} does.
+     */
+    public synchronized String remintAfterRefusal(String refused) {
+        if (refused == null) return null;
+        if (refused.equals(lastDiscardedToken)) return getToken();
+        if (!refused.equals(cachedToken)) return null;
+        if (clock.millis() - cachedMintedAtMs < MIN_REMINT_AGE.toMillis()) return null;
+        lastDiscardedToken = refused;
+        invalidate();
+        return getToken();
     }
 
     /** Returns a fresh-enough platform token, acquiring one if needed. */
@@ -355,7 +387,8 @@ public final class PlatformTokenManager {
                 : Duration.ofMinutes(5).toMillis(); // SPEC §4.0 default
 
         cachedToken = tok.asText();
-        cachedExpiresAtMs = clock.millis() + ttlMs;
+        cachedMintedAtMs = clock.millis();
+        cachedExpiresAtMs = cachedMintedAtMs + ttlMs;
 
         if (logger.isLoggable(Level.INFO)) {
             logger.log(Level.INFO, "realmid: platform session ready via {0} token={1} ttlMs={2}",
