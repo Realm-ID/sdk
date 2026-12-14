@@ -4,7 +4,7 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
-## go `0.83.0` — platform token: wall-clock expiry window, re-mint and retry once on a generic 401 (SPEC §4.0 steps 3-4) (unreleased)
+## go `0.83.0` — platform token: wall-clock expiry window, re-mint and retry once on a generic 401 (SPEC §4.0 steps 3-4) (2026-12-14)
 
 - Fixed: the cached platform token's expiry carried a monotonic clock reading, so its 30s pre-expiry window ignored wall-clock jumps. A VM paused for 8 minutes kept reusing a token the issuer already refused for about 3 more minutes. The stored expiry is now wall-clock only.
 - Fixed: a call refused with a generic `401` (`unauthorized`, or no more specific code) now discards the platform token, re-mints and retries the call ONCE, at the one shared HTTP path (every call site, not just `Origins`), and in `Realm.Do` (the passthrough, which buffers the body to re-send it and returns a non-retried `401` with its body intact). A `401` naming a specific cause (`x_user_token_invalid`, `platform_bearer_required`, ...), a user bearer, and a token minted under 5s ago never trigger a re-mint; concurrent refusals of one stale token share a single re-mint.
