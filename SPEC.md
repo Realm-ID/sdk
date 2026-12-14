@@ -921,7 +921,26 @@ keeps a per-handle session manager that:
    the provider token authenticates the *user*.
 3. **Access re-mint** — when the cached platform access token enters
    its 30 s pre-expiry window, the SDK repeats step 1. Concurrent
-   callers MUST collapse into a single in-flight login.
+   callers MUST collapse into a single in-flight login. The window is
+   measured on the WALL clock (Go: strip the monotonic reading with
+   `Round(0)`), because the issuer judges `exp` on the wall clock: a
+   process or VM paused past `exp` must see the token as expired the
+   moment it resumes.
+4. **Re-mint on refusal** — any call that sent the cached platform
+   access token as its bearer and got `401` with the generic code
+   `unauthorized` (the issuer's "invalid bearer": expired by the
+   issuer's clock, session revoked, key rotated) discards that token,
+   re-mints it (step 1, collapsed as in step 3) and retries the call
+   ONCE with the new token. It never retries twice, never on another
+   code (`x_user_token_invalid` is the PERSON's token and a re-mint
+   cannot fix it; `platform_bearer_required`, `bff_bearer_realm_mismatch`
+   and the rest are deterministic), never when the call carried a bearer
+   other than the cached platform token, and never when the refused token
+   was minted under 5 s ago (a refusal a fresh token cannot fix must not
+   become a mint per call). A caller that sent an already-discarded
+   platform token retries with the current one rather than minting again.
+   Without this a refused token is reused until its own pre-expiry
+   window, up to ~4.5 min of `401`s (sdk DECISIONS 2026-12-14).
 
 **There is no platform refresh step (ADR-089).** A session bootstrapped
 from a re-presentable credential — an API key or a workload assertion —
