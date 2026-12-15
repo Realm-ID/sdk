@@ -37,7 +37,7 @@ export const ENROLL = { kind: "enroll", challengeToken: "CHAL", methods: ["totp"
 
 export function view(extra: Record<string, unknown> = {}) {
   return {
-    id: "da1", status: "pending", clientId: "traide-sync", deviceName: "build-box", deviceNameSource: "client_declared",
+    id: "da1", status: "pending", clientId: "acme-sync", deviceName: "build-box", deviceNameSource: "client_declared",
     reportedIp: "203.0.113.9", reportedIpSource: "partner",
     createdAt: new Date(Date.now() - 120_000).toISOString(), expiresAt: new Date(Date.now() + 8 * 60_000).toISOString(),
     subjectType: "service", subjectLabel: "sync-bot in Acme", replaceExistingSessions: false, stepUp: true,

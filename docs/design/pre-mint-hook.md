@@ -45,7 +45,7 @@ rationale is written down and correct, and registers the SPEC correction as
 
 ## 2. The problem, restated against the code
 
-Traide consumes `sdk/go`. They resolve their authorization claim in
+A partner consumes `sdk/go`. They resolve their authorization claim in
 `Config.Scopes` by reading their own local `users` row; that row is written by
 their reconciler inside `MiddlewareOptions.OnAuthSuccess`
 (`go/middleware.go:186`). On a first login the resolver runs before the
@@ -187,7 +187,7 @@ only Login/Logout/Refresh/MFAVerify (`go/middleware.go:365-390`).
 
 That makes "login lanes only" untenable: for a BFF-fronted multi-tenant realm,
 the moment a brand-new `(user, tenant)` pair first appears is a call to the
-**refresh** route, and a hook that skipped it would leave Traide's exact
+**refresh** route, and a hook that skipped it would leave a partner's exact
 deployment class uncovered — the same defect shape this repo has now hit twice
 (`sdk/DECISIONS.md:647` "the handler ran on three lanes and all three were
 logins"; `sdk/DECISIONS.md:440` "the guard that was a COMMENT found three call
@@ -490,7 +490,7 @@ fires; its doc comment gains one cross-reference sentence pointing at the new
 hook for the "my resolver needs a row that does not exist yet" case.
 
 **ts and java do NOT get `OnAuthSuccess` in this change.** Reasons: (a) the new
-hook already covers Traide's need on both direct and middleware lanes in all
+hook already covers the partner's need on both direct and middleware lanes in all
 three languages, so the parity gap is not blocking anything; (b) adding it
 would be a *second* new three-language surface in one change, with its own
 event type, failure routing and stage constants; (c) `OnAuthSuccess` needs the
@@ -644,7 +644,7 @@ appears.
   session unless they opt out; and the peek-failure branch becomes an error for
   hook-configured consumers (§4.3.2).
 - **OPTION B: login lanes only.** Matches the partner's words and their load
-  expectation. **Blocks:** BFF multi-tenant tenant-choice seeding — Traide's own
+  expectation. **Blocks:** BFF multi-tenant tenant-choice seeding — a partner's own
   deployment class — which would have to be documented as uncovered, meaning
   they keep their extra round trip for exactly the case that motivated this.
 - **What each blocks:** A makes §4's guarantee wording, the two
@@ -755,7 +755,7 @@ is hard at all. Recommend: **file in `sdk/TODO.md`**, do not build here.
   and the OQ resolutions.
 - `SPEC.md` §4.1.7 per OQ-5 (NOT §4.1.5 — that number was already taken by "`login` is not the only lane that mints"; the new section sits after §4.1.6).
 - `docs/integration-guide.md` and `docs/partner-integration-guide.md` need the
-  hook documented next to the resolvers; the partner guide is the one Traide
+  hook documented next to the resolvers; the partner guide is the one a partner
   can actually read (`issuer/docs/` is private).
 
 ---

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for contract-parity.py — run BEFORE it in `make self-test`, per the
+"""Tests for contract-parity.py — run BEFORE it in `make script-tests`, per the
 checker-tests rule (`sdk/scripts/release-check.test.sh`'s own header cites the
 same precedent): `scripts/todo-ranking-hygiene.py` shipped with a defect that
 read "file absent" as "item closed" and turned pushes green on a finding that

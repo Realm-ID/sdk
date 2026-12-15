@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-216 entries total — 161 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+217 entries total — 162 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-15 — Public repo: suites run in GitHub CI, the pre-push hook keeps the lint checks, a release tag needs a green run](#2026-12-15--public-repo-suites-run-in-github-ci-the-pre-push-hook-keeps-the-lint-checks-a-release-tag-needs-a-green-run)
 - [2026-12-15 — workflow-preflight re-vendored; its other two vendored suites join make check](#2026-12-15--workflow-preflight-re-vendored-its-other-two-vendored-suites-join-make-check)
 - [2026-12-14 — platform token: re-mint on a generic 401 and retry once, wall-clock expiry window (all three SDKs, RCA)](#2026-12-14--platform-token-re-mint-on-a-generic-401-and-retry-once-wall-clock-expiry-window-all-three-sdks-rca)
 - [2026-12-14 — ts dudect gate: vary the base in both classes + A-vs-B subject; publish-npm dudect failures (RCA)](#2026-12-14--ts-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-publish-npm-dudect-failures-rca)
@@ -228,6 +229,20 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-15 — Public repo: suites run in GitHub CI, the pre-push hook keeps the lint checks, a release tag needs a green run
+
+Why: owner rule 2026-12-14: a public repo runs its test suites in GitHub CI, not on the laptop. sdk is public. Approved plan: `plans/2026-12-15-public-repos-ci-split.md` in the umbrella repo (Part 2; cli was the pilot and has released once through this path).
+What replaces the local suites:
+- The pre-push hook runs exactly `make prepush`: the lint checks (gofmt, vet, unreleased-Go, taxonomy, changelog order and Go tags, doc claims, plugin references, TODO and CLAUDE.md hygiene, workflow lint and parity), the secret scan, `contract-parity` and the tag gate. No test suite. `make check` is a stub that exits 2 and names `make prepush`. The old escape variable `REALMID_SKIP_PREPUSH` stops working and nothing replaces it.
+- One `ci.yml` runs every suite (Go, the two Go add-on modules, ts, web, java, the docs server, the script tests, the gate tests, the secret-scan self-test) and ends in a job named `all green`, which fails unless every other job passed. `workflow-hygiene.yml` is folded into it. The publisher workflows still call `ci.yml` with a `scope`; a scoped call skips `all green`, so a partial run never looks like a full one.
+- The tag gate refuses a release tag unless it is annotated, `make release-check` passes, and `ci.yml` has finished green on that exact commit. Accepted forms: `go/v`, `ts-v`, `java-v`, `web-v`, `go/secrets/gsm/v`, `go/secrets/redis/v`. The five older forms on origin start no workflow and are refused. A branch and a tag are never pushed together.
+- The two Go add-on modules are tested in CI and, at release, built against the PUBLISHED core with the local `replace` line removed, so an add-on tag needs its core version published first.
+- `contract-parity` stays in the hook and still FAILS when the issuer repo is not beside this one (a check that quietly does nothing has let bugs through here before). A tag-only push skips it, because it reads the working tree, not the tagged commit.
+Working rule: main can be red for a few minutes after a push, because tests no longer run before it. A red main is fixed or reverted before any other work in this repo, and nothing is tagged, packed or deployed from a commit that is not green.
+The tag gate is its own commit, separate from the move of the suites, so it can be reverted alone. The cost: with it reverted, a tag push runs only the secret scan, not even the annotated-tag and `release-check` checks the old hook had. Until it is back, releases go only through `release.py` in the root repo, which runs `release-check` and waits for green CI itself. Prefer a fix over the revert.
+Known gap until the root repo's wave 5 lands: the Go and ts tests that compare sdk's role lists with the issuer's pass in CI without comparing, because CI has no issuer checkout. That comparison runs nowhere until wave 5 puts it in the root job. No sdk release is cut before then.
+Supersedes: the 2026-09-06 (preflight) decision, a local `make check` as the push-time mirror of CI (its lint half stays in the hook; the suites move to CI), and the 2026-09-18 (local gates) decisions 1 and 3: tag pushes gated by `make release-check` alone (now the tag gate, which also needs a green CI run) and the hook test suite `scripts/pre-push.test.sh` (rewritten to drive the real hook, make and tag gate). Their text is kept below as history.
 
 ## 2026-12-15 — workflow-preflight re-vendored; its other two vendored suites join make check
 
@@ -1144,7 +1159,7 @@ Brought the repo to fleet par on workflow tooling (owner brief 2026-10-20).
 
 The docs MCP worker's deploy workflow (`.github/workflows/deploy-mcp.yml`, `workflow_dispatch` only) is aligned to Realm-ID/website's deploy pattern, per the owner rulings of 2026-10-14 (root `DECISIONS.md`) and the devops recommendation relayed the same day.
 
-- **Shape.** Only SHA-pinned `actions/checkout` and `actions/setup-node`; Node 22; `npm ci && npm test` before deploy; `npx --yes wrangler@4.151.0 deploy` (the version in `mcp/package-lock.json`). Credentials come from the job env: `CLOUDFLARE_API_TOKEN` from `secrets`, `CLOUDFLARE_ACCOUNT_ID` from `vars`. A preflight step fails with an `::error::` naming infra-provisioning's `mint-cloudflare-tokens` (profile `workers-deploy-realmid`) when either is unset.
+- **Shape.** Only SHA-pinned `actions/checkout` and `actions/setup-node`; Node 22; `npm ci && npm test` before deploy; `npx --yes wrangler@4.151.0 deploy` (the version in `mcp/package-lock.json`). Credentials come from the job env: `CLOUDFLARE_API_TOKEN` from `secrets`, `CLOUDFLARE_ACCOUNT_ID` from `vars`. A preflight step fails with an `::error::` naming the infrastructure repo's `mint-cloudflare-tokens` (profile `workers-deploy-realmid`) when either is unset.
 - **Environment `production`.** The job declares `environment: production`, so the secret and variable live in a GitHub Environment restricted to `main` (devops recommendation). That environment does not exist yet and was NOT created from here; it is step 1 of the README's remaining steps.
 - **Post-deploy proof, by content.** `mcp/scripts/verify-deployed.mjs` asserts that `GET /` names `$GITHUB_SHA` (the worker prints the commit its index was built from) and that a real `tools/list` returns all five tools. Tested with negative controls (wrong sha, missing tool), and exercised against a real `wrangler dev` in Docker. The workflow retries it 6 x 10 s only to absorb first-deploy custom-domain propagation.
 - **Local tooling.** `make mcp-test` and `make mcp-dev` run in `node:22` via `docker run --rm --init`, no host port, `node_modules` in a named volume so linux binaries never overwrite the host's. No Traefik route: it would need a compose file, mkcert and an `/etc/hosts` entry for a local-only dev tool; reach the dev server with `docker exec`. `mcp/package.json` gets `engines.node >=22` and `mcp/.nvmrc`.
@@ -1314,7 +1329,7 @@ RCA for three doc bugs in `docs/partner-integration-guide.md`, found by the auth
 by the OS, and two concurrent runs would read each other's output. Its git fixture dir
 (`GITWORK`) came from a second `mktemp -d` that the `EXIT` trap never removed, so every run
 leaked one. And the script runs from the pre-push hook (`make check`), so its `git init`
-inherited the hook's `GIT_DIR`. On 2026-09-27, in AutoMahn, that exact shape re-initialised
+inherited the hook's `GIT_DIR`. On 2026-09-27, in another project, that exact shape re-initialised
 the hooked repo as bare.
 
 **Decision.** All fixtures go under one `mktemp -d "$REPO/.scratch/release-check-test.XXXXXX"`

@@ -1,27 +1,11 @@
 #!/usr/bin/env bash
-# Local mirror of .github/workflows/workflow-hygiene.yml's
-# "third-party actions are SHA-pinned" job.
+# Third-party actions are SHA-pinned. `make pinned-actions` runs it, in the pre-push hook and in ci.yml.
 #
-# WHY THIS EXISTS. `make check` mirrors `ci.yml` and ONLY `ci.yml` — that is
-# stated in the Makefile header and it was true. But `workflow-hygiene.yml` is
-# a SECOND required workflow that fails a push, and nothing local ran it: a CI
-# failure audit over the last 60 runs on this repo (2026-09-18) found exactly
-# one failure class that no local gate could have caught, and this was it
-# (`actions/checkout@v7` / `actions/setup-node@v5` left on mutable tags).
-# "make check mirrors ci.yml" is an accurate description of a gap, not a
-# defence of one.
+# WHY IT IS ITS OWN SCRIPT. A CI audit on 2026-09-18 found actions left on mutable tags
+# (`actions/checkout@v7`) that no local check caught. It is python3, not `grep -P`, because macOS
+# `/usr/bin/grep` has no `-P`. The self-test plants a violation and requires it to be caught.
 #
-# WHY NOT THE WORKFLOW'S OWN `grep -P`. macOS `/usr/bin/grep` has no `-P`, so
-# copying the CI command verbatim would fail as a BROKEN CHECKER on the machine
-# this is written for — and a checker that errors reads, at a glance, exactly
-# like a checker that found something. The rule is re-implemented in python3
-# (already required by `make check` for taxonomy-parity.py) with the same
-# semantics, and the two are held together by the fact that BOTH sides carry a
-# self-test that plants a violation and requires it to be caught. Proving each
-# side FIRES is a stronger tie than proving the two command strings match: a
-# pattern that matches nothing passes a string-equality check happily.
-#
-# THE RULE (identical to the workflow's):
+# THE RULE:
 #   `uses: owner/repo@ref` must have a 40-char hex SHA as its ref.
 #   Local refs (`./…`) are excluded.
 #   `Just-Git-Dev/reusable-workflows/...@vX.Y.Z` is excluded ON PURPOSE —

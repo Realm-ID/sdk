@@ -2,6 +2,10 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-15 — suites to GitHub CI
+
+- [x] **`scripts/pre-push.test.sh`, `scripts/git-env-leak.test.sh` integration pending** — the hook test was rewritten for `make prepush` and passes; `git-env-leak.test.sh` now has a `leak_case` for it. CI runs both (`gate-tests`, `script-tests`).
+
 ## Closed 2026-12-11 — ts/web/docs batch on branch `do-now/sdk-tsdocs` (see DECISIONS 2026-12-11)
 
 - [x] **Siblings typecheck against an old PUBLISHED `@realm-id/web`** — admin/firebase/google devDependency ranges raised to `^0.16.0`, nested lock entries gone. **Re-checked 2026-12-12 (the gate had run on the host only):** `/usr/bin/grep -c 'packages/[a-z-]*/node_modules/@realm-id/web' web/package-lock.json` = 0; commit `99664de` was never pushed alone (no run has that head sha), but CI run 48745707166 on `a733e12` (a descendant) ran the `Web (tsc + node --test, per package)` job: success, as did da8bd5e and d40eedf. Stays closed; the regression guard is still open in `TODO.md` (Web-package test infra).
@@ -72,7 +76,7 @@ same day by SPEC `9e958cc`.
 
 ## Closed 2026-11-01 — done in released go 0.71.0 / ts 0.59.0 / java 0.55.0
 
-- **`go/errors.go` — Partner request (Traide, 2026-10-30): `realm_suspended` / `tenant_suspended` (410) constants and predicates** — `ErrCodeRealmSuspended`/`IsRealmSuspended`, `ErrCodeTenantSuspended`/`IsTenantSuspended` in go 0.71.0, ts/java parity in ts 0.59.0 and java 0.55.0 (web-admin 0.26.0 bundles it). Traide's session still to be told the version.
+- **`go/errors.go` — Partner request (2026-10-30): `realm_suspended` / `tenant_suspended` (410) constants and predicates** — `ErrCodeRealmSuspended`/`IsRealmSuspended`, `ErrCodeTenantSuspended`/`IsTenantSuspended` in go 0.71.0, ts/java parity in ts 0.59.0 and java 0.55.0 (web-admin 0.26.0 bundles it). That partner's session still to be told the version.
 
 ## Closed 2026-10-03 — verified already done (owner-approved sweep)
 
@@ -146,7 +150,7 @@ same day by SPEC `9e958cc`.
 > guard had named only the second. Fixed and behaviourally tested in all three
 > languages. Why + RCA: `DECISIONS.md`, 2026-09-03.
 >
-> ⚠️ **Still owed to Traide:** they reported the MFA lane and have not been told
+> ⚠️ **Still owed to a partner:** they reported the MFA lane and have not been told
 > it is fixed, nor that a second lane was found alongside it.
 
 
@@ -572,7 +576,7 @@ draft `289f85f` the same day.
   `exclusive` = per `sid`. SPEC §6.7.3. Only a rotating refresh moves the mark.
 
 
-## ~~Partner ask (Traide, 2026-09-05) — a post-identity, PRE-MINT hook~~ — CLOSED 2026-09-13, BUILT as `OnIdentityResolved`
+## ~~Partner ask (a partner, 2026-09-05) — a post-identity, PRE-MINT hook~~ — CLOSED 2026-09-13, BUILT as `OnIdentityResolved`
 
 > **Option 1 was built and shipped** (go `0.58.0`, ts, java). The section below
 > is the ask as filed, kept verbatim for its investigation — which remains the
@@ -615,7 +619,7 @@ draft `289f85f` the same day.
 > Design: `docs/design/pre-mint-hook.md`. This does NOT close OQ-4 —
 > `OnAuthSuccess` is still Go-only and middleware-only.
 
-## Partner ask (Traide, 2026-09-05) — a post-identity, PRE-MINT hook
+## Partner ask (a partner, 2026-09-05) — a post-identity, PRE-MINT hook
 
 **NOT designed, NOT approved, NOT started.** Recorded verbatim in intent so it
 is not lost; per this workspace's "discuss new features first" rule the model
@@ -913,11 +917,11 @@ item moved to `TODO.md` § *Go SDK only*; its records are below, verbatim.
   empty branch is a genuine no-op, because a re-mint could only reproduce the
   token already held. Verified against source 2026-09-03.
 
-- [x] **A client disconnect makes the revocation check fail OPEN** (Traide, 2026-10-02; mechanism
+- [x] **A client disconnect makes the revocation check fail OPEN** (a partner, 2026-10-02; mechanism
   verified in `go/tokens.go` `TokensClient.IsRevoked`). The REQUEST ctx is passed straight to
   `store.SessionStates`, so a disconnect cancels the read, the error takes the "store read failed;
   failing open" branch, and a revoked bearer is let through for whatever server-side work continues
-  after the hang-up. That makes the fail-open path client-triggerable. Traide logged it 5 times in one
+  after the hang-up. That makes the fail-open path client-triggerable. The partner logged it 5 times in one
   e2e run and works around it in its own store (`context.WithoutCancel(ctx)` + 2s timeout). The fix
   belongs in the SDK, around the store read in `IsRevoked`: `WithoutCancel` plus a bounded timeout.
   SPEC §6.7 says "fail-open on a store error" and is silent on cancellation, so this is a spec bug:

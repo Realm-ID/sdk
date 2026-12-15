@@ -106,6 +106,9 @@ jobs:
           fi
           echo "ref=$REF"                     >> "$GITHUB_OUTPUT"
           echo "want=${REF#go/v}"             >> "$GITHUB_OUTPUT"
+          # Which rule applies: a core tag compares the const, an add-on tag does not.
+          rule=$(./scripts/tag-hygiene.sh core-version "$REF")
+          echo "core=$rule" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         if: github.event_name == 'push'
@@ -133,11 +136,11 @@ jobs:
       # red is to write the entry, never to re-point the tag. `always()` because
       # a missing changelog entry and a drifted const are independent faults.
       - name: The released version has a changelog entry
-        if: always()
-        run: ./scripts/changelog-hygiene.sh go
+        if: always() && steps.tag.outcome == 'success'
+        run: ./scripts/changelog-hygiene.sh go-tag "${{ steps.tag.outputs.ref }}"
 
       - name: Read the const
-        if: always()
+        if: always() && steps.tag.outputs.core == 'compare'
         id: const
         run: |
           set -euo pipefail
@@ -156,7 +159,7 @@ jobs:
       # hand over reads here as a version drift — a different and wrong
       # diagnosis for "no tag found" or "no const declaration found".
       - name: Assert they match
-        if: always() && steps.tag.outcome == 'success' && steps.const.outcome == 'success'
+        if: always() && steps.tag.outputs.core == 'compare' && steps.tag.outcome == 'success' && steps.const.outcome == 'success'
         env:
           WANT:   ${{ steps.tag.outputs.want }}
           GOT:    ${{ steps.const.outputs.got }}

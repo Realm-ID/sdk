@@ -66,7 +66,7 @@ class ErrorCodeTaxonomyTest {
     }
 
     @Test void goneSuspendedCodesResolveAndPredicatesMatch() {
-        // 410 realm_suspended / tenant_suspended (partner request, Traide 2026-10-30).
+        // 410 realm_suspended / tenant_suspended (partner request, 2026-10-30).
         assertEquals(ErrorCode.REALM_SUSPENDED, ErrorCode.fromWire("realm_suspended"));
         assertEquals(ErrorCode.TENANT_SUSPENDED, ErrorCode.fromWire("tenant_suspended"));
         assertEquals("realm_suspended", ErrorCode.REALM_SUSPENDED.wire());

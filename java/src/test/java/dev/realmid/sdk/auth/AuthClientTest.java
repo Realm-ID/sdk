@@ -389,9 +389,9 @@ class AuthClientTest {
                     "user", Map.of("id", "u1"), "tenants", java.util.List.of()));
         });
 
-        realm.auth().login(LoginRequest.of("firebase", "provider-tok").withDeviceName("akshat-mbp"));
+        realm.auth().login(LoginRequest.of("firebase", "provider-tok").withDeviceName("dev-laptop"));
 
-        assertEquals("akshat-mbp", seen.get().header("X-Device-Name"));
+        assertEquals("dev-laptop", seen.get().header("X-Device-Name"));
         // The platform bootstrap is an M2M mint that records no device; sending
         // the label there would leak the operator's hostname onto a credential
         // session for nothing. Only the user grants record it (swagger §/auth/login).

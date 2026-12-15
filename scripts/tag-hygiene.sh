@@ -33,6 +33,7 @@
 #   tag-hygiene.sh unreleased-go                (no tag argument)
 #   tag-hygiene.sh module-of            <tag>   prints "<module> <version>" (go/vX, go/secrets/gsm/vX,
 #                                               go/secrets/redis/vX; exit 2 for any other form)
+#   tag-hygiene.sh core-version         <tag>   prints "compare" (go/vX) or "skip" (add-on tags); else exit 2
 #
 # The two annotation modes differ ONLY in the remedy they print, and the
 # difference is real. For `go/v*` the tag IS the release — by the time anything
@@ -60,7 +61,7 @@ MODULE_PATH='github.com/Realm-ID/sdk/go'
 # replaced by '!' plus its lowercase form, so Realm-ID becomes !realm-!i!d.
 MODULE_ESCAPED='github.com/!realm-!i!d/sdk/go'
 
-die_usage() { echo "usage: $0 {annotated|annotated-prepublish|go-immutable} <tag>" >&2; echo "       $0 unreleased-go   (no tag argument)" >&2; exit 2; }
+die_usage() { echo "usage: $0 {annotated|annotated-prepublish|go-immutable} <tag>" >&2; echo "       $0 core-version <tag>;  $0 unreleased-go   (no tag argument)" >&2; exit 2; }
 
 # Emit to stdout and, when running under Actions, to the job summary.
 say() {
@@ -270,6 +271,9 @@ check_unreleased_go() {
 
 case "${1:-}" in
   module-of) [ $# -eq 2 ] || die_usage; resolve_module "$2" || exit 2; echo "$MODULE_PATH $RESOLVED_VERSION"; exit 0 ;;
+  # core-version <tag>: does this tag's release compare the core `const Version`? Add-ons carry none.
+  core-version) [ $# -eq 2 ] || die_usage; resolve_module "$2" || exit 2
+    case "$2" in go/secrets/*) echo skip ;; *) echo compare ;; esac; exit 0 ;;
   unreleased-go) [ $# -eq 1 ] || die_usage; check_unreleased_go; exit $? ;;
 esac
 

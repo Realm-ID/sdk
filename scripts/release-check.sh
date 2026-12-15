@@ -49,12 +49,12 @@
 #           - java-v<version> must not already exist as a tag
 #
 # The remote tag probe is BEST EFFORT: this script has no "no network" contract
-# (only `make check` does), but a release-check must still be usable offline,
+# (only the old `make check` did), but a release-check must still be usable offline,
 # so a probe that cannot reach origin is a warning, never a failure — the local
 # check is the one that matters and is already authoritative for "did I already
 # cut this".
 #
-# Usage:   release-check.sh <go|ts|java> <version>     e.g. release-check.sh go 0.58.1
+# Usage:   release-check.sh <go|ts|java|web|gsm|redis> <version>     e.g. release-check.sh go 0.58.1
 # Exit 0 = clear to tag, 1 = a precondition failed, 2 = usage/environment error.
 #
 # Functions below are written to be sourced by scripts/release-check.test.sh
@@ -65,7 +65,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 die_usage() {
-  echo "usage: $0 {go|ts|java} <version>" >&2
+  echo "usage: $0 {go|ts|java|web|gsm|redis} <version>" >&2
   exit 2
 }
 
@@ -147,7 +147,7 @@ report_unclaimed() {
 
 # tag_exists_remotely <tag> — best-effort. Prints one of: yes / no / unknown.
 # `unknown` (no network, no `origin`, or the remote timed out) is deliberately
-# NOT a failure — this script has no no-network contract, unlike `make check`.
+# NOT a failure — this script has no no-network contract, unlike the pre-push gate.
 tag_exists_remotely() {
   local tag="$1" out
   if ! git -C "$REPO_ROOT" remote get-url origin >/dev/null 2>&1; then
@@ -237,12 +237,58 @@ check_java() {
   "$REPO_ROOT/scripts/changelog-hygiene.sh" maven
 }
 
+check_web() {
+  local version="$1" have tag remote
+  have=$(read_ts_version "$REPO_ROOT/web/packages/core/package.json")
+  if [ "$have" != "$version" ]; then
+    echo "::error::web/packages/core/package.json declares version \"$have\", not the requested $version — bump it before cutting web-v$version" >&2
+    exit 1
+  fi
+  echo "OK — web/packages/core/package.json already declares version $version."
+
+  tag="web-v$version"
+  if tag_claimed_locally "$tag"; then
+    echo "::error::$tag already exists locally. npm rejects a republish of an already-served version, so this version number is spent — bump and retry." >&2
+    exit 1
+  fi
+  remote=$(tag_exists_remotely "$tag")
+  case "$remote" in
+    yes) echo "::error::$tag already exists on origin. Delete + re-cut is possible ONLY if publish-npm.yml has not yet run for it; if it already published, bump the version instead." >&2; exit 1 ;;
+    no)  report_unclaimed "$tag" ;;
+    unknown) echo "WARNING — could not reach origin to confirm $tag is unclaimed there; local check passed." ;;
+  esac
+
+  "$REPO_ROOT/scripts/changelog-hygiene.sh" npm
+}
+
+# check_addon <gsm|redis> <version> — the add-ons carry no version constant, so the tag, the
+# changelog heading and a build against the PUBLISHED core are all there is to check.
+check_addon() {
+  local name="$1" version="$2" tag remote
+  tag="go/secrets/$name/v$version"
+  if tag_claimed_locally "$tag"; then
+    echo "::error::$tag already exists locally. The Go module publishes by tag push alone and proxy.golang.org may already have served it. Ship the NEXT PATCH VERSION instead." >&2
+    exit 1
+  fi
+  remote=$(tag_exists_remotely "$tag")
+  case "$remote" in
+    yes) echo "::error::$tag already exists on origin (immutable once proxy.golang.org has cached it). Ship the NEXT PATCH VERSION instead." >&2; exit 1 ;;
+    no)  report_unclaimed "$tag" ;;
+    unknown) echo "WARNING — could not reach origin to confirm $tag is unclaimed there; local check passed." ;;
+  esac
+
+  "$REPO_ROOT/scripts/changelog-hygiene.sh" go-addon "$name" "$version" || exit $?
+  "$REPO_ROOT/scripts/go-addons.sh" published "$name" || exit $?
+}
+
 main() {
   [ $# -eq 2 ] || die_usage
   case "$1" in
     go)   check_go "$2" ;;
     ts)   check_ts "$2" ;;
     java) check_java "$2" ;;
+    web)  check_web "$2" ;;
+    gsm|redis) check_addon "$1" "$2" ;;
     *)    die_usage ;;
   esac
 }

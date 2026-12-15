@@ -61,7 +61,7 @@ One locked spec, multiple language-idiomatic implementations.
   22 of the first 41 `go/v*` tags were lightweight, the three most recent
   included, which is what the rule was worth while only a comment carried it.
   CI also refuses a `go/` change once its declared `const Version` is already
-  tagged (`tag-hygiene.sh unreleased-go`, in the CI Go job): after a release,
+  tagged (`tag-hygiene.sh unreleased-go`, in the pre-push hook and the CI `go-lint` job): after a release,
   the first PR touching `go/` must bump the const. That is the one check that
   PREVENTS — the tag-time ones can only report, because by then the tag is
   immutable.

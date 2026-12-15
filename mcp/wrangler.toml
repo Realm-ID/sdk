@@ -7,7 +7,7 @@ compatibility_date = "2026-10-01"
 workers_dev = false
 
 # Zone route (ADR-015 amendment): the DNS record `AAAA mcp 100::` (proxied) is owned by
-# infra-provisioning's DNS engine (cloudflare/dns/realmid.dev.yaml), not created by Cloudflare here.
+# the infrastructure repo's DNS engine (cloudflare/dns/realmid.dev.yaml), not created by Cloudflare here.
 # Replaces the earlier Workers custom domain; that custom domain is detached separately (one-off).
 routes = [{ pattern = "mcp.realmid.dev/*", zone_name = "realmid.dev" }]
 

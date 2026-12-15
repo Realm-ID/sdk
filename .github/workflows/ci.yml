@@ -1,42 +1,36 @@
 name: CI
 
-# The SDK monorepo had NO push/PR gate at all until 2026-08-21 — its only
-# workflows were the two tag-triggered publishers and `verify-go-release.yml`,
-# which fires on a `go/v*` tag. So the Go, TypeScript and Java suites ran only
-# when a human remembered to run them, and a red suite would first have been
-# noticed by a PUBLISH: the worst possible moment, because a tag is immutable
-# once proxy.golang.org or npm has served it (root TODO.md § Tag hygiene).
+# The SDK monorepo's test and hygiene gate: one workflow, every step a `make` target, so the
+# pre-push hook (`make prepush`) and CI cannot drift. scripts/test_ci_gate.py fails when a
+# `run:` step here is not `make <target>` (the pinned installers, named `install pinned ...`,
+# are the one exception) or when a step and the Makefile's CHECKS list disagree.
 #
-# Found while closing the "add a CI gofmt gate" item, which had been re-noticed
-# three times and never done. The reason it was never done is this: there was no
-# CI to add a step to. An item that names a step inside a workflow that does not
-# exist reads as ten minutes of work and is not.
+# TRIGGERS: push to main + pull_request + workflow_call + manual. No path filter and no tag
+# trigger: a release commit is routinely CHANGELOG-only, and the tag gate needs a green run on
+# the very commit that gets tagged.
 #
-# Each job is independent on purpose — a broken Java toolchain must not hide a
-# red TypeScript suite. That is the same `if: always()` reasoning the issuer's
-# `workflows` job uses between its two harness steps.
-
+# `scope` exists on workflow_call ONLY: the tag publishers pass a comma list of scope words
+# (taxonomy, go, ts, web, java) and run just those jobs before they publish. A manual run has no
+# scope, so it is always a full run and may count for the tag gate. `all green` is skipped on a
+# scoped call.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # Callable so the three publishers run THESE jobs as a hard `needs:` before
-  # anything publishes (fleet CI trigger policy 2026-10-28, P3): the tests are
-  # defined once, here. `scope` is a comma list of job names; empty = all jobs.
   workflow_call:
     inputs:
       scope:
-        description: 'Comma-separated jobs to run (taxonomy,changelogs,go,ts,web,java); empty = all'
+        description: 'Comma-separated scope words (taxonomy,go,ts,web,java); empty = all jobs'
         type: string
         default: ''
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -44,215 +38,165 @@ defaults:
     shell: bash
 
 jobs:
-  # Deliberately its own job, reading all three languages' sources at once: the
-  # drift it exists for is INVISIBLE from inside any single language's suite,
-  # because each list is individually self-consistent. That is exactly how the
-  # taxonomy came to be eight codes out of sync while `sdk/TODO.md` recorded it
-  # as "consistent across the three SDKs" and reasoned from that consistency.
-  taxonomy:
-    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',taxonomy,') }}
-    name: Error-code taxonomy parity
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The three taxonomies agree
-        # NOT `... | tee -a $GITHUB_STEP_SUMMARY`: the default shell for a
-        # `run:` step is `bash -e`, WITHOUT pipefail, so a pipeline reports
-        # tee's exit status and the gate would go green on every drift it
-        # detects. Redirect after, on a saved status.
-        # `set -e` is deliberately OFF for the run itself: with it, a drift
-        # aborts the step before `rc=$?` is read and the report never reaches
-        # the summary — the gate fails correctly and tells nobody why.
-        #
-        # `set +e` EXPLICITLY, added 2026-08-25. This step said the above and
-        # then wrote only `set -uo pipefail`, which does NOT clear the -e a
-        # `run:` step's `bash -e {0}` shell already has in force — verified:
-        # `bash -e -c 'set -uo pipefail; false; rc=$?; echo reached'` prints
-        # nothing. So on every drift this has ever detected, the summary it
-        # exists to write was skipped. The comment described the intent and the
-        # code did the opposite; nothing was red on a green run, so nothing
-        # showed.
-        run: |
-          set +e
-          set -uo pipefail
-          python3 scripts/taxonomy-parity.py > parity.md
-          rc=$?
-          cat parity.md
-          cat parity.md >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
-
-  changelogs:
-    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',changelogs,') }}
-    name: Changelogs read in descending order
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # REQUIRED by the go-tagged step below: it resolves `go/v*` tags, and
-          # checkout fetches none by default. Without this every entry would
-          # look untagged — which go-tagged refuses to report as violations,
-          # exiting 2 instead, so a regression here is loud rather than silent.
-          fetch-depth: 0
-      # HERE, not in the publishers, and that placement is the point. The three
-      # existing changelog-hygiene modes run at PUBLISH time and ask only
-      # whether the version being published has a heading — so java/CHANGELOG.md
-      # would be order-checked only on a Maven release, and a heading that
-      # landed in the wrong place would sit there until someone happened to
-      # publish that language. Order is a property of the file at all times.
-      #
-      # It caught two real defects on the day it was written (2026-08-25):
-      # ts/CHANGELOG.md's `0.36.0` six releases out of place, and a `##
-      # Unreleased` at the BOTTOM of that same file which turned out to be
-      # `0.13.0`'s entry, never numbered.
-      - name: Every per-package changelog is in descending order
-        run: ./scripts/changelog-hygiene.sh order
-
-      # Same placement argument as `order`: whether an entry names a real
-      # release is a property of the file at ALL times, not only at publish.
-      # The self-test runs FIRST and separately, so a broken checker fails as a
-      # broken checker rather than passing as a clean tree.
-      - name: changelog go-tagged — checker self-test
-        run: ./scripts/changelog-hygiene.sh --self-test
-      - name: Every `go` changelog entry names a release that exists
-        run: ./scripts/changelog-hygiene.sh go-tagged
-
-      # Vendored fleet checker (never edit scripts/todo_hygiene.py; config .todo-hygiene.json).
-      - name: TODO.md hygiene — vendored copy matches its tests
-        run: python3 scripts/test_todo_hygiene.py
-      - name: TODO.md hygiene
-        run: python3 scripts/todo_hygiene.py
-
-      # Partner-doc claims: every `Claim:` line in docs/ has an entry in
-      # docs/claims.yaml and every entry's doc anchors resolve. Prints how many it
-      # examined and fails on 0. The issuer proves the pinned tests exist.
-      - name: Every doc claim has an entry and a resolving anchor
-        run: python3 scripts/check-doc-claims.py
-
-  go:
-    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',go,') }}
-    name: Go (fmt, vet, test)
+  # The hook's lint checks that need no pushed commits, the same targets `make prepush` runs.
+  # fetch-depth 0: the changelog checks compare with the release tags.
+  lint:
+    name: "Fast publish checks, workflow lint and parity"
+    if: ${{ inputs.scope == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: go
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0   # tags: the released-version check compares against them
+          persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: '1.27.2'
-          cache-dependency-path: go/go.sum
+          cache: false
 
-      # The only check in this repo that can PREVENT rather than report. Both
-      # tag-hygiene checks in verify-go-release.yml run after the tag exists, by
-      # which point the module proxy may already have served it and there is no
-      # remedy but the next patch version. This one runs here, on main and on
-      # every PR, and refuses a content change under a version number that has
-      # already been released — the root shape of the 2026-07-05 checksum
-      # incident, where a tree changed, the version did not, and the "fix" was
-      # to move the tag.
-      #
-      # Its cost is a policy, accepted deliberately: after a release, the first
-      # PR to touch go/ must bump `const Version`. The bump is exactly what kept
-      # being skipped.
-      - name: go/ has not changed under a released version
-        working-directory: .
-        run: ./scripts/tag-hygiene.sh unreleased-go
-
-      # THE GATE, not hygiene. This drifted four times, and each time the fix
-      # was a hand-written list of unformatted files in a TODO — which rots by
-      # construction: every re-check found the named files clean and DIFFERENT
-      # files drifted. `gofmt -l` derives the list from the tree, which is the
-      # whole point. Printed before failing so the log names the files.
-      - name: gofmt
+      - name: install pinned shellcheck
+        env:
+          SC_VERSION: v0.11.0
+          SC_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
         run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "::error::gofmt reports unformatted files:"
-            echo "$unformatted"
-            gofmt -d .
-            exit 1
-          fi
-          echo "gofmt clean"
+          curl -sSfL -o "$RUNNER_TEMP/sc.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/${SC_VERSION}/shellcheck-${SC_VERSION}.linux.x86_64.tar.xz"
+          echo "${SC_SHA256}  $RUNNER_TEMP/sc.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/sc.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/shellcheck-${SC_VERSION}/shellcheck" --version | grep -qx "version: ${SC_VERSION#v}"
+          echo "$RUNNER_TEMP/shellcheck-${SC_VERSION}" >> "$GITHUB_PATH"
 
-      - name: Build + vet
+      - name: install pinned actionlint
+        env:
+          AL_VERSION: 1.7.12
+          AL_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
-          go build ./...
-          go vet ./...
+          curl -sSfLo "$RUNNER_TEMP/al.tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${AL_VERSION}/actionlint_${AL_VERSION}_linux_amd64.tar.gz"
+          echo "${AL_SHA256}  $RUNNER_TEMP/al.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/actionlint-bin"
+          tar -xzf "$RUNNER_TEMP/al.tgz" -C "$RUNNER_TEMP/actionlint-bin" actionlint
+          echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
 
-      - name: Unit tests
-        run: go test ./...
+      - run: make changelog-order
+      - run: make changelog-go-tagged
+      - run: make doc-claims
+      - run: make plugin-references
+      - run: make todo-hygiene
+      - run: make claude-md
+      - run: make pinned-actions
+      - run: make idtoken-guard
+      - run: make workflow-lint
+      - run: make workflow-parity
 
-      # R27: the co-sign exponentiation of the secret share must be constant-time. A dudect-style
-      # fixed-vs-random timing test (with a leaky positive control), kept out of `go test ./...`
-      # by its build tag so race/shuffle noise cannot flake it. No pipe, so the step's status is
-      # go's own.
-      - name: Constant-time timing test (dudect)
-        run: go test -tags dudect -run Dudect -count=1 -timeout 8m ./...
 
-  ts:
-    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',ts,') }}
-    name: TypeScript (tsc + node --test)
+  # Its own job: the drift it exists for is invisible from inside any one language's suite.
+  taxonomy:
+    name: "Error-code taxonomy parity"
+    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',taxonomy,') }}
     runs-on: ubuntu-24.04
-    # 30, not 15: one ctExp dudect attempt is ~420s on this runner (2 x 1500 calls x ~140ms), so
-    # the 3-attempt flake guard (DUDECT_BUDGET_S=1200) needs ~21 min in the worst case. A pass
-    # still finishes in ~9 min. sdk DECISIONS 2026-12-11.
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: ts
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: make taxonomy
+
+
+  # Kept out of `go` so a ci-only job never runs a hook check; the publishers still get all three.
+  go-lint:
+    name: "Go: released-version guard, gofmt, vet"
+    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',go,') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.2'
+          cache: false
+
+      - run: make go-unreleased
+      - run: make gofmt
+      - run: make vet
+
+
+  go:
+    name: "Go: build, test, dudect"
+    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',go,') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.2'
+          cache: false
+
+      - run: make build-go
+      - run: make test-go
+      - run: make dudect-go
+
+
+  go-addons:
+    name: "Go add-on modules (gsm, redis)"
+    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',go,') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.2'
+          cache: false
+
+      - run: make test-go-addons
+
+
+  # 30 minutes: the dudect timing test may need three attempts (sdk DECISIONS 2026-12-11).
+  ts:
+    name: "TypeScript: typecheck, test, dudect"
+    if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',ts,') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '20'
           cache: npm
-          cache-dependency-path: ts/package-lock.json
+          cache-dependency-path: |
+            ts/package-lock.json
 
-      - run: npm ci
+      - run: make test-ts
+      - run: make dudect-ts
 
-      # Typecheck BEFORE the suite: node --test runs through tsx, which
-      # transpiles per file without typechecking, so a type error never fails a
-      # test run. That is exactly how two TS2345s sat on `tests/ui-e2e` main
-      # until 2026-08-20 — the specs compiled to something nobody had checked.
-      - name: Typecheck
-        run: npm run typecheck
 
-      - name: Unit tests
-        run: npm test
-
-      # R27: the partner half-signing ladder must not leak its secret exponent through timing.
-      # Its own step, after the suite, so nothing else runs on the runner while it measures.
-      # The CPU model first: a dudect verdict is read by CPU type (Intel timed a repeated
-      # trace slower, AMD did not; sdk DECISIONS 2026-12-14), and the publish gate counts
-      # Intel passes.
-      - name: Runner CPU (read a dudect verdict by CPU type)
-        run: lscpu | grep -E 'Model name|Vendor ID' || true
-      - name: Constant-time timing test (dudect)
-        run: npm run dudect
-
-  # `sdk/web/packages/{core,admin,bff-realmid,google}` each define a `test`
-  # script (`node --test --import tsx ...`) and were run NOWHERE — not here,
-  # not locally — despite every one of them shipping to npm. `react` and
-  # `firebase` have no `test` script at all; `--workspaces --if-present`
-  # quietly skips those two rather than failing, which is why they are called
-  # out below instead of relied on to fail loudly like the ts/go gates do.
   web:
+    name: "Web: build, typecheck, test"
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',web,') }}
-    name: Web (tsc + node --test, per package)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -262,58 +206,18 @@ jobs:
             web/package-lock.json
             ts/package-lock.json
 
-      # `web/packages/admin` depends on `@realm-id/sdk` as `file:../../../ts`,
-      # and that package's `exports` resolve to `dist/index.d.ts` /
-      # `dist/internal.d.ts`. THREE facts combine into a job that can never
-      # pass without this step: `ts/dist/` is gitignored so it is absent from a
-      # fresh checkout; `npm ci` only SYMLINKS a `file:` dependency, it does
-      # not build it; and `prepublishOnly` (which does build) runs on publish,
-      # not on install. So every `@realm-id/sdk` import typechecks as TS2307.
-      #
-      # Measured on a clean tree in node:20: 30 x TS2307 without this step,
-      # exit 0 with it. This job was red on EVERY run from the moment it was
-      # added (2026-09-05) until this step landed — see DECISIONS.md.
-      - name: "Build ts/ — admin's file: dependency resolves to its dist/"
-        working-directory: ts
-        run: npm ci && npm run build
+      - run: make test-web
 
-      - run: npm ci
-
-      # Same gap as the ts/ step above, one level down: react, bff-realmid and
-      # admin import `@realm-id/web`, which `npm ci` resolves to the workspace
-      # link `packages/core`, whose `exports` point at the gitignored `dist/`.
-      # Until 2026-11-02 the lockfile hid this: it carried a stale NESTED
-      # `packages/react/node_modules/@realm-id/web` 0.5.0 from the registry, so
-      # react typechecked against an old PUBLISHED core, not this tree. The
-      # device-login lock refresh dropped that entry and the job went TS2307
-      # red from eb2b902 (see DECISIONS.md 2026-11-03). Build core first.
-      - name: "Build core — siblings resolve @realm-id/web to its dist/"
-        run: npm run build -w @realm-id/web
-
-      # Same ordering rationale as the `ts` job above: typecheck before the
-      # suite, because node --test runs each file through tsx (transpile
-      # only, no typecheck). Runs across all 6 packages via
-      # `--workspaces --if-present`.
-      - name: Typecheck (all packages)
-        run: npm run typecheck
-
-      # `--workspaces --if-present` runs the 4 packages that define `test`
-      # (core, admin, bff-realmid, google) and silently no-ops on the 2 that
-      # don't (react, firebase) — see sdk/TODO.md for that gap; it is a known
-      # absence, not a passing gate.
-      - name: Unit tests (core, admin, bff-realmid, google)
-        run: npm test
 
   java:
+    name: "Java: gradle test and dudect"
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',java,') }}
-    name: Java (gradle test)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: java
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -322,12 +226,126 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
 
-      # --no-daemon: a CI runner is single-shot, so a daemon buys nothing and
-      # has been a source of stale-output flakes elsewhere in this workspace
-      # (an --offline gradle run passing against stale outputs).
-      - name: Unit tests
-        run: ./gradlew test --no-daemon
+      - run: make test-java
+      - run: make dudect-java
 
-      # R27: CtExp timing test (JUnit tag `dudect`, excluded from `test`), its own step.
-      - name: Constant-time timing test (dudect)
-        run: ./gradlew dudect --no-daemon
+
+  # Node 22: wrangler 4.x needs it (toolchain_overrides in .workflow-preflight.json).
+  mcp:
+    name: "MCP server tests"
+    if: ${{ inputs.scope == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            mcp/package-lock.json
+
+      - run: make test-mcp
+
+
+  # No GH_TOKEN: the gate tests must pass with no credential. fetch-depth 0: a test clones the repo.
+  script-tests:
+    name: "Checker scripts and gate tests"
+    if: ${{ inputs.scope == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.2'
+          cache: false
+
+      - name: install pinned shellcheck
+        env:
+          SC_VERSION: v0.11.0
+          SC_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/sc.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/${SC_VERSION}/shellcheck-${SC_VERSION}.linux.x86_64.tar.xz"
+          echo "${SC_SHA256}  $RUNNER_TEMP/sc.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/sc.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/shellcheck-${SC_VERSION}/shellcheck" --version | grep -qx "version: ${SC_VERSION#v}"
+          echo "$RUNNER_TEMP/shellcheck-${SC_VERSION}" >> "$GITHUB_PATH"
+
+      - name: install pinned actionlint
+        env:
+          AL_VERSION: 1.7.12
+          AL_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/al.tgz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${AL_VERSION}/actionlint_${AL_VERSION}_linux_amd64.tar.gz"
+          echo "${AL_SHA256}  $RUNNER_TEMP/al.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/actionlint-bin"
+          tar -xzf "$RUNNER_TEMP/al.tgz" -C "$RUNNER_TEMP/actionlint-bin" actionlint
+          echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
+
+      - name: install pinned gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          mkdir -p .tools/bin
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C .tools/bin gitleaks
+          .tools/bin/gitleaks version | grep -qx "${GITLEAKS_VERSION}"
+
+      - run: make script-tests
+      - run: make gate-tests
+
+
+  secrets-selftest:
+    name: "Secret scanner self-test"
+    if: ${{ inputs.scope == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: install pinned gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          mkdir -p .tools/bin
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C .tools/bin gitleaks
+          .tools/bin/gitleaks version | grep -qx "${GITLEAKS_VERSION}"
+
+      - run: make secrets-selftest
+
+
+  # One check for branch protection and the tag gate: fails unless every job above succeeded.
+  # Skipped on a scoped publisher call, so a partial run never shows a green `all green`.
+  all-green:
+    name: all green
+    if: ${{ always() && inputs.scope == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [lint, taxonomy, go-lint, go, go-addons, ts, web, java, mcp, script-tests, secrets-selftest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: make needs-green
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}

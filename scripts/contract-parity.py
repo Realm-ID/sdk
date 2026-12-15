@@ -41,7 +41,7 @@ LOUDLY** (exit 2), never a silent pass — this workspace has repeatedly shipped
 a gate that went green by not running (`sdk/TODO.md`'s guards-that-report-
 nothing lesson; `todo-ranking-hygiene.py`'s "closure that had not happened").
 There is also a served copy at `GET /.well-known/openapi.json`, but this
-script is offline by contract (see `preflight-check.sh`'s header), so the
+script is offline by contract (the pre-push hook and the CI jobs run it with no network), so the
 checked-out file is the source of truth, not the live endpoint.
 
 WHY A HAND-ROLLED YAML READER, NOT PyYAML. Matching `taxonomy-parity.py`'s own

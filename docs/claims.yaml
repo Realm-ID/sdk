@@ -11,7 +11,7 @@
 #   integration_only true when every pin lives in issuer/test/integration (the compose suite,
 #                    which CI does not run; `make check-stack` does)
 #
-# Two checks guard this file. scripts/check-doc-claims.py (sdk `make check`) proves the doc
+# Two checks guard this file. scripts/check-doc-claims.py (sdk `make doc-claims`, in the pre-push hook) proves the doc
 # anchors resolve and the Claim lines and entries match. The issuer's internal/docclaims test
 # reads a VENDORED copy (issuer/scripts/revendor-claims.sh, pinned to an sdk SHA) and proves
 # every pinned_by test exists. Keep the restricted shape below: the checker has no YAML library.

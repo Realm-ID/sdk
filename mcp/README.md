@@ -56,7 +56,7 @@ make mcp-dev    # wrangler dev inside the container, port 8787 (not published to
 docker exec realmid-mcp-dev curl -s localhost:8787/   # from a second terminal
 ```
 
-`make check` also runs `npm test` here on the host (skipped loudly if `mcp/node_modules` is missing).
+The docs-server tests run in GitHub CI (`make test-mcp`, job `mcp`, Node 22), not in the pre-push hook.
 `mcp/scripts/verify-deployed.mjs <base-url> <sha>` is the post-deploy assertion the workflow runs
 (GET `/` names the commit; a real `tools/list` returns all five tools); it is tested in
 `test/verify-deployed.test.ts` with negative controls.
@@ -67,7 +67,7 @@ The code, the workflow and the post-deploy proof are built. Exactly three steps 
 
 1. **GitHub Environment `production` on `Realm-ID/sdk`**, restricted to `main`. It does not exist yet; the owner
    (or devops) creates it.
-2. **Token minted by infra-provisioning.** Once the owner approves, devops mints a Workers-scoped token
+2. **Token minted by the infrastructure repo.** Once the owner approves, devops mints a Workers-scoped token
    (profile `workers-deploy-realmid`: Workers Scripts:Edit, plus Routes/DNS edit on the `realmid.dev` zone)
    through `mint-cloudflare-tokens` into that environment as secret `CLOUDFLARE_API_TOKEN` and variable
    `CLOUDFLARE_ACCOUNT_ID`. Neither exists today; until they do, the workflow's preflight step fails with

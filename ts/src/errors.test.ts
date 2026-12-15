@@ -209,7 +209,7 @@ test("tenant_disabled: registered code, lands on .code, predicate matches", asyn
   assert.equal(isTenantDisabled(new Error("x")), false);
 });
 
-// The 410 suspension refusals (partner request, Traide 2026-10-30): realm_suspended
+// The 410 suspension refusals (partner request, 2026-10-30): realm_suspended
 // and tenant_suspended are registered codes, not a status-fallback.
 test("realm_suspended / tenant_suspended: registered 410 codes, exact predicates", async () => {
   const { isKnownCode, isRealmSuspended, isTenantSuspended } = await import("./errors.js");

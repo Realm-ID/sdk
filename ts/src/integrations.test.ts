@@ -45,17 +45,17 @@ test("integrations.register: POSTs to the platform route + maps camelCase", asyn
   const fetch = mkFetch((req) => {
     assert.equal(req.method, "POST");
     assert.match(req.url, /\/platforms\/r\/integrations$/);
-    assert.deepEqual(req.body, { slug: "hiring-motion", display_name: "Hiring Motion" });
+    assert.deepEqual(req.body, { slug: "acme-app", display_name: "Acme App" });
     assert.equal(req.authorization, "Bearer pt_x");
     return new Response(JSON.stringify({
-      id: "intg-1", realm_id: "r", slug: "hiring-motion", display_name: "Hiring Motion",
+      id: "intg-1", realm_id: "r", slug: "acme-app", display_name: "Acme App",
       listed: false, disabled: false,
     }), { status: 201, headers: { "content-type": "application/json" } });
   });
   const realm = createRealm({ sessionStore: createMemorySessionStore(), ...cfg, fetch });
-  const out = await realm.integrations.register({ slug: "hiring-motion", displayName: "Hiring Motion" });
+  const out = await realm.integrations.register({ slug: "acme-app", displayName: "Acme App" });
   assert.equal(out.id, "intg-1");
-  assert.equal(out.slug, "hiring-motion");
+  assert.equal(out.slug, "acme-app");
 });
 
 /**

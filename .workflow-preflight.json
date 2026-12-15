@@ -2,25 +2,29 @@
  "toolchain": {"go": "1.27.2", "node": "20"},
  "toolchain_overrides": {
   "publish-npm.yml:publish": {"node": "22", "reason": "npm trusted publishing (OIDC) needs Node 22; the ts/web test jobs stay on Node 20, the laptop's version"},
-  "deploy-mcp.yml:deploy": {"node": "22", "reason": "wrangler 4.x needs Node 22; the ts/web test jobs stay on Node 20, the laptop's version"}
+  "deploy-mcp.yml:deploy": {"node": "22", "reason": "wrangler 4.x needs Node 22; the ts/web test jobs stay on Node 20, the laptop's version"},
+  "ci.yml:mcp": {"node": "22", "reason": "wrangler 4.x needs Node 22; the ts/web test jobs stay on Node 20, the laptop's version"}
  },
- "local_gate": "make check",
+ "local_gate": "make prepush",
  "caches": {"enforce": true, "waivers": []},
  "adopted": "2026-10-20",
  "jobs": {
-  "ci.yml:taxonomy": {"local": "scripts/preflight-check.sh taxonomy gate", "marker": "taxonomy"},
-  "ci.yml:changelogs": {"local": "scripts/preflight-check.sh changelogs gates", "marker": "changelogs"},
-  "ci.yml:go": {"local": "scripts/preflight-check.sh go gates", "marker": "go"},
-  "ci.yml:ts": {"local": "scripts/preflight-check.sh ts gates", "marker": "ts"},
-  "ci.yml:web": {"local": "scripts/preflight-check.sh web gates", "marker": "web"},
-  "ci.yml:java": {"waiver": "opt-in-slow", "reason": "gradle resolves dependencies over the network on a cold cache; make check allows no network (Makefile header); run cd java && ./gradlew test --no-daemon by hand"},
-  "publish-maven.yml:publish": {"waiver": "release-only", "reason": "runs on a java-v* tag push; release-check and the pre-push tag half gate it before the tag exists"},
-  "publish-npm.yml:publish": {"waiver": "release-only", "reason": "runs on a ts-v*/web-v* tag push; release-check and the pre-push tag half gate it before the tag exists"},
+  "ci.yml:lint": {"local": "make workflow-lint"},
+  "ci.yml:taxonomy": {"local": "make taxonomy"},
+  "ci.yml:go-lint": {"local": "make gofmt"},
+  "ci.yml:go": {"waiver": "ci-only", "reason": "the Go core suite, run only on the runner: make build-go, make test-go and make dudect-go; the pre-push hook never runs a suite"},
+  "ci.yml:go-addons": {"waiver": "ci-only", "reason": "the two Go add-on modules' own suites, make test-go-addons, run only on the runner"},
+  "ci.yml:ts": {"waiver": "ci-only", "reason": "the ts suite and its timing test, make test-ts and make dudect-ts, run only on the runner"},
+  "ci.yml:web": {"waiver": "ci-only", "reason": "the browser packages' build, typecheck and tests, make test-web, run only on the runner"},
+  "ci.yml:java": {"waiver": "ci-only", "reason": "the java suite and its timing test, make test-java and make dudect-java; gradle resolves dependencies over the network, so only the runner runs them"},
+  "ci.yml:mcp": {"waiver": "ci-only", "reason": "the docs MCP server's tests, make test-mcp, run only on the runner (Node 22); make mcp-test is the laptop route in Docker"},
+  "ci.yml:script-tests": {"waiver": "ci-only", "reason": "the checker scripts' and the gate's own tests: make script-tests and make gate-tests, run only on the runner"},
+  "ci.yml:secrets-selftest": {"waiver": "ci-only", "reason": "the secret scanner's own tests, make secrets-selftest; the hook runs the scanner itself as make secrets"},
+  "ci.yml:all-green": {"waiver": "ci-only", "reason": "aggregates the other ci.yml jobs into the one required check, make needs-green; needs the runner's NEEDS_JSON"},
+  "publish-maven.yml:publish": {"waiver": "release-only", "reason": "runs on a java-v* tag push; release-check and the tag gate (make tag-gate, run by the pre-push hook) gate it before the tag exists"},
+  "publish-npm.yml:publish": {"waiver": "release-only", "reason": "runs on a ts-v*/web-v* tag push; release-check and the tag gate (make tag-gate, run by the pre-push hook) gate it before the tag exists"},
   "publish-maven.yml:tests": {"waiver": "release-only", "reason": "calls ci.yml (scope java) before the publish job; ci.yml's own jobs are mapped above"},
   "publish-npm.yml:tests": {"waiver": "release-only", "reason": "calls ci.yml (scope taxonomy,go,ts,web) before the publish job; ci.yml's own jobs are mapped above"},
   "verify-go-release.yml:tests": {"waiver": "release-only", "reason": "calls ci.yml (scope taxonomy,go) next to the verify job; ci.yml's own jobs are mapped above"},
-  "verify-go-release.yml:verify": {"waiver": "release-only", "reason": "runs on a go/v* tag push, after the tag exists; the pre-push tag half runs release-check first"},
-  "workflow-hygiene.yml:lint": {"local": "make workflow-lint"},
-  "workflow-hygiene.yml:pinned": {"local": "scripts/workflow-hygiene.sh", "marker": "pinned"},
-  "workflow-hygiene.yml:claude-md-hygiene": {"local": "scripts/claude_md_hygiene.py", "marker": "claude-md-hygiene"}
+  "verify-go-release.yml:verify": {"waiver": "release-only", "reason": "runs on a go/v* or go/secrets/*/v* tag push, after the tag exists; the tag gate (make tag-gate) runs release-check first"}
  }}

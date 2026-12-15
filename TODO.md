@@ -104,7 +104,7 @@ that we got wrong answering them. Ordered by what would have prevented the most.
    which of our release notes to actually read.
 
 Related: the incident write-up is in the umbrella repo
-(`PARTNER-HANDOFF-TRAIDE-SDK-UPGRADE-2026-08-31.md`, private), and the method
+(the private partner handoff note), and the method
 for handling this class of question is the `partner-integration-support` skill
 in the same repo.
 
@@ -123,7 +123,7 @@ in the same repo.
 ## Docs
 
 - [ ] **Released features still marked "NOT BUILT" / "UNRELEASED"** in `SPEC.md` (30 lines) and `docs/` (22 lines), counted 2026-12-15. Checked example: `docs/partner-integration-guide.md` §6.10 and `SPEC.md` §15 say device login is not built, but `go/v0.73.0` is tagged and `DeviceHandlers` is in `go/v0.83.0`. Check each line against the tags and drop the ones that shipped. A heading change moves its anchor: search for links to it first.
-- [ ] **Stale: user API key exchanged at `/auth/login`** (found by the RevvUp review, 2026-12-12). Since R62 every bot grant at `POST /auth/login` answers `400 login_grant_removed` and the exchange is `POST /auth/token` (issuer swagger "Bot grants are REMOVED here"; `docs/error-reference.md` `login_grant_removed` row). Still saying `/auth/login`: `docs/claims.yaml` `user-api-key-grant` statement, `docs/migrating-to-realmid.md` (CI user-token FAQ, "No bearer" line and its Spec pointer), `docs/partner-integration-guide.md` §4.1 callout, `SPEC.md` (user_api_key section, "`POST /auth/login {grant_type: \"user_api_key\"}`"). The claim is "pinned" by issuer `internal/httpapi/doc_claims_test.go` `TestDocClaim_UserAPIKeyGrantAndNoTestUser`, which therefore cannot be checking the endpoint: fix the test to assert the refusal at login + success at `/auth/token` (issuer side) with the doc fix.
+- [ ] **Stale: user API key exchanged at `/auth/login`** (found by another project's review, 2026-12-12). Since R62 every bot grant at `POST /auth/login` answers `400 login_grant_removed` and the exchange is `POST /auth/token` (issuer swagger "Bot grants are REMOVED here"; `docs/error-reference.md` `login_grant_removed` row). Still saying `/auth/login`: `docs/claims.yaml` `user-api-key-grant` statement, `docs/migrating-to-realmid.md` (CI user-token FAQ, "No bearer" line and its Spec pointer), `docs/partner-integration-guide.md` §4.1 callout, `SPEC.md` (user_api_key section, "`POST /auth/login {grant_type: \"user_api_key\"}`"). The claim is "pinned" by issuer `internal/httpapi/doc_claims_test.go` `TestDocClaim_UserAPIKeyGrantAndNoTestUser`, which therefore cannot be checking the endpoint: fix the test to assert the refusal at login + success at `/auth/token` (issuer side) with the doc fix.
 
 > **Regrouped 2026-09-18.** This heading held **19 open items and only 3
 > were about documentation** — the rest were parity gaps, web-package
@@ -261,13 +261,10 @@ in the same repo.
 - [ ] `go/examples/admin`, `go/examples/server` — separate Go modules with no tests, and no CI job builds them, so an SDK
       change can break an example unseen. Add a build step for each module. Found 2026-12-15 while planning the move of the
       test suites to GitHub CI.
-- [ ] `scripts/pre-push.test.sh`, `scripts/git-env-leak.test.sh` — integration_pending. The tag cases (`go/v9.9.9`,
-      `ts-v9.9.9`, `web-v9.9.9`) now run in a throwaway clone under `.scratch/` with `git rev-parse --local-env-vars`
-      scrubbed (commit 53fbf6b; cases 1, 2, 3, 5 pass on the host 2026-12-11). Left: (a) case 4 (a branch push runs
-      `make check` on the real tree) has not passed since the edit, because the do-now worktree has no sibling
-      `issuer/docs/swagger.yaml` and no `mcp/node_modules`; run `make self-test` from the full checkout;
-      (b) `git-env-leak.test.sh` still covers only changelog-hygiene and tag-hygiene, so add a `leak_case` for
-      `pre-push.test.sh` proving the scrub. Not part of `make check`; only `make self-test` runs it.
+- [ ] `scripts/require_green.py` — it accepts a green manual (`workflow_dispatch`) run from any branch, so a tag on an unmerged
+      commit can pass the tag gate when pushed by hand (`release.py` refuses: it needs `main`). Decide whether the run must be
+      on `main`; the file is the same in cli, so change both. Also: a JSON list from `gh` prints a traceback instead of a
+      message (it still refuses). Found in review, 2026-12-15.
 - [ ] `ts/src/middleware.ts:923`, `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java:543-546` — ts and java put a
       partner hook's / handler's error text into the `server_error` `message` (ts `(err as Error).message`, java
       `e.getMessage()`), the same as go. Pending the `OPEN-QUESTIONS.md` § Partner handler and hook error text
@@ -370,16 +367,18 @@ in the same repo.
       behaviour, which differs per call site today (null vs "" vs null).
       *(Filed 2026-09-01, java `0.44.0`.)*
 
-- [ ] `web/packages/react/package.json`, `web/packages/firebase/package.json`
-      — these two browser packages define NO `test` script at all (every other
-      web package does). The new `web` CI job (`.github/workflows/ci.yml`) and
-      `make check` run `npm test --workspaces --if-present` across
-      `web/packages/*`, which silently no-ops on these two rather than
-      failing — they are published to npm (`@realm-id/web-react`,
-      `@realm-id/web-firebase`) completely ungated by any test. Do not paper
-      over this with a placeholder test; write real coverage for each
-      package's actual surface (React hooks/context; the Firebase ID-token
-      adapter) or explicitly decide "thin enough to skip" and record why.
+- [ ] `web/packages/firebase/package.json`
+      — this browser package defines NO `test` script at all (every other
+      web package does; `web/packages/react/package.json:35` has one, so
+      `web-react` is covered). The `web` CI job (`.github/workflows/ci.yml`)
+      runs `npm test --workspaces --if-present` across
+      `web/packages/*`, which silently no-ops on `firebase` rather than
+      failing — it is published to npm (`@realm-id/web-firebase`)
+      completely ungated by any test. Do not paper
+      over this with a placeholder test; write real coverage for its actual
+      surface (the Firebase ID-token adapter) or explicitly decide "thin
+      enough to skip" and record why. (Corrected 2026-12-15: the item named
+      `web-react` as well, which has had a test script since.)
       *(Filed 2026-09-06, W1-A — sdk/ci.yml gains a `web` job.)*
 
 - [ ] `sdk/.github/workflows/ci.yml` — wire `scripts/contract-parity.py` (+ its
@@ -463,3 +462,5 @@ module hash and demands a version bump (see the note at the top of this file).
 - [ ] `web/packages/core/src/realm.ts` — `mfa.recover` / `mfa.verify` with no pending challenge throw `RealmError("mfa_failed", "no challenge pending")` (SPEC 4.3b) with status 0, which the SPEC does not state. Decide the status and state it in SPEC 4.3a/4.3b.
 - [ ] `ts/tsconfig.test.json` — 33 ts test files are excluded from the test typecheck because of existing type errors; fix them, then drop the exclude list.
 - [ ] `CHANGELOG.md` — confirm it records the burned `go/v0.57.0` tag and the `go 0.58.1` never-tagged entry (from memory review 2026-12-09)
+- [ ] `scripts/test_claude_md_hygiene.py` — runs nowhere (not in `make script-tests`, not in CI): 9 of its 81 tests failed in a nested clone, cause not checked. Find the cause, fix the 9, then add it to `script-tests`.
+- [ ] `ts/src/errors.ts:642` — a comment still says `make check`, which is retired (the hook runs `make prepush`). It ships to npm, so reword it with the next ts release.
