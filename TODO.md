@@ -257,6 +257,9 @@ in the same repo.
 
 ## Drift gates and test infra
 
+- [ ] `go/examples/admin`, `go/examples/server` — separate Go modules with no tests, and no CI job builds them, so an SDK
+      change can break an example unseen. Add a build step for each module. Found 2026-12-15 while planning the move of the
+      test suites to GitHub CI.
 - [ ] `scripts/pre-push.test.sh`, `scripts/git-env-leak.test.sh` — integration_pending. The tag cases (`go/v9.9.9`,
       `ts-v9.9.9`, `web-v9.9.9`) now run in a throwaway clone under `.scratch/` with `git rev-parse --local-env-vars`
       scrubbed (commit 53fbf6b; cases 1, 2, 3, 5 pass on the host 2026-12-11). Left: (a) case 4 (a branch push runs

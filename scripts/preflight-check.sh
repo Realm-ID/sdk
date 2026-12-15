@@ -84,7 +84,10 @@ gate "id-token npm guard" python3 scripts/workflow-idtoken-guard.py
 # SHA pins) via the same make target CI runs. Its tools are not installable without network, so a
 # missing one is a hard FAIL (P6), unlike the ts/web loud skips below.
 if command -v actionlint >/dev/null 2>&1 && command -v shellcheck >/dev/null 2>&1; then
+  # The three suites vendored with workflow_preflight.py. Laptop only: no CI job runs them yet.
   gate "workflow-preflight self-test" python3 scripts/test_workflow_preflight.py
+  gate "workflow-preflight self-test: command_calls" python3 scripts/test_command_calls.py
+  gate "workflow-preflight self-test: hookaudit" python3 scripts/test_hookaudit.py
   gate "workflow-preflight lint" make workflow-lint
 else
   # Fleet CI trigger policy 2026-10-28, P6: a gate that cannot run FAILS, even under
