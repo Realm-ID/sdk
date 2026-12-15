@@ -90,5 +90,66 @@ echo '// core change' >> "$WORK/o5/go/realmid.go"
 git -C "$WORK/o5" add -A; git -C "$WORK/o5" commit -qm core
 expect "core change under a released version still trips it" 1 "HAS CHANGED UNDER A RELEASED VERSION" "$WORK/o5"
 
+
+# --- core-version <tag>: which tags compare the core's const Version ------------------------------
+# Prints one word on stdout (compare|skip), or nothing and `unsupported Go release tag` on stderr (exit 2).
+NEWN=0
+corever() { # <name> <tag> <want-rc> <want-stdout> <want-stderr-text>
+  local out err rc
+  NEWN=$((NEWN + 1))
+  out=$(cd "$REPO_ROOT" && ./scripts/tag-hygiene.sh core-version "$2" 2>"$WORK/cv.err"); rc=$?
+  err=$(cat "$WORK/cv.err")
+  if [ "$rc" = "$3" ] && [ "$out" = "$4" ] && { [ -z "$5" ] || printf '%s' "$err" | grep -qF -- "$5"; }; then
+    echo "  ok   $1"
+  else
+    echo "  FAIL $1 (rc=$rc want $3; stdout [$out] want [$4]; stderr [$err] want text [$5])"; FAILED=1
+  fi
+}
+corever "core tag compares" go/v0.70.0 0 compare ""
+corever "gsm add-on tag skips" go/secrets/gsm/v0.1.0 0 skip ""
+corever "redis add-on tag skips" go/secrets/redis/v1.2.3 0 skip ""
+corever "unknown add-on refused" go/secrets/vault/v0.1.0 2 "" "unsupported Go release tag"
+corever "ts tag refused" ts-v0.70.0 2 "" "unsupported Go release tag"
+corever "add-on without a version refused" go/secrets/gsm/latest 2 "" "unsupported Go release tag"
+corever "bare version refused" v1.0.0 2 "" "unsupported Go release tag"
+
+# --- changelog-hygiene.sh go-addon / go-tag, on a fixture CHANGELOG.md, never the repo's own -------
+CH="$WORK/ch"
+mkdir -p "$CH/scripts" "$CH/go"
+cp "$REPO_ROOT/scripts/changelog-hygiene.sh" "$CH/scripts/"
+printf 'package realmid\n\nconst Version = "1.2.3"\n' > "$CH/go/realmid.go"
+{ echo "# Changelog"; echo
+  echo '## `go/secrets/gsm/v0.1.0` — gsm first'; echo
+  echo '## go `1.2.3` — core'; echo
+  echo '```'; echo '## `go/secrets/redis/v0.1.0` — inside a fence'; echo '```'; echo
+  echo '## go/secrets/redis/v0.2.0 — no backticks'; echo
+  echo 'prose naming `go/secrets/redis/v0.3.0` outside a heading'; } > "$CH/CHANGELOG.md"
+chg() { # <name> <want-rc> <want-text> <args...>
+  local name="$1" want="$2" text="$3" out rc; shift 3
+  NEWN=$((NEWN + 1))
+  out=$(cd "$CH" && bash ./scripts/changelog-hygiene.sh "$@" 2>&1); rc=$?
+  if [ "$rc" = "$want" ] && printf '%s' "$out" | grep -qF -- "$text"; then
+    echo "  ok   $name"
+  else
+    echo "  FAIL $name (rc=$rc, want rc=$want and text '$text')"; printf '%s\n' "$out" | sed 's/^/       /'; FAILED=1
+  fi
+}
+chg "go-addon gsm 0.1.0 passes on its heading" 0 "" go-addon gsm 0.1.0
+chg "go-addon redis 0.1.0 fails: it is only inside a code fence" 1 'no CHANGELOG.md heading names `go/secrets/redis/v0.1.0`' go-addon redis 0.1.0
+chg "go-addon redis 0.2.0 fails: heading without backticks" 1 'no CHANGELOG.md heading names `go/secrets/redis/v0.2.0`' go-addon redis 0.2.0
+chg "go-addon redis 0.3.0 fails: prose is not a heading" 1 'no CHANGELOG.md heading names `go/secrets/redis/v0.3.0`' go-addon redis 0.3.0
+chg "go-addon gsm 0.1 fails: the version must match whole" 1 'no CHANGELOG.md heading names `go/secrets/gsm/v0.1`' go-addon gsm 0.1
+chg "go-addon with an unknown module is a usage error" 2 "" go-addon vault 0.1.0
+chg "go-addon with one argument is a usage error" 2 "" go-addon gsm
+chg "go-addon with three arguments is a usage error" 2 "" go-addon gsm 0.1.0 extra
+chg "go-tag go/secrets/gsm/v0.1.0 acts as go-addon (pass)" 0 "" go-tag go/secrets/gsm/v0.1.0
+chg "go-tag go/secrets/redis/v0.1.0 acts as go-addon (fail)" 1 'no CHANGELOG.md heading names `go/secrets/redis/v0.1.0`' go-tag go/secrets/redis/v0.1.0
+chg "go-tag go/v1.2.3 acts as go (pass)" 0 "" go-tag go/v1.2.3
+chg "go-tag ts-v1.2.3 is refused" 2 "unsupported Go release tag" go-tag ts-v1.2.3
+chg "go-tag go/secrets/vault/v0.1.0 is refused" 2 "unsupported Go release tag" go-tag go/secrets/vault/v0.1.0
+printf 'package realmid\n\nconst Version = "9.9.9"\n' > "$CH/go/realmid.go"
+chg "go-tag go/v9.9.9 acts as go (fail: no heading)" 1 "go 9.9.9 has no entry in CHANGELOG.md" go-tag go/v9.9.9
+if [ "$NEWN" -lt 20 ]; then echo "  FAIL examined only $NEWN new cases, expected at least 20"; FAILED=1; else echo "  examined $NEWN new cases"; fi
+
 rm -rf "$WORK"
 [ "$FAILED" = 0 ] && echo "tag-hygiene tests: PASS" || { echo "tag-hygiene tests: FAIL"; exit 1; }

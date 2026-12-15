@@ -119,7 +119,7 @@ unset $(git rev-parse --local-env-vars)
 GITWORK="$WORK/git"
 git -c init.defaultBranch=main init -q "$GITWORK"
 git -C "$GITWORK" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-git -C "$GITWORK" tag -a "go/v1.0.0" -m "go/v1.0.0"
+git -C "$GITWORK" -c user.email=t@t -c user.name=t tag -a "go/v1.0.0" -m "go/v1.0.0"
 
 REPO_ROOT="$GITWORK"
 tag_exists_locally "go/v1.0.0"; got=$?
@@ -128,6 +128,88 @@ tag_exists_locally "go/v9.9.9"; got=$?
 assert_eq "tag_exists_locally false (rc!=0) for a tag that does not exist" "1" "$got"
 rm -rf "$GITWORK"
 
+
+## ── web, gsm, redis: fixtures, never this repo's own trees ─────────────────────
+
+assert_out() {  # <desc> <needle>   — looks in the output of the last assert_rc
+  if grep -qF -- "$2" "$WORK/assert.out"; then
+    PASS=$((PASS + 1))
+  else
+    echo "FAIL: $1 — output lacks [$2]"
+    echo "  output: $(cat "$WORK/assert.out")"
+    FAILED=1
+  fi
+}
+
+assert_out_lacks() {  # <desc> <needle>
+  if grep -qF -- "$2" "$WORK/assert.out"; then
+    echo "FAIL: $1 — output has [$2]"
+    echo "  output: $(cat "$WORK/assert.out")"
+    FAILED=1
+  else
+    PASS=$((PASS + 1))
+  fi
+}
+
+FX="$WORK/fx"
+mkfx() {  # rebuild the fixture: a repo with a web core package, a CHANGELOG and a recording go-addons.sh
+  rm -rf "$FX"; mkdir -p "$FX/web/packages/core" "$FX/scripts"
+  git -c init.defaultBranch=main init -q "$FX"
+  printf '{\n  "name": "@realm-id/web",\n  "version": "0.16.0"\n}\n' > "$FX/web/packages/core/package.json"
+  printf '# Changelog\n\n## `go/secrets/gsm/v9.9.9` — x\n\ntext\n' > "$FX/CHANGELOG.md"
+  cp "$HERE/changelog-hygiene.sh" "$HERE/release-check.sh" "$FX/scripts/"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s/ga.log"\nexit "${GA_RC:-0}"\n' "$FX" > "$FX/scripts/go-addons.sh"
+  chmod +x "$FX/scripts/go-addons.sh"
+  git -C "$FX" add -A
+  git -C "$FX" -c user.email=t@t -c user.name=t commit -q -m init
+  REPO_ROOT="$FX"
+}
+inFX() { ( cd "$FX" && "$@" ); }
+fxtag() { git -C "$FX" -c user.email=t@t -c user.name=t tag -a "$1" -m "$1"; }
+
+mkfx
+assert_rc "check_web refuses a version that is not the package's" 1 inFX check_web 9.9.9
+assert_out "check_web names the file, the version it has and the one asked for" \
+  'web/packages/core/package.json declares version "0.16.0", not the requested 9.9.9'
+
+fxtag web-v0.16.0
+assert_rc "check_web refuses a web tag already claimed locally" 1 inFX check_web 0.16.0
+assert_out "check_web says the tag exists" "web-v0.16.0 already exists"
+
+RELEASE_CHECK_PUSHING_TAG=web-v0.16.0 assert_rc "check_web waives the tag being pushed" 1 inFX check_web 0.16.0
+assert_out "the waiver covers the web form: the run got past the tag check to the origin probe" "could not reach origin to confirm web-v0.16.0"
+assert_out_lacks "the waiver covers the web form" "web-v0.16.0 already exists"
+
+mkfx
+fxtag go/secrets/gsm/v9.9.9
+assert_rc "check_addon refuses a gsm tag already claimed locally" 1 inFX check_addon gsm 9.9.9
+assert_out "check_addon gsm says the tag exists" "go/secrets/gsm/v9.9.9 already exists"
+fxtag go/secrets/redis/v9.9.9
+assert_rc "check_addon refuses a redis tag already claimed locally" 1 inFX check_addon redis 9.9.9
+assert_out "check_addon redis says the tag exists" "go/secrets/redis/v9.9.9 already exists"
+
+mkfx
+assert_rc "check_addon redis refuses a CHANGELOG with only a gsm heading" 1 inFX check_addon redis 9.9.9
+assert_out "check_addon redis names the missing heading" 'no CHANGELOG.md heading names `go/secrets/redis/v9.9.9`'
+assert_eq "no changelog entry: the published-core build is never reached" "no" "$([ -e "$FX/ga.log" ] && echo yes || echo no)"
+
+assert_rc "check_addon gsm passes with its heading and a clean published build" 0 inFX check_addon gsm 9.9.9
+assert_eq "check_addon gsm asks go-addons.sh published gsm, once" "published gsm" "$(cat "$FX/ga.log")"
+rm -f "$FX/ga.log"
+GA_RC=1 assert_rc "check_addon fails when the published-core build fails" 1 inFX check_addon gsm 9.9.9
+GA_RC=2 assert_rc "check_addon propagates a CANNOT VERIFY (exit 2) from go-addons.sh unchanged" 2 inFX check_addon gsm 9.9.9
+
+# the script as run: dispatch and usage
+rm -f "$FX/ga.log"
+assert_rc "release-check.sh gsm dispatches to the add-on checks" 0 inFX bash "$FX/scripts/release-check.sh" gsm 9.9.9
+assert_eq "dispatch reached go-addons.sh published gsm" "published gsm" "$(cat "$FX/ga.log")"
+assert_rc "release-check.sh web dispatches (version mismatch is a failure)" 1 inFX bash "$FX/scripts/release-check.sh" web 9.9.9
+assert_out "web dispatch reaches the package check" "declares version"
+assert_rc "release-check.sh refuses an unknown language" 2 inFX bash "$FX/scripts/release-check.sh" python 1.0.0
+assert_out "usage lists all six languages" '{go|ts|java|web|gsm|redis}'
+assert_rc "release-check.sh refuses a missing version" 2 inFX bash "$FX/scripts/release-check.sh" web
+assert_out "usage text on a missing version" '{go|ts|java|web|gsm|redis}'
+rm -rf "$FX"
 echo
 echo "$PASS assertion(s) passed."
 if [ "$FAILED" != "0" ]; then
