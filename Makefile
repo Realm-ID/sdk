@@ -5,10 +5,10 @@
 # when the two lists and the workflow disagree. See DECISIONS.md for why.
 #
 # PREPUSH_CHECKS: fast, no suites. LOCAL_CHECKS: need this laptop (the secret scan reads the pushed
-# commits, contract-parity reads the issuer repo beside this one). CI_ONLY_CHECKS:
+# commits, contract-parity reads the issuer repo beside this one, tag-gate asks GitHub). CI_ONLY_CHECKS:
 # the suites, run in GitHub CI and never by the hook.
 PREPUSH_CHECKS := gofmt vet go-unreleased taxonomy changelog-order changelog-go-tagged doc-claims plugin-references todo-hygiene claude-md pinned-actions idtoken-guard workflow-lint workflow-parity
-LOCAL_CHECKS   := secrets contract-parity
+LOCAL_CHECKS   := secrets contract-parity tag-gate
 CI_ONLY_CHECKS := build-go test-go dudect-go test-go-addons test-ts dudect-ts test-web test-java dudect-java test-mcp script-tests gate-tests secrets-selftest needs-green
 CHECKS         := $(PREPUSH_CHECKS) $(CI_ONLY_CHECKS)
 # A tag-only push skips contract-parity: it reads the working tree, not the tagged commit.
@@ -176,10 +176,18 @@ gate-tests:
 	python3 scripts/test_ci_gate.py
 	python3 scripts/test_pre_push_hook.py
 	python3 scripts/test_go_addons.py
+	python3 scripts/test_tag_gate.py
+	python3 scripts/test_require_green.py
+	bash scripts/pre-push.test.sh
 
 needs-green:
 	python3 scripts/check_needs_green.py
 
+# Release tags only (PUSH_TAG_COUNT and PUSH_TAGS_FILE come from the hook; by hand, with no tag to
+# check: make tag-gate PUSH_TAG_COUNT=0). Each tag must be annotated, pass `make release-check` on
+# its own commit, and have a green ci.yml run on GitHub.
+tag-gate:
+	python3 scripts/tag_gate.py --root . --repo $(REPO_SLUG)
 
 # Pre-tag gate for one language, runnable before the tag exists. The variable is LANGUAGE, never
 # LANG: LANG is the shell's locale and would be read as a language when none is given.
