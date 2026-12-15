@@ -255,6 +255,33 @@ check_go() {
   fi
 }
 
+# go-addon <gsm|redis> <version>: a `## ` heading outside a code fence names `go/secrets/<a>/v<version>`
+# with the backticks, which also makes the version match as a whole token.
+check_go_addon() {
+  local name="$1" version="$2"
+  say "## Changelog hygiene — Go add-on module"
+  say ""
+  if fenced_headings CHANGELOG.md | grep -qF -- "\`go/secrets/$name/v$version\`"; then
+    say "- ✅ \`go/secrets/$name/v$version\` — entry present in \`CHANGELOG.md\`."
+  else
+    say "- ❌ **\`go/secrets/$name/v$version\`** — no CHANGELOG.md heading names it."
+    echo "::error::no CHANGELOG.md heading names \`go/secrets/$name/v$version\`" >&2
+    FAILED=1
+  fi
+}
+
+# go-tag <tag>: the Go release tag forms, routed to the check that fits.
+check_go_tag() {
+  local tag="$1"
+  case "$tag" in
+    go/secrets/gsm/v*)   check_go_addon gsm "${tag#go/secrets/gsm/v}" ;;
+    go/secrets/redis/v*) check_go_addon redis "${tag#go/secrets/redis/v}" ;;
+    go/secrets/*) echo "unsupported Go release tag: $tag" >&2; exit 2 ;;
+    go/v*) check_go ;;
+    *) echo "unsupported Go release tag: $tag" >&2; exit 2 ;;
+  esac
+}
+
 # ── order mode ────────────────────────────────────────────────────────────────
 #
 # THE FAULT THIS EXISTS FOR, and it is the SAME fault as the modes above wearing
@@ -276,7 +303,7 @@ check_go() {
 # version to order by, and **15 of its 64 headings carry no date either**. There
 # is no total order to assert over that file. Asserting one anyway would mean
 # inventing a rule the file has never followed — a gate that fails on correct
-# input teaches people to pass `--no-verify`, which is worse than no gate.
+# input teaches people to route around it, which is worse than no gate.
 #
 # `## Unreleased` is accepted ONLY as the first heading, which is the convention
 # it belongs to. Anywhere else it is a released entry that never got its number
@@ -554,9 +581,17 @@ case "${1:-}" in
   maven) check_maven ;;
   go)         check_go ;;
   go-tagged)  check_go_tagged ;;
+  go-addon)
+    if [ $# -ne 3 ] || { [ "$2" != gsm ] && [ "$2" != redis ]; }; then
+      echo "usage: $0 go-addon <gsm|redis> <version>" >&2; exit 2
+    fi
+    check_go_addon "$2" "$3" ;;
+  go-tag)
+    [ $# -eq 2 ] || { echo "usage: $0 go-tag <tag>" >&2; exit 2; }
+    check_go_tag "$2" ;;
   order)      check_order ;;
   --self-test) self_test; exit $? ;;
-  *)          echo "usage: $0 {npm|maven|go|go-tagged|order|--self-test}" >&2; exit 2 ;;
+  *)          echo "usage: $0 {npm|maven|go|go-tagged|go-addon <gsm|redis> <version>|go-tag <tag>|order|--self-test}" >&2; exit 2 ;;
 esac
 
 if [ "$FAILED" != "0" ]; then

@@ -2,20 +2,20 @@
 # Local mirror of .github/workflows/workflow-hygiene.yml's
 # "third-party actions are SHA-pinned" job.
 #
-# WHY THIS EXISTS. `make check` mirrors `ci.yml` and ONLY `ci.yml` — that is
-# stated in the Makefile header and it was true. But `workflow-hygiene.yml` is
+# WHY THIS EXISTS. the old local gate mirrored `ci.yml` and ONLY `ci.yml` — that was
+# stated in its Makefile header and it was true. But `workflow-hygiene.yml` is
 # a SECOND required workflow that fails a push, and nothing local ran it: a CI
 # failure audit over the last 60 runs on this repo (2026-09-18) found exactly
 # one failure class that no local gate could have caught, and this was it
 # (`actions/checkout@v7` / `actions/setup-node@v5` left on mutable tags).
-# "make check mirrors ci.yml" is an accurate description of a gap, not a
+# "the local gate mirrors ci.yml" is an accurate description of a gap, not a
 # defence of one.
 #
 # WHY NOT THE WORKFLOW'S OWN `grep -P`. macOS `/usr/bin/grep` has no `-P`, so
 # copying the CI command verbatim would fail as a BROKEN CHECKER on the machine
 # this is written for — and a checker that errors reads, at a glance, exactly
 # like a checker that found something. The rule is re-implemented in python3
-# (already required by `make check` for taxonomy-parity.py) with the same
+# (already required by the pre-push gate for taxonomy-parity.py) with the same
 # semantics, and the two are held together by the fact that BOTH sides carry a
 # self-test that plants a violation and requires it to be caught. Proving each
 # side FIRES is a stronger tie than proving the two command strings match: a
