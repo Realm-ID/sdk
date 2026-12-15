@@ -55,7 +55,7 @@ check:
 # gofmt -l derives the file list from the tree (go/secrets included), so a drifted file nobody
 # named is found. Printed before failing so the log names the files, not the count.
 gofmt:
-	@cd go && unformatted=$$(gofmt -l .); \
+	@cd go && unformatted=$$(gofmt -l .) || exit 1; \
 	if [ -n "$$unformatted" ]; then echo "$$unformatted"; gofmt -d .; exit 1; fi
 
 vet:

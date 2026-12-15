@@ -2,6 +2,10 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-15 — suites to GitHub CI
+
+- [x] **`scripts/pre-push.test.sh`, `scripts/git-env-leak.test.sh` integration pending** — the hook test was rewritten for `make prepush` and passes; `git-env-leak.test.sh` now has a `leak_case` for it. CI runs both (`gate-tests`, `script-tests`).
+
 ## Closed 2026-12-11 — ts/web/docs batch on branch `do-now/sdk-tsdocs` (see DECISIONS 2026-12-11)
 
 - [x] **Siblings typecheck against an old PUBLISHED `@realm-id/web`** — admin/firebase/google devDependency ranges raised to `^0.16.0`, nested lock entries gone. **Re-checked 2026-12-12 (the gate had run on the host only):** `/usr/bin/grep -c 'packages/[a-z-]*/node_modules/@realm-id/web' web/package-lock.json` = 0; commit `99664de` was never pushed alone (no run has that head sha), but CI run 48745707166 on `a733e12` (a descendant) ran the `Web (tsc + node --test, per package)` job: success, as did da8bd5e and d40eedf. Stays closed; the regression guard is still open in `TODO.md` (Web-package test infra).

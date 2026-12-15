@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """scripts/go-addons.sh: the Go add-on modules (go/secrets/gsm, go/secrets/redis) tested locally
-and built the way a user gets them (contract plans/2026-12-15-sdk-gate-contract.md section 6).
+and built the way a user gets them.
 
 The two add-ons are separate Go modules with a `replace` line to the monorepo core. CI never ran
 them, and a `replace` line hides a symbol the PUBLISHED core lacks. These tests run the script in

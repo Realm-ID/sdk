@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for release-check.sh — run BEFORE it in `make self-test`, per the
+# Tests for release-check.sh — run by `make script-tests`, per the
 # checker-tests rule (root CI-FAILURE-AUDIT / .scratch/preflight/SPEC.md):
 # `scripts/todo-ranking-hygiene.py` shipped with a defect that read "file
 # absent" as "item closed" and turned three consecutive pushes red on a

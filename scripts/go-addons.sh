@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # go-addons.sh: the Go add-on modules (go/secrets/gsm, go/secrets/redis), tested locally and built
-# the way a user gets them. Contract: plans/2026-12-15-sdk-gate-contract.md section 6.
+# the way a user gets them.
 #
 # WHY: each add-on is its own Go module with a `replace` line to the monorepo core. CI never ran
 # them, and a `replace` line hides a symbol the PUBLISHED core lacks.

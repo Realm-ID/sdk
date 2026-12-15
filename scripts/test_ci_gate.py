@@ -9,7 +9,7 @@ called by ci.yml. The pre-push hook runs `make prepush` (PREPUSH_CHECKS then LOC
 push runs TAG_PUSH_CHECKS) and nothing it reaches may run a suite; the suites run in GitHub CI.
 
 Ported from cli's shipped test_ci_gate.py (cli a037309) for sdk; the contract is
-plans/2026-12-15-sdk-gate-contract.md sections 2, 7 and 9.
+the gate contract in the private root repo.
 
 This file does not assert anything about the tag gate's own behaviour (test_tag_gate.py owns it,
 so the tag gate can be reverted alone). Every assertion here holds with and without `tag-gate`
@@ -592,6 +592,11 @@ class Lists(unittest.TestCase):
                 r = run()
                 self.assertNotEqual(r.returncode, 0, f"gofmt passed on an unformatted {rel}")
                 self.assertIn(base, r.stdout + r.stderr, "gofmt failed without naming the file")
+                # gofmt prints a syntax error on stderr and nothing on stdout: that is a failure, not "clean".
+                with open(src, "w") as fh:
+                    fh.write("package x\n\nfunc F( {\n")
+                r = run()
+                self.assertNotEqual(r.returncode, 0, f"gofmt passed on a syntax error in {rel}")
                 examined += 1
         self.assertEqual(examined, len(cases))
         note("gofmt")
