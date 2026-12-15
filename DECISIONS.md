@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-215 entries total — 160 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+216 entries total — 161 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-15 — workflow-preflight re-vendored; its other two vendored suites join make check](#2026-12-15--workflow-preflight-re-vendored-its-other-two-vendored-suites-join-make-check)
 - [2026-12-14 — platform token: re-mint on a generic 401 and retry once, wall-clock expiry window (all three SDKs, RCA)](#2026-12-14--platform-token-re-mint-on-a-generic-401-and-retry-once-wall-clock-expiry-window-all-three-sdks-rca)
 - [2026-12-14 — ts dudect gate: vary the base in both classes + A-vs-B subject; publish-npm dudect failures (RCA)](#2026-12-14--ts-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-publish-npm-dudect-failures-rca)
 - [2026-12-13 — UX audit W6 round 3: web-react 0.7.4 DeviceApproval names the account, no destructive preselect, a way forward from an unknown code (F4)](#2026-12-13--ux-audit-w6-round-3-web-react-074-deviceapproval-names-the-account-no-destructive-preselect-a-way-forward-from-an-unknown-code-f4)
@@ -227,6 +228,13 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-15 — workflow-preflight re-vendored; its other two vendored suites join make check
+
+- **Why.** The vendored checker was at `75ecc67b2274`, before its check of reusable-workflow calls became part of `lint`. Re-vendored to canonical `54cb895d089b` (`vendor.sh --check`: 7 files compared, 0 drifted). `lint` now reports `examined 3 calls (0 remote checked, 3 local left to actionlint), 0 callee contracts`, 0 findings.
+- **Negative control.** This repo calls only its own workflows, so the control used a temporary workflow file, never committed, with one call to a public shared workflow. With the input `project_name` spelt right there was no input finding; spelt `projct_name` it reported `UNKNOWN_INPUT`. The file was deleted.
+- **Vendored suites.** `make check` ran only `test_workflow_preflight.py`. It now also runs `test_command_calls.py` and `test_hookaudit.py`. All three are laptop-only for now; they move to GitHub CI with the rest of this repo's suites.
+- `scripts/__pycache__/` is ignored and no `.pyc` is tracked.
 
 ## 2026-12-14 — platform token: re-mint on a generic 401 and retry once, wall-clock expiry window (all three SDKs, RCA)
 
