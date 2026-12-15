@@ -3037,7 +3037,7 @@ deprecated; device login is an additional way in.
 
 ```go
 set, err := realmid.DeviceHandlers(realm, realmid.DeviceOptions{
-    VerificationURI:         "https://app.traide.example/connect",
+    VerificationURI:         "https://app.acme.example/connect",
     CanApprove:              canApprove,     // required
     OnBeforeApprove:         provisionSyncSA, // optional
     ResolveSubject:          tenantSyncSA,    // optional; nil = the approver themselves
@@ -3047,13 +3047,13 @@ if err != nil { log.Fatal(err) }
 set.Mount(mux, "/api") // /api/device/{start,token,inspect,approve,deny,signout}
 ```
 
-**2. The callbacks (Traide's sync agent as the example).**
+**2. The callbacks (a workspace sync agent as the example).**
 
 ```go
 // Only a workspace owner may use the connect page at all. req is nil on the first call.
 func canApprove(r *http.Request, a realmid.DeviceApprover, req *realmid.DeviceRequest) bool {
     return a.TenantID != "" && isOwner(r.Context(), a.UserID, a.TenantID) &&
-        (req == nil || req.ClientID == "traide-sync")
+        (req == nil || req.ClientID == "acme-sync")
 }
 // Create the workspace's sync service account if it does not exist yet. An error aborts the approve.
 func provisionSyncSA(r *http.Request, a realmid.DeviceApprover, req realmid.DeviceRequest) error {
