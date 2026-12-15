@@ -1144,7 +1144,7 @@ Brought the repo to fleet par on workflow tooling (owner brief 2026-10-20).
 
 The docs MCP worker's deploy workflow (`.github/workflows/deploy-mcp.yml`, `workflow_dispatch` only) is aligned to Realm-ID/website's deploy pattern, per the owner rulings of 2026-10-14 (root `DECISIONS.md`) and the devops recommendation relayed the same day.
 
-- **Shape.** Only SHA-pinned `actions/checkout` and `actions/setup-node`; Node 22; `npm ci && npm test` before deploy; `npx --yes wrangler@4.151.0 deploy` (the version in `mcp/package-lock.json`). Credentials come from the job env: `CLOUDFLARE_API_TOKEN` from `secrets`, `CLOUDFLARE_ACCOUNT_ID` from `vars`. A preflight step fails with an `::error::` naming infra-provisioning's `mint-cloudflare-tokens` (profile `workers-deploy-realmid`) when either is unset.
+- **Shape.** Only SHA-pinned `actions/checkout` and `actions/setup-node`; Node 22; `npm ci && npm test` before deploy; `npx --yes wrangler@4.151.0 deploy` (the version in `mcp/package-lock.json`). Credentials come from the job env: `CLOUDFLARE_API_TOKEN` from `secrets`, `CLOUDFLARE_ACCOUNT_ID` from `vars`. A preflight step fails with an `::error::` naming the infrastructure repo's `mint-cloudflare-tokens` (profile `workers-deploy-realmid`) when either is unset.
 - **Environment `production`.** The job declares `environment: production`, so the secret and variable live in a GitHub Environment restricted to `main` (devops recommendation). That environment does not exist yet and was NOT created from here; it is step 1 of the README's remaining steps.
 - **Post-deploy proof, by content.** `mcp/scripts/verify-deployed.mjs` asserts that `GET /` names `$GITHUB_SHA` (the worker prints the commit its index was built from) and that a real `tools/list` returns all five tools. Tested with negative controls (wrong sha, missing tool), and exercised against a real `wrangler dev` in Docker. The workflow retries it 6 x 10 s only to absorb first-deploy custom-domain propagation.
 - **Local tooling.** `make mcp-test` and `make mcp-dev` run in `node:22` via `docker run --rm --init`, no host port, `node_modules` in a named volume so linux binaries never overwrite the host's. No Traefik route: it would need a compose file, mkcert and an `/etc/hosts` entry for a local-only dev tool; reach the dev server with `docker exec`. `mcp/package.json` gets `engines.node >=22` and `mcp/.nvmrc`.
@@ -1314,7 +1314,7 @@ RCA for three doc bugs in `docs/partner-integration-guide.md`, found by the auth
 by the OS, and two concurrent runs would read each other's output. Its git fixture dir
 (`GITWORK`) came from a second `mktemp -d` that the `EXIT` trap never removed, so every run
 leaked one. And the script runs from the pre-push hook (`make check`), so its `git init`
-inherited the hook's `GIT_DIR`. On 2026-09-27, in AutoMahn, that exact shape re-initialised
+inherited the hook's `GIT_DIR`. On 2026-09-27, in another project, that exact shape re-initialised
 the hooked repo as bare.
 
 **Decision.** All fixtures go under one `mktemp -d "$REPO/.scratch/release-check-test.XXXXXX"`

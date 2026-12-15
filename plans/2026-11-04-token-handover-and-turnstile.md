@@ -66,7 +66,7 @@ only `REDIS_PASSWORD`). The release App (`RELEASE_APP_ID` = 5234980 = `realm-id-
   as it is today. Confirms the SPEC §4.2 text written in sdk `9e958cc`.
 - **Q7 — push and release (owner, 2026-11-04):** Once go/ts/java are green and committed, sdk `main`
   is pushed. Then all three are RELEASED (go `0.75.0`, ts `0.62.0`, java `0.59.0`) through
-  `scripts/release.py` and proven with `scripts/release_verify.py`. The partner notice to Traide
+  `scripts/release.py` and proven with `scripts/release_verify.py`. The partner notice
   about the ts/java Breaking change is DRAFTED for the owner to approve, never sent unattended.
 - **Q8 — parked base-realm providers / OTP config (owner, 2026-11-04):** After Part A ships, ONE
   read-only investigation answers both with file:line evidence (does the issuer allow it, does the

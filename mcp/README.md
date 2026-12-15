@@ -67,7 +67,7 @@ The code, the workflow and the post-deploy proof are built. Exactly three steps 
 
 1. **GitHub Environment `production` on `Realm-ID/sdk`**, restricted to `main`. It does not exist yet; the owner
    (or devops) creates it.
-2. **Token minted by infra-provisioning.** Once the owner approves, devops mints a Workers-scoped token
+2. **Token minted by the infrastructure repo.** Once the owner approves, devops mints a Workers-scoped token
    (profile `workers-deploy-realmid`: Workers Scripts:Edit, plus Routes/DNS edit on the `realmid.dev` zone)
    through `mint-cloudflare-tokens` into that environment as secret `CLOUDFLARE_API_TOKEN` and variable
    `CLOUDFLARE_ACCOUNT_ID`. Neither exists today; until they do, the workflow's preflight step fails with

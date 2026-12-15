@@ -30,7 +30,7 @@ function harness(handler: (c: Call) => { status: number; body?: unknown }) {
 }
 
 const VIEW = {
-  id: "da1", status: "pending", clientId: "traide-cli", deviceName: "build-box", deviceNameSource: "client_declared",
+  id: "da1", status: "pending", clientId: "acme-cli", deviceName: "build-box", deviceNameSource: "client_declared",
   reportedIp: "203.0.113.9", reportedIpSource: "partner", createdAt: "2026-11-03T00:00:00Z", expiresAt: "2026-11-03T00:10:00Z",
   subjectType: "service", subjectLabel: "sync-bot in Acme", replaceExistingSessions: false, stepUp: true,
 };

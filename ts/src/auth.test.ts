@@ -283,11 +283,11 @@ test("auth.login: sends the ADR-062 X-Device-Name header, and only on the user g
     }), { status: 200, headers: { "content-type": "application/json" } }),
   ]);
   const realm = createRealm({ sessionStore: createMemorySessionStore(), realmId: REALM_ID, apiKey: API_KEY, baseUrl: "https://auth.test", fetch, origin: "https://app.example" });
-  await realm.auth.login({ method: "firebase", providerToken: "tok", deviceName: "akshat-mbp" });
+  await realm.auth.login({ method: "firebase", providerToken: "tok", deviceName: "dev-laptop" });
 
   const bootstrap = calls[0]!;
   const login = calls[1]!;
-  assert.equal(login.headers.get("x-device-name"), "akshat-mbp");
+  assert.equal(login.headers.get("x-device-name"), "dev-laptop");
   // The bootstrap is an M2M mint that records no device label; sending the
   // operator's hostname there leaks it onto a credential session for nothing.
   assert.equal(bootstrap.headers.get("x-device-name"), null,

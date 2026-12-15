@@ -44,16 +44,16 @@ class IntegrationsClientTest {
     @Test
     void registerPostsPlatformRouteAndMapsFields() {
         fs.onJson("POST /platforms/01HREALM/integrations", (body, rec) -> {
-            assertEquals("hiring-motion", body.get("slug"));
-            assertEquals("Hiring Motion", body.get("display_name"));
+            assertEquals("acme-app", body.get("slug"));
+            assertEquals("Acme App", body.get("display_name"));
             assertEquals("Bearer pt", rec.header("authorization"));
             return FakeServer.Reply.json(201, Map.of(
-                    "id", "intg-1", "realm_id", "01HREALM", "slug", "hiring-motion",
-                    "display_name", "Hiring Motion", "listed", false, "disabled", false));
+                    "id", "intg-1", "realm_id", "01HREALM", "slug", "acme-app",
+                    "display_name", "Acme App", "listed", false, "disabled", false));
         });
-        Integration out = realm.integrations().register(new IntegrationCreate("hiring-motion", "Hiring Motion"));
+        Integration out = realm.integrations().register(new IntegrationCreate("acme-app", "Acme App"));
         assertEquals("intg-1", out.id());
-        assertEquals("hiring-motion", out.slug());
+        assertEquals("acme-app", out.slug());
     }
 
     @Test

@@ -10,7 +10,7 @@ name: deploy-mcp
 # actions/checkout + actions/setup-node (SHA-pinned), then `npx wrangler`. No cloudflare/wrangler-action.
 #
 # Creds: CLOUDFLARE_API_TOKEN secret (Workers Scripts:Edit, plus Routes/DNS edit on the realmid.dev
-# zone) + CLOUDFLARE_ACCOUNT_ID variable, minted by infra-provisioning's `mint-cloudflare-tokens`
+# zone) + CLOUDFLARE_ACCOUNT_ID variable, minted by the infrastructure repo's `mint-cloudflare-tokens`
 # (profile workers-deploy-realmid). The token is a REPOSITORY-level secret, readable by any
 # workflow in this repo; the `production` environment's main-only branch policy gates this job but
 # does not hold the secret. The token is therefore exposed ONLY to the preflight and deploy steps,
@@ -23,7 +23,7 @@ on:
       detach_custom_domain:
         # One-off for the ADR-015 amendment (zone route replaces the Workers custom domain). When true,
         # this run ONLY detaches the old custom domain mcp.realmid.dev from realmid-docs-mcp: no
-        # install, no deploy, no read-back (mcp has no DNS until infra-provisioning applies its AAAA).
+        # install, no deploy, no read-back (mcp has no DNS until the infrastructure repo applies its AAAA).
         description: 'Only detach the old Workers custom domain mcp.realmid.dev (one-off; nothing is deployed)'
         type: boolean
         default: false
@@ -59,8 +59,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          [ -n "${CLOUDFLARE_API_TOKEN:-}" ]  || { echo "::error::CLOUDFLARE_API_TOKEN secret not set (minted by infra-provisioning's mint-cloudflare-tokens, profile workers-deploy-realmid)."; exit 1; }
-          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || { echo "::error::CLOUDFLARE_ACCOUNT_ID variable not set (minted by infra-provisioning's mint-cloudflare-tokens, profile workers-deploy-realmid)."; exit 1; }
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ]  || { echo "::error::CLOUDFLARE_API_TOKEN secret not set (minted by the infrastructure repo's mint-cloudflare-tokens, profile workers-deploy-realmid)."; exit 1; }
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || { echo "::error::CLOUDFLARE_ACCOUNT_ID variable not set (minted by the infrastructure repo's mint-cloudflare-tokens, profile workers-deploy-realmid)."; exit 1; }
 
       # One-off detach (see the input). GET by hostname, require exactly one domain bound to THIS worker,
       # DELETE it by id, then GET again and require zero. A 403 means the token lacks the scope: stop.

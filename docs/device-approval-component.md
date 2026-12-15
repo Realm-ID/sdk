@@ -18,9 +18,9 @@ import "@realm-id/web-react/device-approval.css"; // optional
 
 <DeviceApproval
   initialCode={new URLSearchParams(location.search).get("code") ?? ""}
-  partnerName="Traide"              // used in "reported by <partnerName>"
+  partnerName="Acme"                // used in "reported by <partnerName>"
   enrollHref="/account#security"    // REQUIRED: where a person with no MFA factor sets one up (4.7)
-  appLabels={{ "traide-sync": "Traide sync agent" }} // client_id -> label; unknown ids show as typed
+  appLabels={{ "acme-sync": "Acme sync agent" }} // client_id -> label; unknown ids show as typed
   classNames={{ root: "my-page", primaryButton: "btn btn-primary" }}
   workspaces={[{ id: "t1", displayName: "Acme" }]} // optional: ordered picker list; exactly one = pinned (4.4)
   defaultTenantId="t1"              // optional: preselected workspace (4.4)
@@ -119,7 +119,7 @@ the neutral "the account" (sentence-initial: "The account"); no screen may print
 - Radios (no default selected; one must be picked, Q3 "stated, never inferred"):
   - "Keep them signed in"
   - "Sign them out when this device connects" — helper: "Your current browser session stays signed in."
-- Under `ReplaceExistingSessions` (Traide) nothing is shown and the BFF always sends `true`.
+- Under `ReplaceExistingSessions` (Acme) nothing is shown and the BFF always sends `true`.
 
 ### 4.6 Approve / refuse (`ready`)
 - Primary: "Approve". Secondary: "Deny".

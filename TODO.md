@@ -104,7 +104,7 @@ that we got wrong answering them. Ordered by what would have prevented the most.
    which of our release notes to actually read.
 
 Related: the incident write-up is in the umbrella repo
-(`PARTNER-HANDOFF-TRAIDE-SDK-UPGRADE-2026-08-31.md`, private), and the method
+(the private partner handoff note), and the method
 for handling this class of question is the `partner-integration-support` skill
 in the same repo.
 
@@ -123,7 +123,7 @@ in the same repo.
 ## Docs
 
 - [ ] **Released features still marked "NOT BUILT" / "UNRELEASED"** in `SPEC.md` (30 lines) and `docs/` (22 lines), counted 2026-12-15. Checked example: `docs/partner-integration-guide.md` §6.10 and `SPEC.md` §15 say device login is not built, but `go/v0.73.0` is tagged and `DeviceHandlers` is in `go/v0.83.0`. Check each line against the tags and drop the ones that shipped. A heading change moves its anchor: search for links to it first.
-- [ ] **Stale: user API key exchanged at `/auth/login`** (found by the RevvUp review, 2026-12-12). Since R62 every bot grant at `POST /auth/login` answers `400 login_grant_removed` and the exchange is `POST /auth/token` (issuer swagger "Bot grants are REMOVED here"; `docs/error-reference.md` `login_grant_removed` row). Still saying `/auth/login`: `docs/claims.yaml` `user-api-key-grant` statement, `docs/migrating-to-realmid.md` (CI user-token FAQ, "No bearer" line and its Spec pointer), `docs/partner-integration-guide.md` §4.1 callout, `SPEC.md` (user_api_key section, "`POST /auth/login {grant_type: \"user_api_key\"}`"). The claim is "pinned" by issuer `internal/httpapi/doc_claims_test.go` `TestDocClaim_UserAPIKeyGrantAndNoTestUser`, which therefore cannot be checking the endpoint: fix the test to assert the refusal at login + success at `/auth/token` (issuer side) with the doc fix.
+- [ ] **Stale: user API key exchanged at `/auth/login`** (found by another project's review, 2026-12-12). Since R62 every bot grant at `POST /auth/login` answers `400 login_grant_removed` and the exchange is `POST /auth/token` (issuer swagger "Bot grants are REMOVED here"; `docs/error-reference.md` `login_grant_removed` row). Still saying `/auth/login`: `docs/claims.yaml` `user-api-key-grant` statement, `docs/migrating-to-realmid.md` (CI user-token FAQ, "No bearer" line and its Spec pointer), `docs/partner-integration-guide.md` §4.1 callout, `SPEC.md` (user_api_key section, "`POST /auth/login {grant_type: \"user_api_key\"}`"). The claim is "pinned" by issuer `internal/httpapi/doc_claims_test.go` `TestDocClaim_UserAPIKeyGrantAndNoTestUser`, which therefore cannot be checking the endpoint: fix the test to assert the refusal at login + success at `/auth/token` (issuer side) with the doc fix.
 
 > **Regrouped 2026-09-18.** This heading held **19 open items and only 3
 > were about documentation** — the rest were parity gaps, web-package

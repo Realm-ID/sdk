@@ -78,7 +78,7 @@ test("SPEC16_9 passkey_cancelled keeps the state at needs_mfa and does not retry
 
 test("SPEC16_9 <DeviceApproval/> offers 'Use a passkey' and 'Use a code instead' when mfa.passkey is set, and the passkey action runs it", async () => {
   const { realm, calls } = gated(async () => ANSWER);
-  const m = await mount(withRealm(realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Traide", enrollHref: "/a" })));
+  const m = await mount(withRealm(realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Acme", enrollHref: "/a" })));
   await settle();
   await click(m.container.querySelectorAll("input[name=realmid-device-revoke]")[0] ?? null);
   await click(button(m, "Approve"));
@@ -93,7 +93,7 @@ test("SPEC16_9 <DeviceApproval/> offers 'Use a passkey' and 'Use a code instead'
 
 test("SPEC16_9 <DeviceApproval/> without a passkey on the challenge shows neither action", async () => {
   const { realm } = gated(undefined, ["totp"]);
-  const m = await mount(withRealm(realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Traide", enrollHref: "/a" })));
+  const m = await mount(withRealm(realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Acme", enrollHref: "/a" })));
   await settle();
   await click(m.container.querySelectorAll("input[name=realmid-device-revoke]")[0] ?? null);
   await click(button(m, "Approve"));
@@ -106,7 +106,7 @@ const BODY = "Use your passkey to approve this device.";
 const CANCELLED = "Cancelled. Try again or use a code.";
 
 async function toPasskeyScreen(realm: ReturnType<typeof gated>["realm"]) {
-  const m = await mount(withRealm(realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Traide", enrollHref: "/a" })));
+  const m = await mount(withRealm(realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Acme", enrollHref: "/a" })));
   await settle();
   await click(m.container.querySelectorAll("input[name=realmid-device-revoke]")[0] ?? null);
   await click(button(m, "Approve"));

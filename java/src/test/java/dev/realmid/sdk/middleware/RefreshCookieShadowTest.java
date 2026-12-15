@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Cookie shadowing (Traide incident, 2026-07-28).
+ * Cookie shadowing (partner incident, 2026-07-28).
  *
  * <p>Setting or changing {@code cookieDomain} on a deployment with live
  * sessions leaves every browser holding TWO cookies named {@code

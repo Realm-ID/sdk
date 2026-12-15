@@ -14,8 +14,8 @@ type Over = Parameters<typeof fakeRealm>[0];
 async function page(over: Over = {}, props: Record<string, unknown> = {}, tenants?: any[]) {
   const f = fakeRealm(over, tenants);
   const m = await mount(withRealm(f.realm, createElement(R.DeviceApproval, {
-    initialCode: CODE, partnerName: "Traide", enrollHref: "/account#security",
-    appLabels: { "traide-sync": "Traide sync agent" }, ...props,
+    initialCode: CODE, partnerName: "Acme", enrollHref: "/account#security",
+    appLabels: { "acme-sync": "Acme sync agent" }, ...props,
   })));
   await settle();
   return { ...f, m };
@@ -38,7 +38,7 @@ test("B21: rendering the ready screen logs no React key warning", async () => {
 
 test("no code yet: code-entry screen", async () => {
   const f = fakeRealm();
-  const m = await mount(withRealm(f.realm, createElement(R.DeviceApproval, { partnerName: "Traide", enrollHref: "/e" })));
+  const m = await mount(withRealm(f.realm, createElement(R.DeviceApproval, { partnerName: "Acme", enrollHref: "/e" })));
   await settle();
   assert.match(m.text(), /Connect a device/);
   assert.match(m.text(), /Enter the code shown on your device\./);
@@ -50,7 +50,7 @@ test("no code yet: code-entry screen", async () => {
 
 test("loading: 'Checking the code…' and aria-busy", async () => {
   const f = fakeRealm({ inspect: () => new Promise(() => {}) });
-  const m = await mount(withRealm(f.realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Traide", enrollHref: "/e" })));
+  const m = await mount(withRealm(f.realm, createElement(R.DeviceApproval, { initialCode: CODE, partnerName: "Acme", enrollHref: "/e" })));
   await settle(2);
   assert.match(m.text(), /Checking the code…/);
   assert.equal(root(m).getAttribute("aria-busy"), "true");
@@ -59,11 +59,11 @@ test("loading: 'Checking the code…' and aria-busy", async () => {
 test("ready: title, labelled details, notice, buttons; app label, raw client id, and absent client id", async () => {
   const { m } = await page();
   const t = m.text();
-  assert.match(t, /Traide sync agent wants to connect/);
+  assert.match(t, /Acme sync agent wants to connect/);
   assert.match(t, /build-box/);
   assert.match(t, /as typed by the device/);
   assert.match(t, /203\.0\.113\.9/);
-  assert.match(t, /reported by Traide/);
+  assert.match(t, /reported by Acme/);
   assert.match(t, /Signs in as/);
   assert.match(t, /sync-bot in Acme/);
   assert.match(t, /Approve only if you started this on your device yourself in the last 10 minutes\. The device name was typed by the device and could be anything\./);
