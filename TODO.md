@@ -370,16 +370,18 @@ in the same repo.
       behaviour, which differs per call site today (null vs "" vs null).
       *(Filed 2026-09-01, java `0.44.0`.)*
 
-- [ ] `web/packages/react/package.json`, `web/packages/firebase/package.json`
-      — these two browser packages define NO `test` script at all (every other
-      web package does). The new `web` CI job (`.github/workflows/ci.yml`) and
-      `make check` run `npm test --workspaces --if-present` across
-      `web/packages/*`, which silently no-ops on these two rather than
-      failing — they are published to npm (`@realm-id/web-react`,
-      `@realm-id/web-firebase`) completely ungated by any test. Do not paper
-      over this with a placeholder test; write real coverage for each
-      package's actual surface (React hooks/context; the Firebase ID-token
-      adapter) or explicitly decide "thin enough to skip" and record why.
+- [ ] `web/packages/firebase/package.json`
+      — this browser package defines NO `test` script at all (every other
+      web package does; `web/packages/react/package.json:35` has one, so
+      `web-react` is covered). The `web` CI job (`.github/workflows/ci.yml`)
+      runs `npm test --workspaces --if-present` across
+      `web/packages/*`, which silently no-ops on `firebase` rather than
+      failing — it is published to npm (`@realm-id/web-firebase`)
+      completely ungated by any test. Do not paper
+      over this with a placeholder test; write real coverage for its actual
+      surface (the Firebase ID-token adapter) or explicitly decide "thin
+      enough to skip" and record why. (Corrected 2026-12-15: the item named
+      `web-react` as well, which has had a test script since.)
       *(Filed 2026-09-06, W1-A — sdk/ci.yml gains a `web` job.)*
 
 - [ ] `sdk/.github/workflows/ci.yml` — wire `scripts/contract-parity.py` (+ its
@@ -463,3 +465,5 @@ module hash and demands a version bump (see the note at the top of this file).
 - [ ] `web/packages/core/src/realm.ts` — `mfa.recover` / `mfa.verify` with no pending challenge throw `RealmError("mfa_failed", "no challenge pending")` (SPEC 4.3b) with status 0, which the SPEC does not state. Decide the status and state it in SPEC 4.3a/4.3b.
 - [ ] `ts/tsconfig.test.json` — 33 ts test files are excluded from the test typecheck because of existing type errors; fix them, then drop the exclude list.
 - [ ] `CHANGELOG.md` — confirm it records the burned `go/v0.57.0` tag and the `go 0.58.1` never-tagged entry (from memory review 2026-12-09)
+- [ ] `scripts/test_claude_md_hygiene.py` — runs nowhere (not in `make script-tests`, not in CI): 9 of its 81 tests failed in a nested clone, cause not checked. Find the cause, fix the 9, then add it to `script-tests`.
+- [ ] `ts/src/errors.ts:642` — a comment still says `make check`, which is retired (the hook runs `make prepush`). It ships to npm, so reword it with the next ts release.

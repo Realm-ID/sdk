@@ -37,5 +37,5 @@ carries offline copies of the FAQ and the
 
 The two reference files are generated; never edit them. After changing
 `docs/migrating-to-realmid.md` or `docs/error-reference.md`, run
-`python3 claude-plugin/scripts/sync-references.py`. `make check` runs the same script with
+`python3 claude-plugin/scripts/sync-references.py`. The pre-push hook (`make prepush`) runs the same script with
 `--check` and fails if a copy is stale.

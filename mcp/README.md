@@ -56,7 +56,7 @@ make mcp-dev    # wrangler dev inside the container, port 8787 (not published to
 docker exec realmid-mcp-dev curl -s localhost:8787/   # from a second terminal
 ```
 
-`make check` also runs `npm test` here on the host (skipped loudly if `mcp/node_modules` is missing).
+The docs-server tests run in GitHub CI (`make test-mcp`, job `mcp`, Node 22), not in the pre-push hook.
 `mcp/scripts/verify-deployed.mjs <base-url> <sha>` is the post-deploy assertion the workflow runs
 (GET `/` names the commit; a real `tools/list` returns all five tools); it is tested in
 `test/verify-deployed.test.ts` with negative controls.
