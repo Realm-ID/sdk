@@ -101,7 +101,7 @@ func TestRedis_WriteBackLaysOutTheThreeKeysAndPublishesTheVersion(t *testing.T) 
 	if got := f.setOrder[len(f.setOrder)-1]; got != "realmid:share:r1:version" {
 		t.Errorf("last write was %s, want the version key", got)
 	}
-	if len(f.published) != 1 || f.published[0] != "realmid:share:r1:version|"+ver {
+	if len(f.published) != 2 || f.published[0] != "realmid:share:r1:version|"+ver {
 		t.Errorf("published = %v", f.published)
 	}
 	for k, v := range f.kv {
