@@ -146,6 +146,7 @@ jobs:
       - run: make build-go
       - run: make test-go
       - run: make dudect-go
+      - run: make quickstart-go
 
 
   go-addons:
@@ -188,6 +189,8 @@ jobs:
 
       - run: make test-ts
       - run: make dudect-ts
+      - run: make quickstart-ts
+      - run: make build-ts-examples
 
 
   web:
@@ -215,7 +218,7 @@ jobs:
     name: "Java: gradle test and dudect"
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',java,') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -230,6 +233,8 @@ jobs:
 
       - run: make test-java
       - run: make dudect-java
+      - run: make quickstart-java
+      - run: make build-java-examples
 
 
   # Node 22: wrangler 4.x needs it (toolchain_overrides in .workflow-preflight.json).

@@ -9,7 +9,7 @@
 # the suites, run in GitHub CI and never by the hook.
 PREPUSH_CHECKS := gofmt vet go-unreleased taxonomy changelog-order changelog-go-tagged doc-claims plugin-references todo-hygiene claude-md pinned-actions idtoken-guard workflow-lint workflow-parity
 LOCAL_CHECKS   := secrets contract-parity tag-gate
-CI_ONLY_CHECKS := build-go test-go dudect-go test-go-addons build-go-examples test-ts dudect-ts test-web test-java dudect-java test-mcp script-tests gate-tests secrets-selftest needs-green
+CI_ONLY_CHECKS := build-go test-go dudect-go test-go-addons build-go-examples quickstart-go test-ts quickstart-ts build-ts-examples dudect-ts test-web test-java quickstart-java build-java-examples dudect-java test-mcp script-tests gate-tests secrets-selftest needs-green
 CHECKS         := $(PREPUSH_CHECKS) $(CI_ONLY_CHECKS)
 # A tag-only push skips contract-parity: it reads the working tree, not the tagged commit.
 TAG_PUSH_CHECKS := $(filter-out contract-parity,$(LOCAL_CHECKS))
@@ -18,7 +18,7 @@ REPO_SLUG      := Realm-ID/sdk
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help prepush check release-check install-hooks tools-gitleaks mcp-test mcp-dev $(CHECKS) $(LOCAL_CHECKS)
+.PHONY: help prepush check release-check install-hooks tools-gitleaks mcp-test mcp-dev quickstart-all $(CHECKS) $(LOCAL_CHECKS)
 
 help:
 	@echo "Realm-ID/sdk targets:"
@@ -134,6 +134,34 @@ test-ts:
 	cd ts && npm run typecheck
 	cd ts && npm test
 
+# The quickstart's code blocks, compiled against this repo's source (scripts/check_quickstart.py).
+# Each language runs in its own CI job, next to the toolchain it needs; quickstart-all runs the three.
+# quickstart-ts needs ts/node_modules (make test-ts, or cd ts && npm ci). By hand, in a container: set
+# QUICKSTART_<TS|JAVA>_PREFIX, see the script's header.
+quickstart-go:
+	python3 scripts/check_quickstart.py --lang go
+
+quickstart-ts:
+	python3 scripts/check_quickstart.py --lang ts
+
+quickstart-java:
+	python3 scripts/check_quickstart.py --lang java
+
+quickstart-all:
+	python3 scripts/check_quickstart.py
+
+# The example apps compile against the SDK in this tree (the Go ones: build-go-examples). The ts example
+# resolves @realm-id/sdk to ../.. (its dist), so ts is built first.
+build-ts-examples:
+	cd ts && npm ci
+	cd ts && npm run build
+	cd ts/examples/express-app && npm install --no-package-lock --no-audit --no-fund --ignore-scripts
+	cd ts/examples/express-app && npx tsc --noEmit -p .
+
+# The java example is an included build of ../.., so a signature change in the SDK breaks it here.
+build-java-examples:
+	cd java && ./gradlew -p examples/server compileJava --no-daemon
+
 # The CPU line is how a timing verdict is read.
 dudect-ts:
 	@lscpu 2>/dev/null | grep -E 'Model name|Vendor ID' || true
@@ -165,6 +193,7 @@ script-tests:
 	python3 scripts/test_command_calls.py
 	python3 scripts/test_hookaudit.py
 	python3 scripts/test_todo_hygiene.py
+	python3 scripts/test_check_quickstart.py
 	python3 scripts/claude_md_hygiene.py --self-test
 	./scripts/workflow-hygiene.sh --self-test
 	python3 scripts/workflow-idtoken-guard.py --self-test
