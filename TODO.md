@@ -386,6 +386,9 @@ Some items for this repo are tracked in a private tracker.
 
 ## Go SDK only
 
+- [ ] `go/examples/admin/admin` — a compiled program committed by mistake. Remove it, and ignore it in git, as part of the NEXT Go release (owner, 2026-12-16).
+      Not before: any change under `go/` changes the module and needs a new version.
+
 Items that exist only in `go/`. They live here, not in `go/TODO.md`: a file
 under `go/` ships inside the published module zip, so editing it changes the
 module hash and demands a version bump (see the note at the top of this file).
