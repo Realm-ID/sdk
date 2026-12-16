@@ -1,35 +1,42 @@
 # Quickstart
 
-Pick a language. Each example is a complete, runnable program: it
-verifies the access token on every request, protects a route, and mounts
-the routes a browser app uses to log a user in. CI compiles every code
-block on this page against this repository's source
-(`make check-quickstart`), so a sample that stops compiling fails the
-build.
+Pick a language. Each one starts from an empty folder and ends with a
+running server that verifies the access token on every request, protects a
+route, and mounts the routes a browser app uses to log a user in.
 
 ## What you need
 
-1. A **realm id** — find it in the RealmID console.
-2. An **API key** for that realm — created from the console under
-   *Realm › API keys*. Format `rk_live_...`. Treat as a secret.
-3. A **sign-in provider**. A new realm has none, so no user can log in
-   yet: add one in the console under *Settings → Login providers*
+1. A **Platform ID**, shown in the RealmID console under *Settings →
+   General*. The SDK calls the same value the **realm id** (`realmId`,
+   `RealmID`, `REALM_ID` below).
+2. An **API key** for that platform, created in the console under *Settings →
+   Tokens & SDK*. Format `rk_live_...`. Treat it as a secret.
+3. A **sign-in provider**. A new platform has none configured, so no user can
+   log in yet: add one in the console under *Settings → Login providers*
    (Firebase or Google) before you try the `/login` route.
-4. A user **provider token** — for the Firebase or Google login
-   methods, this is the upstream IdP's id-token.
+4. A user **provider token** — for the Firebase or Google login methods, this
+   is the upstream IdP's id-token.
 
-The samples read the realm id from `REALM_ID` and the API key from
-`REALMID_API_KEY`.
+In every sample the two values come from the environment: `REALM_ID` is the
+Platform ID and `REALMID_API_KEY` is the API key.
 
-Every sample keeps its session state in a **memory session store**. That
-is right for ONE replica only: with several replicas, pass a shared store
-(for example the Redis one) so a refresh is serialized across them. A
-store is required; the SDK refuses to start without one.
+Every sample keeps its session state in a **memory session store**. That is
+right for ONE replica only. With several replicas, implement the SDK's
+session-store interface (`SessionStateStore` in all three languages; the
+contract is SPEC §6.7.5) on a store your replicas share, such as your own
+Redis, and pass that instead. No SDK ships a shared store. A store is
+required; the SDK refuses to start without one.
 
 ## TypeScript / Node
 
+Node 20 or newer. The SDK is ESM-only, hence the `type=module` line.
+
 ```bash
+mkdir realm-demo && cd realm-demo
+npm init -y
+npm pkg set type=module
 npm install @realm-id/sdk express
+npm install -D tsx typescript @types/express @types/node
 ```
 
 ```ts
@@ -40,7 +47,7 @@ import { createRealm, createMemorySessionStore } from "@realm-id/sdk";
 const realm = createRealm({
   realmId: process.env.REALM_ID!,
   apiKey:  process.env.REALMID_API_KEY!,
-  // Required. Memory is for ONE replica only; use a shared store otherwise.
+  // Required. Memory is for ONE replica only; see "What you need".
   sessionStore: createMemorySessionStore(),
 });
 
@@ -62,18 +69,43 @@ app.get("/me", (req, res) => {
   res.json({ claims: (req as any).realmid });
 });
 
-app.listen(3000);
+app.listen(3000, () => console.log("listening on :3000"));
+```
+
+<!-- quickstart: serve -->
+```bash
+export REALM_ID="<your Platform ID>"
+export REALMID_API_KEY="<your API key>"
+npx tsx server.ts
+```
+
+In a second terminal, `/health` is open and `/me` wants a token:
+
+<!-- quickstart: probe -->
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/health
+curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/me
+```
+
+```text
+200
+401
 ```
 
 A user-facing JS app POSTs to `/login` with
 `{ method: "firebase", providerToken: idToken }` (`method` is `firebase`
 or `google`, and defaults to `firebase`). The middleware makes the SDK's
 `grant_type=provider_token` call to the issuer for you, sets the refresh
-cookie, and returns the access token.
+cookie, and returns the access token. Send that token as
+`Authorization: Bearer ...` and `/me` returns the claims.
 
 ## Go
 
+Go 1.23 or newer.
+
 ```bash
+mkdir realm-demo && cd realm-demo
+go mod init realm-demo
 go get github.com/Realm-ID/sdk/go
 ```
 
@@ -95,7 +127,7 @@ func main() {
     realm, err := realmid.NewRealm(realmid.Config{
         RealmID: os.Getenv("REALM_ID"),
         APIKey:  os.Getenv("REALMID_API_KEY"),
-        // Required. Memory is for ONE replica only; use a shared store otherwise.
+        // Required. Memory is for ONE replica only; see "What you need".
         SessionStore: realmid.NewMemorySessionStore(),
         Logger:       slog.Default(),
     })
@@ -122,23 +154,68 @@ func main() {
         MFAProtectedPaths: []realmid.MFARule{{Path: "/admin/*"}},
     })(mux)
 
+    log.Println("listening on :3000")
     log.Fatal(http.ListenAndServe(":3000", handler))
 }
 ```
 
+<!-- quickstart: serve -->
+```bash
+export REALM_ID="<your Platform ID>"
+export REALMID_API_KEY="<your API key>"
+go run .
+```
+
+In a second terminal:
+
+<!-- quickstart: probe -->
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/health
+curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/me
+```
+
+```text
+200
+401
+```
+
 ## Java
+
+JDK 17 or newer and Gradle 8 or newer.
+
+```bash
+mkdir realm-demo && cd realm-demo
+```
+
+```kotlin
+// settings.gradle.kts
+rootProject.name = "realm-demo"
+```
 
 ```kotlin
 // build.gradle.kts
+plugins {
+    java
+    application
+}
+
+repositories {
+    mavenCentral()
+}
+
 dependencies {
     implementation("dev.realmid:sdk:0.66.0")   // pin the current release — see CHANGELOG.md
     implementation("org.eclipse.jetty:jetty-server:11.0.20")
     implementation("org.eclipse.jetty:jetty-servlet:11.0.20")
 }
+
+application {
+    mainClass.set("App")
+}
 ```
 
 ```java
-// App.java
+// src/main/java/App.java
 import dev.realmid.sdk.Claims;
 import dev.realmid.sdk.Realm;
 import dev.realmid.sdk.middleware.RealmFilter;
@@ -155,6 +232,15 @@ import java.io.IOException;
 import java.util.List;
 
 public class App {
+    /** Answers /health. The filter lets it through; something has to answer it. */
+    static class HealthServlet extends HttpServlet {
+        @Override
+        protected void doGet(HttpServletRequest req, HttpServletResponse res) throws IOException {
+            res.setContentType("application/json");
+            res.getWriter().write("{\"ok\":true}");
+        }
+    }
+
     /** Returns the verified claims the filter attached to the request. */
     static class MeServlet extends HttpServlet {
         @Override
@@ -170,7 +256,7 @@ public class App {
         Realm realm = Realm.builder()
             .realmId(System.getenv("REALM_ID"))
             .apiKey(System.getenv("REALMID_API_KEY"))
-            // Required. Memory is for ONE replica only; use a shared store otherwise.
+            // Required. Memory is for ONE replica only; see "What you need".
             .sessionStore(new MemorySessionStore())
             .build();
 
@@ -182,6 +268,7 @@ public class App {
         ServletContextHandler ctx = new ServletContextHandler();
         ctx.setContextPath("/");
         ctx.addFilter(new FilterHolder(filter), "/*", null);
+        ctx.addServlet(new ServletHolder(new HealthServlet()), "/health");
         ctx.addServlet(new ServletHolder(new MeServlet()), "/me");
         // ... register your other servlets
 
@@ -191,6 +278,26 @@ public class App {
         server.join();
     }
 }
+```
+
+<!-- quickstart: serve -->
+```bash
+export REALM_ID="<your Platform ID>"
+export REALMID_API_KEY="<your API key>"
+gradle run
+```
+
+In a second terminal:
+
+<!-- quickstart: probe -->
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/health
+curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/me
+```
+
+```text
+200
+401
 ```
 
 ## Verify-only mode
@@ -206,8 +313,6 @@ import { createVerifier } from "@realm-id/sdk";
 const verifier = createVerifier({
   baseUrl: "https://auth.realmid.dev",
   // A token's `aud` is `realmid:<public_ref>` (ADR-064), never a domain.
-  // Put your realm's own value here; a full handle learns it for itself
-  // from `GET /platforms/mine`.
   audience: "realmid:<public_ref>",
   realmId: "your-realm-id",
 });
@@ -216,6 +321,12 @@ const verifier = createVerifier({
 
 const claims = await verifier.verify(token);
 ```
+
+To read your audience, build a handle with an API key and ask it:
+`(await realm.info()).audience` in TypeScript, `realm.Info(ctx)` then
+`.Audience` in Go, `realm.info().audience()` in Java. Or read the `audience`
+field of `GET /platforms/mine`. A full handle does this for itself on its
+first `verify`.
 
 (The Go and Java SDKs expose the same verify primitive, but there is no
 standalone `NewVerifier` factory: in Go you construct the handle with

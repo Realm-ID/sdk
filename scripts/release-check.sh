@@ -222,6 +222,13 @@ check_java() {
   fi
   echo "OK — java/build.gradle.kts already declares version $version."
 
+  # The quickstart pins this release in its Gradle block; a forgotten page is caught here, before the tag.
+  # Needs no toolchain: --list reads the page and the build file only.
+  if ! python3 "$REPO_ROOT/scripts/check_quickstart.py" --lang java --list; then
+    echo "::error::docs/quickstart.md does not pin dev.realmid:sdk:$version — update the Gradle block before cutting java-v$version" >&2
+    exit 1
+  fi
+
   tag="java-v$version"
   if tag_claimed_locally "$tag"; then
     echo "::error::$tag already exists locally. Maven Central rejects a republish of an already-served version, so this version number is spent — bump and retry." >&2

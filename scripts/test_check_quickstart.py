@@ -136,6 +136,62 @@ class CheckQuickstart(unittest.TestCase):
         rc, out = self.run_script("--doc", d, "--lang", "go")
         self.assertEqual(rc, 0, out)
 
+    # 8: a fence the checker does not understand is a failure, never a silent skip.
+    def test_an_unrecognised_fence_fails(self):
+        cases = {
+            "tilde": "~~~ts\nconst a = 1;\n~~~",
+            "four backticks": "````ts\nconst a = 1;\n````",
+            "attributes": "```ts title=server.ts\nconst a = 1;\n```",
+            "blockquote": "> ```ts\n> const a = 1;\n> ```",
+            "bare": "```\nconst a = 1;\n```",
+            "tsx": "```tsx\nconst a = 1;\n```",
+            "js": "```js\nconst a = 1;\n```",
+            "golang": "```golang\npackage main\n```",
+            "gradle": "```gradle\nplugins {}\n```",
+        }
+        for name, fence in cases.items():
+            d = self.write("fence.md", "# t\n\n" + fence + "\n\n```go\n" + GOOD_GO + "```\n")
+            rc, out = self.run_script("--doc", d, "--lang", "go", "--list")
+            self.assertEqual(rc, 1, f"{name}: {out}")
+            self.assertIn("FAIL", out, name)
+        ok = self.write("fence-ok.md", "# t\n\n```bash\nls\n```\n\n```text\n200\n```\n\n```json\n{}\n```\n\n```go\n" + GOOD_GO + "```\n")
+        rc, out = self.run_script("--doc", ok, "--lang", "go", "--list")
+        self.assertEqual(rc, 0, out)
+
+    # 9: the Gradle block is compiled AS WRITTEN; the harness adds nothing to the build file.
+    def test_the_gradle_block_is_written_verbatim(self):
+        sys.path.insert(0, HERE)
+        import check_quickstart as cq
+        blk = cq.Block("x.md", 1, "kotlin", 'plugins { java }\ndependencies {\n    implementation("dev.realmid:sdk:1")\n}\n', False, "")
+        tmp = tempfile.mkdtemp(dir=SCRATCH)
+        cq.write_java_project(tmp, blk, None)
+        with open(os.path.join(tmp, "build.gradle.kts"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), blk.body)
+
+    # 10: a prelude may not weaken a type or shadow the SDK.
+    def test_a_prelude_may_not_declare_any_or_shadow_the_sdk(self):
+        for prelude in ("declare const token: any;", "declare const createRealm: string;", "declare function createVerifier(): void;"):
+            d = self.write("prelude.md", doc(("ts", "const a = 1;", f"<!-- quickstart: fragment prelude: {prelude} -->")))
+            rc, out = self.run_script("--doc", d, "--lang", "ts", "--list")
+            self.assertEqual(rc, 1, f"{prelude}: {out}")
+            self.assertIn("prelude", out)
+        good = self.write("prelude-ok.md", doc(("ts", "const a = 1;", "<!-- quickstart: fragment prelude: declare const token: string; -->")))
+        rc, out = self.run_script("--doc", good, "--lang", "ts", "--list")
+        self.assertEqual(rc, 0, out)
+
+    # The follow script runs the page's own commands: what it emits is extracted, not retyped.
+    def test_follow_script_emits_the_pages_own_commands(self):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "follow_quickstart.py"), "--emit-only"],
+                           cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        with open(os.path.join(ROOT, "docs", "quickstart.md"), encoding="utf-8") as f:
+            page = f.read()
+        for lang, needle in (("ts", "npm pkg set type=module"), ("go", "go mod init realm-demo"), ("java", "gradle run")):
+            self.assertIn(needle, page)
+            with open(os.path.join(ROOT, ".scratch", f"follow-{lang}", "run.sh"), encoding="utf-8") as f:
+                self.assertIn(needle, f.read(), lang)
+                self.assertIn("localhost:3000/me", open(os.path.join(ROOT, ".scratch", f"follow-{lang}", "run.sh")).read())
+
     def test_the_real_quickstart_has_every_checked_language(self):
         rc, out = self.run_script("--list")
         for lang in ("ts", "go", "java"):

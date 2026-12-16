@@ -3295,12 +3295,16 @@ It shares nothing with the first:
   platform (providers, MFA policy, roles you extended) are set again on the
   second.
 
-Create it the way you created the first (§0, §1). Without a custom domain it
-gets a `<slug>.realmid.dev` hosted-login subdomain.
+Create it the way you created the first: in the console, the **Create a
+platform** flow, or `POST /platforms` (§1). Without a custom domain it gets a
+`<slug>.realmid.dev` hosted-login subdomain. A new platform has no sign-in
+provider configured, so add one before anyone can log in.
 
 **Seed it** with the bulk import rather than by hand: create the
 organizations with `POST /platforms/{pid}/tenants` (pass your own `id` per
-organization and a re-run reconciles instead of duplicating) and the people
+organization and a re-run reconciles instead of duplicating; creating a new
+organization also needs an inline `owner`, or it is `400 owner_required`)
+and the people
 with `POST /tenants/{id}/users/import`. The import validates every row
 first and writes nothing unless the whole file is clean, so check the
 `committed` flag and the per-row report, not the HTTP status (it is `200`

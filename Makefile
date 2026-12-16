@@ -18,7 +18,7 @@ REPO_SLUG      := Realm-ID/sdk
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help prepush check release-check install-hooks tools-gitleaks mcp-test mcp-dev quickstart-all $(CHECKS) $(LOCAL_CHECKS)
+.PHONY: help prepush check release-check install-hooks tools-gitleaks mcp-test mcp-dev quickstart-all follow-quickstart $(CHECKS) $(LOCAL_CHECKS)
 
 help:
 	@echo "Realm-ID/sdk targets:"
@@ -149,6 +149,13 @@ quickstart-java:
 
 quickstart-all:
 	python3 scripts/check_quickstart.py
+
+# RUN the page, not just compile it: its own commands, in order, in an empty container, against the PUBLISHED
+# packages (npm, Go proxy, Maven Central), then /health must answer 200 and /me 401. Needs docker and the
+# network; not a CI check and not in the hook. Run it before a release that touches docs/quickstart.md, and
+# after any release (the published packages are what a newcomer gets). LANG_=ts|go|java narrows it.
+follow-quickstart:
+	python3 scripts/follow_quickstart.py $(if $(LANG_),--lang $(LANG_),)
 
 # The example apps compile against the SDK in this tree (the Go ones: build-go-examples). The ts example
 # resolves @realm-id/sdk to ../.. (its dist), so ts is built first.

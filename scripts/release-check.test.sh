@@ -205,6 +205,21 @@ assert_rc "release-check.sh gsm dispatches to the add-on checks" 0 inFX bash "$F
 assert_eq "dispatch reached go-addons.sh published gsm" "published gsm" "$(cat "$FX/ga.log")"
 assert_rc "release-check.sh web dispatches (version mismatch is a failure)" 1 inFX bash "$FX/scripts/release-check.sh" web 9.9.9
 assert_out "web dispatch reaches the package check" "declares version"
+
+# check_java: the quickstart's Gradle pin must name the release (red without the check: the old
+# check_java passed with a stale page).
+mkdir -p "$FX/java" "$FX/docs"
+cp "$HERE/check_quickstart.py" "$FX/scripts/"
+mkdir -p "$FX/ts/src"; printf 'export { createRealm } from "./realm.js";\n' > "$FX/ts/src/index.ts"
+printf 'version = "9.9.8"\n' > "$FX/java/build.gradle.kts"
+printf '# q\n\n```kotlin\ndependencies {\n    implementation("dev.realmid:sdk:0.0.1")\n}\n```\n\n```java\npublic class A {}\n```\n' > "$FX/docs/quickstart.md"
+assert_rc "check_java refuses a quickstart that pins another version" 1 inFX check_java 9.9.8
+assert_out "check_java names the stale pin" "differs from the released version 9.9.8"
+printf '# q\n\n```kotlin\ndependencies {\n    implementation("dev.realmid:sdk:9.9.8")\n}\n```\n\n```java\npublic class A {}\n```\n' > "$FX/docs/quickstart.md"
+assert_rc "check_java gets past the pin check with a current page (the fixture has no maven changelog, so it ends there)" 1 inFX check_java 9.9.8
+assert_out "check_java reached the tag probe" "could not reach origin to confirm java-v9.9.8"
+assert_out_lacks "check_java current page is not reported" "differs from the released version"
+
 assert_rc "release-check.sh refuses an unknown language" 2 inFX bash "$FX/scripts/release-check.sh" python 1.0.0
 assert_out "usage lists all six languages" '{go|ts|java|web|gsm|redis}'
 assert_rc "release-check.sh refuses a missing version" 2 inFX bash "$FX/scripts/release-check.sh" web
