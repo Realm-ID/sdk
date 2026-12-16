@@ -533,6 +533,7 @@ phone-proof flows. HTTP status is in brackets. The 409 bodies carry their offend
 | --- | --- | --- |
 | `idempotency_key_reused` | [422] The same `Idempotency-Key` was sent with a different body. Added in spec 0.65.0 (unreleased). | A key names ONE request. Generate a new key for a different body. |
 | `idempotency_in_progress` | [409] A duplicate arrived while the first request with that key is still running. Added in spec 0.65.0 (unreleased). | Wait and retry with the SAME key and body; you then get the stored response. |
+| `idempotency_replay_unavailable` | [503] The first request with that key finished, but its stored response cannot be read right now. Issuer v0.159.2. | The create already ran, so do NOT send it again with a new key. Retry later with the SAME key and body, or list the resource to find what was created. |
 
 Swagger 0.65.0 lists these two only in the parameter description, not on the operations'
 responses (critic finding #6, unresolved at the issuer). A request without the header behaves as before.
