@@ -187,6 +187,7 @@ test-java:
 	cd java && ./gradlew test --no-daemon
 
 dudect-java:
+	@lscpu 2>/dev/null | grep -E 'Model name|Vendor ID' || true
 	cd java && ./gradlew dudect --no-daemon
 
 test-mcp:

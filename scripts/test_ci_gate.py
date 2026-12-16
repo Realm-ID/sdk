@@ -107,7 +107,7 @@ JOBS = {
         targets=["test-web"], minutes=10, if_=if_word("web"), setup=["setup-node"], node=NODE20,
         installers=[], parity="ci-only"),
     "java": dict(
-        targets=["test-java", "dudect-java", "quickstart-java", "build-java-examples"], minutes=20, if_=if_word("java"), setup=["setup-java", "setup-gradle"],
+        targets=["test-java", "dudect-java", "quickstart-java", "build-java-examples"], minutes=25, if_=if_word("java"), setup=["setup-java", "setup-gradle"],
         java="17", installers=[], parity="ci-only"),
     "mcp": dict(
         targets=["test-mcp"], minutes=10, if_=IF_FULL, setup=["setup-node"], node=NODE22,
@@ -154,7 +154,7 @@ RECIPES = {
     "test-web": ["cd ts && npm ci", "cd ts && npm run build", "cd web && npm ci",
                  "cd web && npm run build -w @realm-id/web", "cd web && npm run typecheck", "cd web && npm test"],
     "test-java": ["cd java && ./gradlew test --no-daemon"],
-    "dudect-java": ["cd java && ./gradlew dudect --no-daemon"],
+    "dudect-java": ["lscpu 2>/dev/null | grep -E 'Model name|Vendor ID' || true", "cd java && ./gradlew dudect --no-daemon"],
     "test-mcp": ["cd mcp && npm ci", "cd mcp && npm test"],
 }
 

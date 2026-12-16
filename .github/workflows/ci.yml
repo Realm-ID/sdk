@@ -214,11 +214,12 @@ jobs:
       - run: make test-web
 
 
+  # 25 minutes: the dudect test has two subjects of up to three attempts each (sdk DECISIONS 2026-12-16).
   java:
     name: "Java: gradle test and dudect"
     if: ${{ inputs.scope == '' || contains(format(',{0},', inputs.scope), ',java,') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

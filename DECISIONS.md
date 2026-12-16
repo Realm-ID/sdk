@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-221 entries total — 166 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+222 entries total — 167 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-16 — Java dudect gate: vary the base in both classes + A-vs-B subject, print the runner CPU (RCA)](#2026-12-16--java-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-print-the-runner-cpu-rca)
 - [2026-12-16 — The quickstart's code is compiled by CI; its samples fixed (RCA); partner guide 9.1 second platform](#2026-12-16--the-quickstarts-code-is-compiled-by-ci-its-samples-fixed-rca-partner-guide-91-second-platform)
 - [2026-12-16 — CI builds and vets the two Go example modules](#2026-12-16--ci-builds-and-vets-the-two-go-example-modules)
 - [2026-12-16 — A release tag counts only CI runs on main (owner ruling)](#2026-12-16--a-release-tag-counts-only-ci-runs-on-main-owner-ruling)
@@ -233,6 +234,17 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-16 — Java dudect gate: vary the base in both classes + A-vs-B subject, print the runner CPU (RCA)
+
+RCA for the Java dudect gate failing on CI run 49839082364 (commit 1a356c6, job "Java: gradle test and dudect", step `make dudect-java`). It carries the 2026-12-14 ts fix ("ts dudect gate: vary the base in both classes + A-vs-B subject") over to `java/src/test/java/dev/realmid/sdk/split/CtExpDudectTest.java`.
+
+- **Symptom:** `ctExpIsConstantTime` read max|t| 10.67 against the limit of 10 (best of three attempts); the leaky positive control read 7625, so the harness was not blind. No file under `java/` changed in that push.
+- **Root cause (LIKELY, NOT PROVEN):** the Java harness has the shape the ts harness had before 2026-12-14: one base for the whole measurement, and in the fixed class one fixed exponent (3), so the fixed class repeats an identical trace of intermediate values on every call. For ts that repetition was shown to be the cause on Intel Xeon runners (a repeated trace runs slightly slower). It is not proven for Java, because the Java job logged no CPU, so the runner's CPU for run 49839082364 is unknown.
+- **Why it wasn't caught:** the ts fix was applied to ts only; the Java and Go ports of the same test were not checked for the same shape. A pass or fail that depends on which CPU the runner draws reads as noise, and the Java job printed no CPU to tell the two apart.
+- **Fix:** `measure()` draws a fresh random base (< modulus) per call in BOTH classes, prepared outside the timed region; the fixed class keeps exponent 3 (subject `exp3`). A second subject `avsb` uses two fixed full-weight random exponents drawn at startup. Both must pass. The leaky control runs under the new harness. The limit (10), N (3000), the attempt count (3) and `CtExp.java` are unchanged. `make dudect-java` prints the runner CPU (`lscpu`, as `dudect-ts` does). The input drawing is covered by an ordinary unit test, `CtExpDudectInputsTest`.
+- **Job time:** one measurement took about 100 s on the runner (CI log: the control 85 s; three attempts about 299 s). The worst case is now the control plus six attempts, about 12 minutes of gradle time, plus about 2 minutes of setup and `make test-java`, plus the quickstart and examples steps, which that run never reached. The job cap in `ci.yml` is raised from 20 to 25 minutes (`scripts/test_ci_gate.py` pins it) so the added subject cannot time the job out. The gate itself is not loosened.
+- **Prevention:** a timing test's inputs vary in both classes in every language port, and a dudect job prints the CPU so a red can be read by CPU type. Not yet done: `go/ctexp_dudect_test.go` `measure()` has the same fixed-base shape (one `base` for the run, fixed exponent 3); it is a separate change in the Go module.
 
 ## 2026-12-16 — The quickstart's code is compiled by CI; its samples fixed (RCA); partner guide 9.1 second platform
 
