@@ -1067,3 +1067,6 @@ that stood in this file for a week, are in root `DECISIONS.md` and the root
 
 - [x] `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java` — the ingress full-URI fallback (matching the context path in the raw URI) is kept for one release only; remove it in 0.63.0 (breaking for context-path deployments; note under `### Breaking`).
   **CLOSED 2026-12-16** (read in source): RealmFilter.java:1057-1059 plain path.equals(configured); java/CHANGELOG.md:39-41 0.63.0 "Changed (breaking)"
+
+- [x] ts verifier option is `cacheTtlMs` but SPEC §1 says `cacheTtl` generically — align the SPEC wording (sdk/SPEC.md §1)
+  **CLOSED 2026-12-16** (read in source): SPEC.md:201 names `cacheTtl` (java) and `cacheTtlMs` (ts; go: not configurable); the JWKS paragraph near :222 names both too

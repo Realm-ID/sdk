@@ -51,13 +51,13 @@ this is the SDK-side work.
 - [ ] **ts: `onAuthFailure` takes `stage` as a third positional argument, SPEC §10.5 shows it on the event** (`ts/src/middleware.ts`, `SPEC.md` §10.5). Decide the shape when the handler stages are routed through the hook.
 
 
-- [ ] **`web/packages/firebase/` + `web/packages/react/` are untested**
-  (`google/` was backfilled 2026-06-03 with 12 tests). `firebase` statically
-  imports `firebase/app` + `firebase/auth` at module top level, which
-  `node --test` can't mock without a module-mock framework; `react` bindings are
-  hooks needing jsdom + react-dom, neither configured in this monorepo. Needs a
-  test-infra decision — add `vitest`/jsdom, or refactor firebase to inject its
-  `signInWith*` seams — before either can be cleanly unit-tested.
+- [ ] **`web/packages/firebase/` is untested, and `web/packages/react/` hooks are only partly tested**
+  (`google/` was backfilled 2026-06-03 with 12 tests). LEFT: `firebase` has no
+  test script and no test files; it statically imports `firebase/app` +
+  `firebase/auth` at module top level, which `node --test` can't mock without a
+  module-mock framework. `react` has tests for the device-approval and passkey
+  hooks only. Needs a test-infra decision (add `vitest`/jsdom, or refactor
+  firebase to inject its `signInWith*` seams) before the rest can be unit-tested.
 
 ## Integration-guide improvements from the partner exchange (2026-08-31)
 
@@ -76,18 +76,18 @@ that we got wrong answering them. Ordered by what would have prevented the most.
    inside the partner's own wrapper, and carry a date plus a removal ticket in
    the same commit.
 
-3. **Warn that a partner's own test doubles can hide contract drift.** A partner's
-   `stubissuer` echoes any role name back as `active` with no catalog check, so
-   their suite passes for a role RealmID would refuse; their Vitest suite mocks
-   the SDK, so it stays green against a failed install. The guide's §9
-   ("Testing your integration") should say what a stub must validate to be
-   worth anything, and that a typecheck is stronger evidence than a mocked
-   suite.
+3. **Warn that a partner's own test doubles can hide contract drift.** The guide already
+   says an echoing stub passes a role the real issuer refuses with
+   `400 unknown_role`, and recommends a smaller suite against a real issuer.
+   LEFT: the guide's §9 ("Testing your integration") does not yet say that a
+   typecheck is stronger evidence than a mocked-SDK suite, and does not list
+   what a stub must validate to be worth anything.
 
 4. **Document that service-account provisioning VALIDATES the role name.**
-   `service_accounts.go:281` → `validateRoleForTenantKind` → `400 unknown_role`.
-   Undocumented, and it is the difference between "re-provision onto the right
-   role" being a recovery path and being a dead end.
+   The guide's service-accounts section says "any role except
+   `owner`/`platform_api`" but not that an unknown role is `400 unknown_role`.
+   LEFT: one sentence there. It is the difference between "re-provision onto
+   the right role" being a recovery path and being a dead end.
 
 5. **Pinning guidance, both ecosystems.** A caret does not cross a 0.x minor —
    `^0.4.3` never installs `0.5.0` and `npm update` is silent about it. And go
@@ -201,7 +201,6 @@ in the same repo.
       ABSENCE of a per-role MFA floor are asserted by unit tests, so they would
       not go red if the ISSUER changed its mind. `sdk/java`'s gate does parse
       those from the Go source; ts should match. *(Filed 2026-08-30 from W1b.)*
-- ts verifier option is `cacheTtlMs` but SPEC §1 says `cacheTtl` generically — align the SPEC wording (sdk/SPEC.md §1)
 
 ## Web packages (`@realm-id/web*`)
 
@@ -229,14 +228,13 @@ in the same repo.
       `total` alongside `data`), and that is not said at its call sites — only
       in the function's own doc comment. Name it where it is called, or return
       the siblings. *(Filed 2026-08-30 from W2; re-scoped 2026-09-18.)*
-- [ ] `web/packages/admin/` — three `ui/web/src/api.ts` shims were NOT in the
-      W2 move list and still have no SDK resource: `fetchPlatformAuditEvents`
-      (`GET /platforms/{id}/audit-events`, ADR-055 — distinct from the
-      staff-gated `admin.admin.listEvents`), `listTenantUsers` +
-      `TenantUserSummary` (`GET /tenants/{id}/users`, the first page only), and
-      `selfEnrollMfa` / `verifyMfa` (`/auth/mfa/{enroll,verify}`, which the new
-      `withStepUpRetry` drives internally but does not expose). Wave 4 cannot
-      empty `api.ts` without them. *(Filed 2026-08-30 from W2.)*
+- [ ] `web/packages/admin/` — two `ui/web/src/api.ts` shims still have no SDK
+      resource (the audit-events one is done, `admin/src/audit-events.ts`):
+      `listTenantUsers` + `TenantUserSummary` (`GET /tenants/{id}/users`, the
+      first page only), and `selfEnrollMfa` / `verifyMfa`
+      (`/auth/mfa/{enroll,verify}`, which `withStepUpRetry` drives internally
+      but does not expose). Wave 4 cannot empty `api.ts` without them.
+      *(Filed 2026-08-30 from W2.)*
 - [ ] `web/packages/admin/src/types.ts` — still hand-declares wire shapes the
       issuer serves (`PlatformNote`, `ApiKeyListItem`, …) with no drift test of
       any kind, which is the same class of defect W2 just removed for
@@ -292,28 +290,23 @@ in the same repo.
       comparison to the umbrella repo's cross-repo CI, which already has both
       trees. Until then the guard is a local-session guard. *(Filed 2026-08-30
       from W1a.)*
-- [ ] **The `@realm-id/web` ↔ `@realm-id/sdk` parity gate is a LOCAL-SESSION
-      guard that reports nothing in CI.** `web/packages/core/src/envelope.test.ts`
-      really does run both implementations over a shared fixture table — but
-      `.github/workflows/ci.yml` has no job for `web/packages/*` at all, so it
-      never runs on a push. It also stayed GREEN through two real divergences on
-      2026-08-30 (the nested-sibling sweep and the legacy-message fallback)
-      because its FIXTURE TABLE is hand-maintained and carried neither shape;
-      five fixtures were added, which fixes those two cases and not the
-      mechanism. Two separate gaps, one item: give it a runner, and derive or
-      widen the table. (The missing CI job is also the first item in this file,
-      filed 2026-08-28 for the same package — this is the second time it has
-      cost something.) *(Filed 2026-08-30 while settling the error contract.)*
+- [ ] **The `@realm-id/web` ↔ `@realm-id/sdk` parity gate's FIXTURE TABLE is hand-maintained.**
+      `web/packages/core/src/envelope.test.ts` runs both implementations over a
+      shared table, and `.github/workflows/ci.yml` now has a `web` job
+      (`make test-web`) that runs it. LEFT: the table stayed GREEN through two
+      real divergences on 2026-08-30 (the nested-sibling sweep and the
+      legacy-message fallback) because it carried neither shape; five fixtures
+      were added, which fixes those two cases and not the mechanism. Derive or
+      widen the table. *(Filed 2026-08-30 while settling the error contract.)*
 
 ## Known contract debt
 
-- [ ] `go/middleware.go` — `MiddlewareOptions.MFAProtectedPaths` is now
-      validated by `ValidateMFARules` at wiring time, but an invalid rule only
-      LOGS at error level; the middleware still builds. Refusing to construct
-      would be the honest behaviour (a rule that cannot fire reads as
-      protection and is none), but `Middleware()` has no error return and
-      changing that is a breaking signature change for every existing partner.
-      Decide it deliberately at the next major. *(Filed 2026-08-30 from W1a.)*
+- [ ] `go/middleware.go` — `MiddlewareE` refuses an invalid
+      `MiddlewareOptions.MFAProtectedPaths` rule, but `Middleware()` still only
+      LOGS at error level and builds (it has no error return, and changing
+      that is a breaking signature change for every existing partner). A rule
+      that cannot fire reads as protection and is none. LEFT: decide at the
+      next major whether `Middleware()` refuses too. *(Filed 2026-08-30 from W1a.)*
 
 
 - [ ] `java/src/main/java/dev/realmid/sdk/auth/JwtPeek.java` — THREE private
