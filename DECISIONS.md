@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-220 entries total — 165 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+221 entries total — 166 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-16 — The quickstart's code is compiled by CI; its samples fixed (RCA); partner guide 9.1 second platform](#2026-12-16--the-quickstarts-code-is-compiled-by-ci-its-samples-fixed-rca-partner-guide-91-second-platform)
 - [2026-12-16 — CI builds and vets the two Go example modules](#2026-12-16--ci-builds-and-vets-the-two-go-example-modules)
 - [2026-12-16 — A release tag counts only CI runs on main (owner ruling)](#2026-12-16--a-release-tag-counts-only-ci-runs-on-main-owner-ruling)
 - [2026-12-16 — GitHub refuses a go/ tag without green CI; java 0.66.0 released alone (owner rulings)](#2026-12-16--github-refuses-a-go-tag-without-green-ci-java-0660-released-alone-owner-rulings)
@@ -232,6 +233,22 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-16 — The quickstart's code is compiled by CI; its samples fixed (RCA); partner guide 9.1 second platform
+
+**Symptom.** The quickstart's three samples (ts, go, java) did not run. A new partner copying them hit `invalid_config` (ts) or `ErrSessionStoreRequired` (go) at start-up, `declared and not used: claims` (go), a type error on `.build()` where `buildFilter()` was needed and on `mfaProtectedPaths(List<String>)` (java), and a Gradle pin of `0.41.0` against the released `0.66.0`. The verify-only sample said `audience: "your-realm.com"` although a token's `aud` is `realmid:<public_ref>` (ADR-064). The page promised "log a user in" but a new realm has no sign-in provider.
+
+**Root cause.** Nothing compiled the code blocks of `docs/quickstart.md`. `sessionStore` became required (owner ruling 2026-10-01) and the Java release moved on 25 versions, and the page was never touched, because no check read it. The Go examples under `go/examples` had CI (2026-12-16), the ts and java ones did not.
+
+**Why it wasn't caught.** The page is prose to every existing gate: `doc-claims` checks named claims, not code; the example builds covered Go only; the first person to run the samples was a partner.
+
+**Fix.** `scripts/check_quickstart.py` extracts every ts, go, java and Gradle block and compiles it against this tree (go: module with a `replace`; ts: strict `tsc --noEmit`, `@realm-id/sdk` mapped to `ts/src`; java: the doc's own Gradle block as the build file, `dev.realmid:sdk` substituted by `java/`). It prints blocks found and compiled per language and fails on none, on a skipped block, and on a Java pin that differs from `version =` in `java/build.gradle.kts`. A block that is not a whole program carries `<!-- quickstart: fragment [prelude: ...] -->` (an HTML comment, invisible when rendered) and is still compiled, wrapped. Targets `quickstart-go|ts|java` run in the go, ts and java jobs; `build-ts-examples` and `build-java-examples` compile the two example apps, which already compiled. The samples are fixed (session store, claims, `buildFilter()`, pin 0.66.0, audience, a `/me` returning the claims); cookie-parser is dropped, since the middleware reads the cookie itself. The page now says a provider must be added first (Settings → Login providers) and that a memory store is for one replica. New section 9.1 of the partner guide, "Use a second platform to test".
+
+**Version rule.** The Java pin is compared with `version = "..."` in `java/build.gradle.kts` (the release commit bumps it, the tag follows), not with the CHANGELOG, because the build file is what the artifact is built from.
+
+**Prevention.** The check is in CI, and a stale pin, a missing required field or a changed signature turns the job red. The `/login` body wording `{ method: "firebase", providerToken }` was verified against the middleware (`method` default `firebase`, `provider_token` or `providerToken`) and kept; the issuer's `grant_type` is the SDK's, not the browser's.
+
+**Evidence.** The check was run on the old page first: go 0 of 1 (`declared and not used: claims`), ts 0 of 2 (`RealmConfig`, `Cannot find name 'token'`), java 0 of 1 plus the pin. Then green: ts 2 of 2 (1 fragment), go 1 of 1, java 1 of 1. The check's own tests (including a broken block going red) are in `scripts/test_check_quickstart.py`, run by `make script-tests`. No version bump: docs and CI only, no file under `go/` changed.
 
 ## 2026-12-16 — CI builds and vets the two Go example modules
 
