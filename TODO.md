@@ -381,15 +381,6 @@ in the same repo.
       `web-react` as well, which has had a test script since.)
       *(Filed 2026-09-06, W1-A — sdk/ci.yml gains a `web` job.)*
 
-- [ ] `sdk/.github/workflows/ci.yml` — wire `scripts/contract-parity.py` (+ its
-      `scripts/contract-parity.test.py` suite) into CI. It runs today only in
-      `make check`/`make self-test`, because it needs a sibling `issuer/`
-      checkout (`../issuer/docs/swagger.yaml`) that a plain `actions/checkout`
-      on `Realm-ID/sdk` alone does not have — either a composite checkout of
-      both repos, or copying the spec file in as a build artifact. Left
-      unwired this pass because `ci.yml` had a concurrent, unrelated edit live
-      (W1-A's `web` job) and this was not that task.
-      *(Filed 2026-09-06, W1-B.)*
 - [ ] `sdk/scripts/contract-parity.py` — CONTRACTS covers 5 flat-object
       operations (`integrations.install`/`register`, `auth.listSessions`,
       `roleTemplates.create`, `userApiKeys.create`). Widen it one entry at a
@@ -416,8 +407,6 @@ under `go/` ships inside the published module zip, so editing it changes the
 module hash and demands a version bump (see the note at the top of this file).
 
 - [ ] `go/mfa_self_test.go` — add `TestAuth_SelfEnrollMFA_UserTokenHeader` with the next go release (written and GREEN 2026-11-28; parked because a test-only change to `go/` would force a release). It pins that `SelfEnrollMFA` sends `X-User-Token` from `WithUserToken(ctx)` (`go/http.go:104`). Patch: root `plans/patches/sdk-go-selfenroll-usertoken-test.patch` (root plan 2026-11-28-console-bugfixes B3).
-
-- [ ] `.githooks/pre-push` release-check + root `scripts/release.py` — no rule for the nested-module tag forms `go/secrets/gsm/v*` and `go/secrets/redis/v*`. `go/secrets/gsm/v0.1.0` (2026-11-01, first tag) was cut by hand with `git tag -a` and pushed UNGATED (pre-push: "has no release-check rule — NOT gated"); release.py refuses the form. Add a gate (changelog entry + module builds with no `replace` resolved) and teach release.py the form. `go/secrets/redis` is still untagged. Also `.github/workflows/verify-go-release.yml` fires on every `go/**` tag and compares the CORE `realmid.Version` against the nested tag: run 41317385041 went red on `go/secrets/gsm/v0.1.0` ("realmid.Version=0.72.0 does not match tag"), and `release_verify.py` then reports go/v0.72.0's `ship-ci` as FAIL. Exclude or handle nested-module tags there.
 
 - [ ] `go/trust.go` — SPEC §14.6/§14.7/§14.5/§14.9 items Go lacks (S5c did not build them, SPEC names are proposals): `(*Realm).SplitReady(ctx)` startup handshake + readiness after every reload; metrics hooks `realmid_cosign_total` / `realmid_share_load_total`; `rotation_due` on the env source; `PublicKeyList` + `NewPublicKeySource` (verify-only services); `ShareWatcher` hook for pub/sub add-ons; `KEKRing` (`REALM_ID_SHARE_KEK` parsing, multi-KEK write-back); unpinned-kid log should name the key FINGERPRINT, not the kid (trust.go still logs the kid); a unit that gives ts/java the same pilot before S6/S7 green
 - [ ] `go/integrations.go` — `IntegrationsClient.MintToken` still POSTs `grant_type=integration_installation` to `/auth/login`, which R34 removed; the replacement is `POST /integrations/installations/{id}/pass` (platform token, no actor) then the pass in `X-User-Token` to `POST /auth/token`; no Go method exists for the pass mint (split-signing S5b) Plan draft with 4 owner questions: `plans/2026-12-11-sdk-54-61-integration-install-pass.md`.

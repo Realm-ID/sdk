@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-217 entries total — 162 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+218 entries total — 163 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-16 — GitHub refuses a go/ tag without green CI; java 0.66.0 released alone (owner rulings)](#2026-12-16--github-refuses-a-go-tag-without-green-ci-java-0660-released-alone-owner-rulings)
 - [2026-12-15 — Public repo: suites run in GitHub CI, the pre-push hook keeps the lint checks, a release tag needs a green run](#2026-12-15--public-repo-suites-run-in-github-ci-the-pre-push-hook-keeps-the-lint-checks-a-release-tag-needs-a-green-run)
 - [2026-12-15 — workflow-preflight re-vendored; its other two vendored suites join make check](#2026-12-15--workflow-preflight-re-vendored-its-other-two-vendored-suites-join-make-check)
 - [2026-12-14 — platform token: re-mint on a generic 401 and retry once, wall-clock expiry window (all three SDKs, RCA)](#2026-12-14--platform-token-re-mint-on-a-generic-401-and-retry-once-wall-clock-expiry-window-all-three-sdks-rca)
@@ -229,6 +230,17 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-16 — GitHub refuses a go/ tag without green CI; java 0.66.0 released alone (owner rulings)
+
+**The tag rule.** Owner approved 2026-12-16, after a trial in a throwaway public repo (8 of 8 tag pushes as expected).
+- **Why:** a `go/` tag IS the release and cannot be withdrawn, and the tag gate lives in the pre-push hook, so a machine without the hook, or an old checkout, could push past it.
+- **What:** ruleset `29661345` ("go tags need green CI") on `refs/tags/go/v*` and `refs/tags/go/**/v*` requires the check `all green` from GitHub Actions on the tagged commit, on creation too, with an empty bypass list. Read back from GitHub as stored.
+- **Not tried:** a refusal on this repo (if the rule failed, the test tag would be a permanent Go version), and creating a tag through GitHub's website or API.
+- **Consequence:** renaming the `all green` job blocks every `go/` tag until the rule is changed too. `ts-v*`, `java-v*` and `web-v*` are not covered: their tags only start a publisher, which can still refuse.
+- **Undo:** set the ruleset's enforcement to disabled.
+
+**java `0.66.0` goes out alone.** It carries the platform-token re-mint that go `0.83.0` and ts `0.70.0` already shipped (RCA: the 2026-12-14 entry), plus the typed `passkey` offer and the clock wiring. go and ts have nothing else to ship. Minor, not patch: record patterns over `IdentityProvidersResponse` stop compiling. `java/README.md` told readers to install `0.1.0`; it now names this version.
 
 ## 2026-12-15 — Public repo: suites run in GitHub CI, the pre-push hook keeps the lint checks, a release tag needs a green run
 

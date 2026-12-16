@@ -2,6 +2,11 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-16 — with java 0.66.0
+
+- [x] **No release gate for the add-on tag forms `go/secrets/gsm/v*` and `go/secrets/redis/v*`** (filed after `go/secrets/gsm/v0.1.0`, 2026-11-01, was pushed ungated) — the tag gate and `make release-check` (`gsm`, `redis`) cover both, `release.py` in the umbrella repo accepts both, and `verify-go-release.yml` compares the core version for `go/v*` tags only. `go/secrets/redis` is still untagged, so neither form has been released through the new path yet.
+- [x] **Wire `scripts/contract-parity.py` and its suite into CI** (filed 2026-09-06, W1-B) — the suite runs in `ci.yml`; the comparison itself needs the issuer spec, so it runs in the umbrella repo's CI (the public-private comparison job, 6 of 6 passed on its first run, 49609540698) and in `make prepush` here.
+
 ## Closed 2026-12-15 — suites to GitHub CI
 
 - [x] **`scripts/pre-push.test.sh`, `scripts/git-env-leak.test.sh` integration pending** — the hook test was rewritten for `make prepush` and passes; `git-env-leak.test.sh` now has a `leak_case` for it. CI runs both (`gate-tests`, `script-tests`).

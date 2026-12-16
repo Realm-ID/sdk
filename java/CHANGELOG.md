@@ -4,9 +4,7 @@ All notable changes to the Java SDK. Ships with a language-prefixed tag
 (`java-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records cross-cutting
 items affecting every SDK at once.
 
-## Unreleased — passkey offer typed; `Realm` clock wiring
-
-No `java-v*` tag is cut by this work.
+## 0.66.0 — a refused platform token is re-minted and the call retried once (SPEC §4.0 step 4); passkey offer typed; `Realm` clock wiring (2026-12-16)
 
 - **Fixed: a refused platform token is re-minted for every platform-bearer call, not only `origins` (SPEC §4.0 step 4).** `HttpTransport` now discards the cached platform token, re-mints it (`PlatformTokenManager.remintAfterRefusal`, concurrent refusals collapse into one mint) and retries the call ONCE when a call that sent it as bearer gets `401 unauthorized`. Never on another code (`x_user_token_invalid`, `platform_bearer_required`, ...), never twice, never for a per-call bearer that is not the cached platform token, never when the refused token was minted under 5 s ago; a caller holding an already-discarded token retries with the current one without minting. Before, a revoked or issuer-expired token was reused for up to ~4.5 min of `401`s. `OriginsClient`'s own invalidate-and-retry is removed (the transport does it); its refusal of a token under 5 s old now surfaces instead of re-minting. The pre-expiry window already used the injected wall `Clock`, unchanged.
 
