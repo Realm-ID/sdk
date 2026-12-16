@@ -95,12 +95,14 @@ version first, then the add-on.
 
 **What a refused tag means.** The tag gate refuses a tag unless it is
 annotated, `make release-check` passes, and `ci.yml` has finished green on
-that exact commit. It needs the GitHub CLI, logged in (`gh auth login`), and
+`main` for that exact commit; a run started on another branch does not count,
+so merge first. It needs the GitHub CLI, logged in (`gh auth login`), and
 network; without them the tag is refused. Read the reason it prints, fix it,
 and delete the local tag with `git tag -d <tag>` before trying again. To check
 a tag before pushing it: `make tag-gate TAG=<tag>`. A red run is cleared only
 by re-running that run, or by a new commit. For tags under `go/`, GitHub itself
-also refuses the push unless `all green` has passed on that commit.
+also refuses the push unless `all green` has passed on that commit (on any
+branch; GitHub's rule cannot ask for `main`, the tag gate does).
 
 ## Quick Taste
 

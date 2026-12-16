@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-218 entries total — 163 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+219 entries total — 164 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-16 — A release tag counts only CI runs on main (owner ruling)](#2026-12-16--a-release-tag-counts-only-ci-runs-on-main-owner-ruling)
 - [2026-12-16 — GitHub refuses a go/ tag without green CI; java 0.66.0 released alone (owner rulings)](#2026-12-16--github-refuses-a-go-tag-without-green-ci-java-0660-released-alone-owner-rulings)
 - [2026-12-15 — Public repo: suites run in GitHub CI, the pre-push hook keeps the lint checks, a release tag needs a green run](#2026-12-15--public-repo-suites-run-in-github-ci-the-pre-push-hook-keeps-the-lint-checks-a-release-tag-needs-a-green-run)
 - [2026-12-15 — workflow-preflight re-vendored; its other two vendored suites join make check](#2026-12-15--workflow-preflight-re-vendored-its-other-two-vendored-suites-join-make-check)
@@ -230,6 +231,14 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-16 — A release tag counts only CI runs on main (owner ruling)
+
+- **Why.** `scripts/require_green.py` counted a manual run from ANY branch. Someone could start CI by hand on an unmerged branch, get green, and push a release tag on a commit nobody merged.
+- **Decision (owner, 2026-12-16).** A run counts only when it ran on `main`, by push or by hand. A hotfix is merged before it is tagged. A red manual run on another branch no longer blocks either: it is not a run on `main`.
+- **Also fixed.** A JSON list from `gh` printed a traceback; it is now "cannot verify" (exit 2). It refused before too.
+- **Limit.** GitHub's own rule for `go/` tags asks for `all green` on the commit, from any branch; rulesets have no "on main" condition for a check. The tag gate carries that half, so a hand push without the hook could still tag an unmerged green commit.
+- Tests first, 4 seen red. The same file and tests are in cli.
 
 ## 2026-12-16 — GitHub refuses a go/ tag without green CI; java 0.66.0 released alone (owner rulings)
 

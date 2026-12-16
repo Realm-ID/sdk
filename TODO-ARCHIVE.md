@@ -2,6 +2,10 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-16 — release check counts only `main`
+
+- [x] **`scripts/require_green.py` accepted a green manual run from any branch, and printed a traceback on a JSON list** — only runs on `main` count now (owner ruling 2026-12-16); an answer that is not a JSON object is "cannot verify". Same change in cli.
+
 ## Closed 2026-12-16 — with java 0.66.0
 
 - [x] **No release gate for the add-on tag forms `go/secrets/gsm/v*` and `go/secrets/redis/v*`** (filed after `go/secrets/gsm/v0.1.0`, 2026-11-01, was pushed ungated) — the tag gate and `make release-check` (`gsm`, `redis`) cover both, `release.py` in the umbrella repo accepts both, and `verify-go-release.yml` compares the core version for `go/v*` tags only. `go/secrets/redis` is still untagged, so neither form has been released through the new path yet.

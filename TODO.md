@@ -261,10 +261,6 @@ in the same repo.
 - [ ] `go/examples/admin`, `go/examples/server` — separate Go modules with no tests, and no CI job builds them, so an SDK
       change can break an example unseen. Add a build step for each module. Found 2026-12-15 while planning the move of the
       test suites to GitHub CI.
-- [ ] `scripts/require_green.py` — it accepts a green manual (`workflow_dispatch`) run from any branch, so a tag on an unmerged
-      commit can pass the tag gate when pushed by hand (`release.py` refuses: it needs `main`). Decide whether the run must be
-      on `main`; the file is the same in cli, so change both. Also: a JSON list from `gh` prints a traceback instead of a
-      message (it still refuses). Found in review, 2026-12-15.
 - [ ] `ts/src/middleware.ts:923`, `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java:543-546` — ts and java put a
       partner hook's / handler's error text into the `server_error` `message` (ts `(err as Error).message`, java
       `e.getMessage()`), the same as go. Pending the `OPEN-QUESTIONS.md` § Partner handler and hook error text
