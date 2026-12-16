@@ -360,6 +360,8 @@ Some items for this repo are tracked in a private tracker.
 
 - [ ] `go/examples/admin/admin` — a compiled program committed by mistake. Remove it, and ignore it in git, as part of the NEXT Go release (owner, 2026-12-16).
       Not before: any change under `go/` changes the module and needs a new version.
+- [ ] `go/ctexp_dudect_test.go` — `measure()` still times one fixed base for a whole run, the shape fixed for ts (2026-12-14) and java (2026-12-16) in
+      `DECISIONS.md`. Carry the same harness over (fresh base per call in both classes, plus the A-vs-B subject) with the NEXT Go release, for the same reason as above.
 
 Items that exist only in `go/`. They live here, not in `go/TODO.md`: a file
 under `go/` ships inside the published module zip, so editing it changes the
