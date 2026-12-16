@@ -1037,3 +1037,33 @@ that stood in this file for a week, are in root `DECISIONS.md` and the root
 `TODO.md` entry that owns the partner-comms half.)*
 
 > ~~**`scripts/changelog-hygiene.sh` self-test wrote into the hooked repo**~~ **CLOSED 2026-12-16** (fixed 2026-12-01, `2036b7a`): it and the two sibling tests (`release-check`, `tag-hygiene`) scrub `git rev-parse --local-env-vars` first; `scripts/git-env-leak.test.sh` proves a sentinel repo stays untouched (3 cases, rc 0).
+
+## Closed in the 2026-12-16 sweep
+
+- [x] **`@realm-id/web` peer ranges exclude `0.9.0` and `0.10.0`** — `web-admin` (`^0.5.0 … ^0.8.0`), `web-react`, `web-firebase` and `web-google`
+  (`^0.4.0 … ^0.8.0`) still stop at `0.8.0` (a `0.x` caret never reaches `0.9.0`); only `web-bff-realmid` `0.7.0` was widened. Core is `0.10.0`. Widen and release
+  them when an app needs core `0.9.0`/`0.10.0` alongside them (npm will warn on peer conflict until then).
+  **CLOSED 2026-12-16** (read in source): web/packages/{admin,react,firebase,google,bff-realmid}/package.json peers list ^0.9.0 and ^0.10.0 up to ^0.16.0 (core 0.16.0)
+
+- [x] **`ts/tsconfig.json` excludes `**/*.test.ts`, so `npm run typecheck`
+      (the CI gate whose whole comment is "catch what tsx's transpile-only
+      run can't") never actually checks a test file.** Confirmed by running
+      `tsc --noEmit --listFiles` in `ts/` — zero `.test.ts` files in the
+      checked set — and separately: even an explicit `tsc … src/*.test.ts`
+      invocation fails immediately on `Cannot find module 'node:test'`,
+      because this zero-devDep package (by design, matching `sdk/go`) carries
+      no `@types/node`. So a `// @ts-expect-error` in a test file (e.g.
+      `identity-resolved.test.ts`) documents intent but is not gated by
+      anything. `ts/src/tenants.test.ts`'s "decodes status/owner/config typed
+      fields" test (finding #6, 2026-09-24) has the same limit — its typed
+      local-variable assignments were verified RED/GREEN by hand with an
+      isolated `tsc` invocation against `tenants.ts` alone, not by a script
+      this repo runs. Fix needs a decision: add a slim
+      `@types/node` (test-only devDependency, doesn't touch the shipped
+      `dist/`) plus a second `tsconfig.test.json` that includes test files,
+      wired into the `ts` CI job. *(Filed 2026-09-24 during the SDK usage
+      audit fixes, item #6.)*
+  **CLOSED 2026-12-16** (read in source): ts/package.json:29 tsc --noEmit && tsc -p tsconfig.test.json; @types/node :52; ci.yml:189 make test-ts; Makefile:134 typecheck. The 33 test files still excluded there have their own open item in TODO.md
+
+- [x] `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java` — the ingress full-URI fallback (matching the context path in the raw URI) is kept for one release only; remove it in 0.63.0 (breaking for context-path deployments; note under `### Breaking`).
+  **CLOSED 2026-12-16** (read in source): RealmFilter.java:1057-1059 plain path.equals(configured); java/CHANGELOG.md:39-41 0.63.0 "Changed (breaking)"

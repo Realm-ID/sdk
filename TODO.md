@@ -27,9 +27,6 @@ Open work only; shipped items live in `CHANGELOG.md` + `DECISIONS.md`.
   were released 2026-10-16 on test evidence alone: `V063*`/`V064*` java tests, `ts/src/v064-lock.test.ts`). Owner ruling 2026-10-16 asked for both before the tags.
   **Ruling 2026-10-17: run both now, after the fact; any defect ships as ts `0.55.x` / java `0.51.x`** (root `DECISIONS.md` 2026-10-17).
 
-- [ ] **`@realm-id/web` peer ranges exclude `0.9.0` and `0.10.0`** — `web-admin` (`^0.5.0 … ^0.8.0`), `web-react`, `web-firebase` and `web-google`
-  (`^0.4.0 … ^0.8.0`) still stop at `0.8.0` (a `0.x` caret never reaches `0.9.0`); only `web-bff-realmid` `0.7.0` was widened. Core is `0.10.0`. Widen and release
-  them when an app needs core `0.9.0`/`0.10.0` alongside them (npm will warn on peer conflict until then).
 
 - [ ] Remaining partner-facing gaps (lower priority): `GET /me` caller identity;
   realm origin BIND (`POST /platforms/{id}/origins`). Tenant domain detach and origin delete shipped in
@@ -307,24 +304,6 @@ in the same repo.
       widen the table. (The missing CI job is also the first item in this file,
       filed 2026-08-28 for the same package — this is the second time it has
       cost something.) *(Filed 2026-08-30 while settling the error contract.)*
-- [ ] **`ts/tsconfig.json` excludes `**/*.test.ts`, so `npm run typecheck`
-      (the CI gate whose whole comment is "catch what tsx's transpile-only
-      run can't") never actually checks a test file.** Confirmed by running
-      `tsc --noEmit --listFiles` in `ts/` — zero `.test.ts` files in the
-      checked set — and separately: even an explicit `tsc … src/*.test.ts`
-      invocation fails immediately on `Cannot find module 'node:test'`,
-      because this zero-devDep package (by design, matching `sdk/go`) carries
-      no `@types/node`. So a `// @ts-expect-error` in a test file (e.g.
-      `identity-resolved.test.ts`) documents intent but is not gated by
-      anything. `ts/src/tenants.test.ts`'s "decodes status/owner/config typed
-      fields" test (finding #6, 2026-09-24) has the same limit — its typed
-      local-variable assignments were verified RED/GREEN by hand with an
-      isolated `tsc` invocation against `tenants.ts` alone, not by a script
-      this repo runs. Fix needs a decision: add a slim
-      `@types/node` (test-only devDependency, doesn't touch the shipped
-      `dist/`) plus a second `tsconfig.test.json` that includes test files,
-      wired into the `ts` CI job. *(Filed 2026-09-24 during the SDK usage
-      audit fixes, item #6.)*
 
 ## Known contract debt
 
@@ -382,7 +361,6 @@ in the same repo.
 Some items for this repo are tracked in a private tracker.
 
 - [ ] `ts/src/` — the public `globMatch` export is deprecated (S6 canonicalMatch replaces it); remove it in the next minor and drop it from the docs.
-- [ ] `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java` — the ingress full-URI fallback (matching the context path in the raw URI) is kept for one release only; remove it in 0.63.0 (breaking for context-path deployments; note under `### Breaking`).
 
 ## Go SDK only
 
