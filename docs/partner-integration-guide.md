@@ -3272,6 +3272,61 @@ has no authentication on `/mint`. Run it only in test/CI networks and
 never on a non-loopback interface (the binary refuses unless you pass
 `--unsafe-public`).
 
+## 9.1 Use a second platform to test
+
+RealmID has no feature that clones a platform for testing. What it has is a
+platform, and a platform is a realm. So when you need somewhere to try things
+that is not the platform your real users sign in to, **create a second
+platform**.
+It shares nothing with the first:
+
+- **Its own realm id, its own signing keys.** A token from one platform
+  is refused by the other: a verifier is bound to ONE realm and refuses a
+  token whose `iss` names another (SPEC §5).
+- **Its own API key.** Generate one for the second platform
+  (`POST /platforms/{id}/api-keys`; the raw `rk_live_...` value is returned
+  once). The first platform's key does not work against it.
+- **Its own sign-in provider.** A new platform has none. Add one for the
+  second platform in the console under *Settings → Login providers* (or
+  `POST /identity-providers` with the second platform's `platform_id`).
+- **Its own users and organizations.** The same email address in both
+  platforms is two unrelated users. Nothing is copied between them, and
+  there is no copy feature today, so settings you changed on the first
+  platform (providers, MFA policy, roles you extended) are set again on the
+  second.
+
+Create it the way you created the first (§0, §1). Without a custom domain it
+gets a `<slug>.realmid.dev` hosted-login subdomain.
+
+**Seed it** with the bulk import rather than by hand: create the
+organizations with `POST /platforms/{pid}/tenants` (pass your own `id` per
+organization and a re-run reconciles instead of duplicating) and the people
+with `POST /tenants/{id}/users/import`. The import validates every row
+first and writes nothing unless the whole file is clean, so check the
+`committed` flag and the per-row report, not the HTTP status (it is `200`
+either way). Imported addresses are written **unverified**, and a supplied
+`provider` + `provider_uid` is only a pre-seed: it is approved when a
+sign-in in that organization has its provider assert exactly that login, so
+sign in once through the second platform's own provider after seeding.
+
+**Keep the ids apart.** One env file per platform, loaded by one process at
+a time, and never a value from one in the other:
+
+```bash
+# .env.production
+REALM_ID=<the production platform's realm id>
+REALMID_API_KEY=<its API key>
+
+# .env.second-platform
+REALM_ID=<the second platform's realm id>
+REALMID_API_KEY=<its API key>
+```
+
+Point your test deployment, your CI and your local run at the second file.
+The realm id, the API key and the audience (`realmid:<public_ref>`, ADR-064)
+each belong to exactly one platform, so a value left over from the other file
+is refused.
+
 ## 9.5 Discovering your platforms
 
 Once you have at least one platform realm, the base-realm UI drives

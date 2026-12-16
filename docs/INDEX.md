@@ -16,6 +16,7 @@ cross-language contract; these docs explain how to use and operate it.
 | Plan a partner integration | `integration-guide.md` (SDK-shaped) |
 | Move an existing user store or auth stack onto RealmID (FAQ) | `migrating-to-realmid.md` |
 | Understand the platform model, claims, RBAC, `scope` | `partner-integration-guide.md` (platform-shaped) |
+| Try things on a platform that is not your real one (a second platform) | `partner-integration-guide.md` § 9.1 |
 
 ## Canonical Sources
 
