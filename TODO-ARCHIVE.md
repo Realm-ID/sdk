@@ -1035,3 +1035,5 @@ item moved to `TODO.md` § *Go SDK only*; its records are below, verbatim.
 — purged 2026-08-03; the rationale, and the lesson about the wrong grep result
 that stood in this file for a week, are in root `DECISIONS.md` and the root
 `TODO.md` entry that owns the partner-comms half.)*
+
+> ~~**`scripts/changelog-hygiene.sh` self-test wrote into the hooked repo**~~ **CLOSED 2026-12-16** (fixed 2026-12-01, `2036b7a`): it and the two sibling tests (`release-check`, `tag-hygiene`) scrub `git rev-parse --local-env-vars` first; `scripts/git-env-leak.test.sh` proves a sentinel repo stays untouched (3 cases, rc 0).
