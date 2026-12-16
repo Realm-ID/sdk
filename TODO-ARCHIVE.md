@@ -2,6 +2,10 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-16 — Go example modules built in CI
+
+- [x] **`go/examples/admin`, `go/examples/server` — separate Go modules with no tests, built by no CI job** (found 2026-12-15) — `scripts/go-addons.sh examples` vets and builds both, `make build-go-examples` runs it as a step of the `go-addons` CI job; a new `go.mod` under `go/examples` fails `test_go_addons.py` until it is added to `EXAMPLES`. See DECISIONS 2026-12-16.
+
 ## Closed 2026-12-16 — release check counts only `main`
 
 - [x] **`scripts/require_green.py` accepted a green manual run from any branch, and printed a traceback on a JSON list** — only runs on `main` count now (owner ruling 2026-12-16); an answer that is not a JSON object is "cannot verify". Same change in cli.

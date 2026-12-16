@@ -9,7 +9,7 @@
 # the suites, run in GitHub CI and never by the hook.
 PREPUSH_CHECKS := gofmt vet go-unreleased taxonomy changelog-order changelog-go-tagged doc-claims plugin-references todo-hygiene claude-md pinned-actions idtoken-guard workflow-lint workflow-parity
 LOCAL_CHECKS   := secrets contract-parity tag-gate
-CI_ONLY_CHECKS := build-go test-go dudect-go test-go-addons test-ts dudect-ts test-web test-java dudect-java test-mcp script-tests gate-tests secrets-selftest needs-green
+CI_ONLY_CHECKS := build-go test-go dudect-go test-go-addons build-go-examples test-ts dudect-ts test-web test-java dudect-java test-mcp script-tests gate-tests secrets-selftest needs-green
 CHECKS         := $(PREPUSH_CHECKS) $(CI_ONLY_CHECKS)
 # A tag-only push skips contract-parity: it reads the working tree, not the tagged commit.
 TAG_PUSH_CHECKS := $(filter-out contract-parity,$(LOCAL_CHECKS))
@@ -125,6 +125,9 @@ dudect-go:
 
 test-go-addons:
 	./scripts/go-addons.sh test
+
+build-go-examples:
+	./scripts/go-addons.sh examples
 
 test-ts:
 	cd ts && npm ci

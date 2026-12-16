@@ -114,9 +114,10 @@ class Fixture(unittest.TestCase):
             write(os.path.join(base, "go.mod"), addon_go_mod(name))
             write(os.path.join(base, f"{name}.go"), addon_src(name))
             write(os.path.join(base, f"{name}_test.go"), addon_test(name, n))
-        # An example module without tests: never listed.
-        write(os.path.join(self.root, "go", "examples", "server", "go.mod"), "module example.com/server\n\ngo 1.23\n")
-        write(os.path.join(self.root, "go", "examples", "server", "main.go"), "package main\n\nfunc main() {}\n")
+        # Example modules without tests: never listed, built by `examples`.
+        for name in ("admin", "server"):
+            write(os.path.join(self.root, "go", "examples", name, "go.mod"), f"module example.com/{name}\n\ngo 1.23\n")
+            write(os.path.join(self.root, "go", "examples", name, "main.go"), "package main\n\nfunc main() {}\n")
 
     def install_script(self):
         if not os.path.exists(SCRIPT):
@@ -230,6 +231,65 @@ class TestMode(Fixture):
         self.run_script("test")
         for n, text in before.items():
             self.assertEqual(open(self.addon(n, "go.mod")).read(), text, f"{n}/go.mod changed")
+
+
+EXAMPLES = ["go/examples/admin", "go/examples/server"]
+
+
+def tree(root):
+    return sorted(os.path.relpath(os.path.join(dp, f), root) for dp, _, fns in os.walk(root) for f in fns)
+
+
+class Examples(Fixture):
+    def example(self, name, *parts):
+        return os.path.join(self.root, "go", "examples", name, *parts)
+
+    def test_examples_builds_both(self):
+        r = self.run_script("examples")
+        self.assertEqual(r.returncode, 0, r.out[-800:])
+        self.assertEqual(r.out.strip().splitlines()[-1], "go-addons: built 2 of 2 examples")
+        self.assertNotIn("FAILED", r.out)
+
+    def test_a_compile_error_fails_that_example_and_the_other_still_builds(self):
+        write(self.example("admin", "main.go"), "package main\n\nfunc main() { undefinedSymbol() }\n")
+        r = self.run_script("examples")
+        self.assertEqual(r.returncode, 1, r.out[-800:])
+        self.assertIn("go-addons: go/examples/admin: FAILED", r.out)
+        self.assertNotIn("go/examples/server: FAILED", r.out)
+        self.assertEqual(r.out.strip().splitlines()[-1], "go-addons: built 1 of 2 examples")
+
+    def test_a_vet_failure_fails_the_example(self):
+        write(self.example("server", "main.go"),
+              "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Printf(\"%d\", \"s\") }\n")
+        r = self.run_script("examples")
+        self.assertEqual(r.returncode, 1, r.out[-800:])
+        self.assertIn("go-addons: go/examples/server: FAILED", r.out)
+
+    def test_examples_leaves_no_binary_in_the_tree(self):
+        self.install_script()
+        before = tree(self.root)
+        r = self.run_script("examples")
+        self.assertEqual(r.returncode, 0, r.out[-800:])
+        self.assertEqual(tree(self.root), before, "examples wrote a file into the tree")
+
+    def test_every_go_mod_under_go_examples_is_in_the_examples_list(self):
+        """The real repo: a new example module must be added to EXAMPLES or CI never builds it."""
+        self.assertTrue(os.path.exists(SCRIPT), "scripts/go-addons.sh does not exist")
+        m = re.search(r"^EXAMPLES=\(([^)]*)\)", open(SCRIPT).read(), re.M)
+        self.assertIsNotNone(m, "scripts/go-addons.sh has no EXAMPLES array")
+        listed = set(m.group(1).split())
+        found = set()
+        for dp, dns, fns in os.walk(os.path.join(ROOT, "go", "examples")):
+            if "go.mod" in fns:
+                found.add(os.path.relpath(dp, ROOT))
+        print(f"  go.mod files examined under go/examples: {len(found)} ({sorted(found)})")
+        self.assertGreaterEqual(len(found), 2, "fewer than the two known examples found: the finder is broken")
+        self.assertEqual(sorted(found - listed), [], "an example module is not in EXAMPLES")
+        self.assertEqual(sorted(listed), EXAMPLES)
+
+    def test_list_is_unchanged_by_examples(self):
+        r = self.run_script("list")
+        self.assertEqual([l.strip() for l in r.stdout.splitlines() if l.strip()], MODULES)
 
 
 class Published(Fixture):

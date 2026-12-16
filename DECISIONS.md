@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-219 entries total — 164 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+220 entries total — 165 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-16 — CI builds and vets the two Go example modules](#2026-12-16--ci-builds-and-vets-the-two-go-example-modules)
 - [2026-12-16 — A release tag counts only CI runs on main (owner ruling)](#2026-12-16--a-release-tag-counts-only-ci-runs-on-main-owner-ruling)
 - [2026-12-16 — GitHub refuses a go/ tag without green CI; java 0.66.0 released alone (owner rulings)](#2026-12-16--github-refuses-a-go-tag-without-green-ci-java-0660-released-alone-owner-rulings)
 - [2026-12-15 — Public repo: suites run in GitHub CI, the pre-push hook keeps the lint checks, a release tag needs a green run](#2026-12-15--public-repo-suites-run-in-github-ci-the-pre-push-hook-keeps-the-lint-checks-a-release-tag-needs-a-green-run)
@@ -231,6 +232,14 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-16 — CI builds and vets the two Go example modules
+
+**Why.** `go/examples/admin` and `go/examples/server` are separate Go modules with a `replace` line to the core and no tests, so no CI job built them: an SDK change that broke an example went unseen.
+
+**What.** `scripts/go-addons.sh examples` runs `go vet ./...` and `go build -o /dev/null .` in each module of a new `EXAMPLES` array (all of them run even when one fails; `go-addons: <dir>: FAILED`, then `built N of 2 examples`, exit 1 on any failure). `make build-go-examples` calls it, is listed in `CI_ONLY_CHECKS`, and is one more step of the existing `go-addons` CI job (job name unchanged). `scripts/test_go_addons.py` fails when a `go.mod` appears under `go/examples` that is not in `EXAMPLES`. Nothing under `go/` changed, so no release is forced; the tracked binary `go/examples/admin/admin` was left alone.
+
+**Evidence.** The new tests were red first (usage exit 2, no `EXAMPLES` array). The script is green on the real repo and red on a broken copy in a `golang:1.27` container; see the commit for gate counts.
 
 ## 2026-12-16 — A release tag counts only CI runs on main (owner ruling)
 

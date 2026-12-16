@@ -54,7 +54,7 @@ PREPUSH_EXPECTED = ["gofmt", "vet", "go-unreleased", "taxonomy", "changelog-orde
                     "idtoken-guard", "workflow-lint", "workflow-parity"]
 LOCAL_REQUIRED = ["secrets", "contract-parity"]
 LOCAL_OPTIONAL = ["tag-gate"]            # test_tag_gate.py owns it
-CI_ONLY_EXPECTED = ["build-go", "test-go", "dudect-go", "test-go-addons", "test-ts", "dudect-ts", "test-web",
+CI_ONLY_EXPECTED = ["build-go", "test-go", "dudect-go", "test-go-addons", "build-go-examples", "test-ts", "dudect-ts", "test-web",
                     "test-java", "dudect-java", "test-mcp", "script-tests", "gate-tests", "secrets-selftest",
                     "needs-green"]
 REPO_SLUG = "Realm-ID/sdk"
@@ -97,7 +97,7 @@ JOBS = {
         targets=["build-go", "test-go", "dudect-go"], minutes=10, if_=if_word("go"), setup=["setup-go"],
         go_cache_off=True, installers=[], parity="ci-only"),
     "go-addons": dict(
-        targets=["test-go-addons"], minutes=10, if_=if_word("go"), setup=["setup-go"],
+        targets=["test-go-addons", "build-go-examples"], minutes=10, if_=if_word("go"), setup=["setup-go"],
         go_cache_off=True, installers=[], parity="ci-only"),
     "ts": dict(
         targets=["test-ts", "dudect-ts"], minutes=30, if_=if_word("ts"), setup=["setup-node"], node=NODE20,
@@ -147,6 +147,7 @@ RECIPES = {
     "test-go": ["cd go && go test ./..."],
     "dudect-go": ["cd go && go test -tags dudect -run Dudect -count=1 -timeout 8m ./..."],
     "test-go-addons": ["./scripts/go-addons.sh test"],
+    "build-go-examples": ["./scripts/go-addons.sh examples"],
     "test-ts": ["cd ts && npm ci", "cd ts && npm run typecheck", "cd ts && npm test"],
     "dudect-ts": ["lscpu 2>/dev/null | grep -E 'Model name|Vendor ID' || true", "cd ts && npm run dudect"],
     "test-web": ["cd ts && npm ci", "cd ts && npm run build", "cd web && npm ci",

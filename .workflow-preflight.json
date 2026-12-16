@@ -13,7 +13,7 @@
   "ci.yml:taxonomy": {"local": "make taxonomy"},
   "ci.yml:go-lint": {"local": "make gofmt"},
   "ci.yml:go": {"waiver": "ci-only", "reason": "the Go core suite, run only on the runner: make build-go, make test-go and make dudect-go; the pre-push hook never runs a suite"},
-  "ci.yml:go-addons": {"waiver": "ci-only", "reason": "the two Go add-on modules' own suites, make test-go-addons, run only on the runner"},
+  "ci.yml:go-addons": {"waiver": "ci-only", "reason": "the two Go add-on modules' own suites, make test-go-addons, and the build of the two example modules, make build-go-examples, run only on the runner"},
   "ci.yml:ts": {"waiver": "ci-only", "reason": "the ts suite and its timing test, make test-ts and make dudect-ts, run only on the runner"},
   "ci.yml:web": {"waiver": "ci-only", "reason": "the browser packages' build, typecheck and tests, make test-web, run only on the runner"},
   "ci.yml:java": {"waiver": "ci-only", "reason": "the java suite and its timing test, make test-java and make dudect-java; gradle resolves dependencies over the network, so only the runner runs them"},

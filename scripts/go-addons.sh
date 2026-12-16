@@ -7,6 +7,7 @@
 #
 #   go-addons.sh list                 the modules, one per line
 #   go-addons.sh test                 vet, build and test every module against the local core
+#   go-addons.sh examples             vet and build the example modules (go/examples/*), which have no tests
 #   go-addons.sh published <gsm|redis>  build one module against the published core (no replace line)
 #
 # Exit 0 pass, 1 a check failed, 2 usage or the published core could not be fetched.
@@ -14,6 +15,9 @@ set -euo pipefail
 
 # The one place the module list is written.
 MODULES=(go/secrets/gsm go/secrets/redis)
+# The example modules: no tests, so `test` skips them. A go.mod added under go/examples must be added here
+# (scripts/test_go_addons.py fails otherwise).
+EXAMPLES=(go/examples/admin go/examples/server)
 
 work=""
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,7 +26,7 @@ CORE=github.com/Realm-ID/sdk/go
 # Every go call: no workspace, no inherited flags. GOPROXY, GOSUMDB and GOMODCACHE stay the caller's.
 export GOWORK=off GOFLAGS=
 
-usage() { echo "usage: $0 {list|test|published <gsm|redis>}" >&2; exit 2; }
+usage() { echo "usage: $0 {list|test|examples|published <gsm|redis>}" >&2; exit 2; }
 
 cmd_list() { printf '%s\n' "${MODULES[@]}"; }
 
@@ -46,6 +50,23 @@ cmd_test() {
     echo "go-addons: $dir: $n tests ran"
   done
   echo "go-addons: tested $ran of ${#MODULES[@]} modules"
+  [ "$failed" = 0 ]
+}
+
+cmd_examples() {
+  local dir out built=0 failed=0
+  for dir in "${EXAMPLES[@]}"; do
+    out="$(mktemp)"
+    # -o /dev/null compiles and links a main package without writing a binary into the tree.
+    if ! ( cd "$ROOT/$dir" && go vet ./... && go build -o /dev/null . ) >"$out" 2>&1; then
+      cat "$out"
+      echo "go-addons: $dir: FAILED"
+      failed=$((failed + 1)); rm -f "$out"; continue
+    fi
+    rm -f "$out"
+    built=$((built + 1))
+  done
+  echo "go-addons: built $built of ${#EXAMPLES[@]} examples"
   [ "$failed" = 0 ]
 }
 
@@ -80,6 +101,7 @@ cmd_published() {
 case "${1:-}" in
   list)      [ $# -eq 1 ] || usage; cmd_list ;;
   test)      [ $# -eq 1 ] || usage; cmd_test ;;
+  examples)  [ $# -eq 1 ] || usage; cmd_examples ;;
   published) [ $# -eq 2 ] || usage; cmd_published "$2" ;;
   *)         usage ;;
 esac
