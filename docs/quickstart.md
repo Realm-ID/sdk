@@ -204,7 +204,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.realmid:sdk:0.66.0")   // pin the current release — see CHANGELOG.md
+    implementation("dev.realmid:sdk:0.67.0")   // pin the current release — see CHANGELOG.md
     implementation("org.eclipse.jetty:jetty-server:11.0.20")
     implementation("org.eclipse.jetty:jetty-servlet:11.0.20")
 }

@@ -237,6 +237,10 @@ Newest first.
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
 
+## 2026-12-21 — CI run 50815959610 red: java quickstart pinned 0.66.0 after the bump to 0.67.0
+
+RCA. Symptom: `quickstart-java` failed on 89c8619 ("dependency version ['0.66.0'] differs from the released version 0.67.0"). Root cause: the W2 version bump changed `java/build.gradle.kts` but not `docs/quickstart.md:207`, which `scripts/check_quickstart.py` requires to match. Why not caught: `quickstart-java` is in `CI_ONLY_CHECKS` (Makefile:12), so `make prepush` passed 17 of 17 without it. Fix: the quickstart pin is 0.67.0. Prevention: a java version bump touches `docs/quickstart.md` too; the sdk release checklist in a brief names `make quickstart-all` (in a container) beside prepush.
+
 ## 2026-12-21 — SDK 4a/4b retry rules, permission words, me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0)
 
 SDK rules 4a/4b, permission words and me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0; RULINGS 3). Rule 4a reads the STATED code (go keeps it in an unexported RealmError.statedCode, because Code maps both a code-less body and "unauthorized" to the same value). The rule 4b table is a production constant in each SDK's existing http file (go http.go, ts http.ts, java HttpTransport.java), citing SPEC.md:1019 (RULINGS 10). The origins refresh tests in all three languages expected a retry on 401 unauthorized, which contradicts SPEC.md:959; they now use invalid_bearer (spec wins). me.search returns the body as is (RULINGS 9, bare). The error-reference row for invalid_bearer is NOT written here: SPEC.md:1007 says it lands with the release (RULINGS 1).
