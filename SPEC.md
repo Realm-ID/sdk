@@ -954,7 +954,7 @@ keeps a per-handle session manager that:
    code). So a wrong MFA code was a "generic 401", the SDK re-minted and sent the SAME one-use code
    a second time: two misses counted against a person's five-per-session budget for one typed code,
    and two `MFAVerifyFailure` audit rows. Owner ruling 2026-12-21, two rules that replace "any
-   generic `401`" above:
+   generic `401`" above (4a and 4b are both settled; neither is built yet):
 
    - **4a. Only a platform-token refusal is retried.** The re-mint and the one retry fire only on a
      `401` that says the PLATFORM token itself was refused (expired by the issuer's clock, its
@@ -962,12 +962,18 @@ keeps a per-handle session manager that:
      refresh token or person token is returned to the caller unchanged, and the cached platform
      token is NOT discarded for it. Every other clause of step 4 stands (never twice, never on a
      non-platform bearer, the 5 s floor, the shared re-mint, the already-discarded token).
-     ⚠️ **OPEN — how the SDK recognises that `401` is an owner/issuer question (sdk `DECISIONS.md`
-     2026-12-21, Q1).** Today the only discriminator is the MESSAGE: a refused bearer is
-     `{"error":{"code":"unauthorized","message":"invalid bearer"}}`, one call site
-     (`bearerVerifyErr`, `verify.go:105`), and the issuer pins that exact text in a test
-     (`bearer_refusal_log_test.go:116`). Until Q1 is answered the SDKs MUST NOT build 4a on a guess;
-     4b below does not depend on it and is built now.
+     **How the SDK recognises it (owner ruling 2026-12-21, sdk `DECISIONS.md` 2026-12-21 Q1 = A).**
+     The issuer gives the refused-platform-token `401` its own code, `invalid_bearer`
+     (`{"error":{"code":"invalid_bearer",…}}`), and releases that BEFORE any SDK that builds 4a; the
+     issuer side (swagger and ADR amendment) is specified in parallel, and this section follows it for
+     everything except the code name. The SDK re-mints and retries once only when the `401` states
+     the code `invalid_bearer` or states no code at all (the code-less shape kept from step 4). It
+     never retries any other `401`, `unauthorized` included, and it never reads or matches the
+     message text: `"invalid bearer"` under the code `unauthorized` is NOT a retry signal. Against
+     an issuer that predates `invalid_bearer`, a stale platform token therefore surfaces as a `401`
+     until the 30 s pre-expiry re-mint (step 3) replaces it, which is why the issuer release comes
+     first. The code-less clause rests on the 2026-12-14 observation of GoFr's middleware; that
+     shape was not found in the GoFr v1.64.0 module source and remains unverified.
    - **4b. A call that carries a one-use secret is never resent.** Whatever the `401` says, the
      routes below are sent exactly once. Each carries something the issuer consumes or counts on use
      (a code, a recovery code, a challenge answer, a passkey ceremony, a refresh token, a reset or
@@ -1013,8 +1019,10 @@ keeps a per-handle session manager that:
    **Tests each SDK MUST carry (W1, red first):** a `401 {"code":"unauthorized","message":"invalid code"}`
    on `POST /auth/mfa/verify` reaches the server ONCE and returns that `401`, in go, ts and java,
    and in go's passthrough; the same for one other listed route (`/auth/mfa/recovery`) and a
-   code-less `401`; and a non-listed platform-bearer call still re-mints and retries once on
-   `"invalid bearer"` (the 2026-12-14 tests stay green). Each test counts requests at the fake
+   code-less `401`; a non-listed platform-bearer call re-mints and retries once on a `401
+   invalid_bearer` and on a code-less `401`; and the same call does NOT retry on `401 unauthorized`,
+   whatever its message, `"invalid bearer"` included. The 2026-12-14 tests that expect a retry on
+   `unauthorized` are rewritten to `invalid_bearer`, not deleted. Each test counts requests at the fake
    server; a test that only inspects the returned error proves nothing about the resend.
 
 **There is no platform refresh step (ADR-089).** A session bootstrapped
@@ -3352,8 +3360,9 @@ stands for catalog MEMBERSHIP: what a role may be granted, and what an editor of
 served catalog. The words table is PRESENTATION only: it never decides whether a key exists, and a
 key it does not know is shown raw (below), so a key the issuer adds before the SDK learns its words
 still appears, verbatim, and nothing breaks. The issuer's served `label` (`realmrole.Catalog`,
-`issuer/internal/realmrole/permissions.go`) is a second, older wording of the same keys; see sdk
-`DECISIONS.md` 2026-12-21 Q2 for whether the console keeps reading it.
+`issuer/internal/realmrole/permissions.go`) is a second, older wording of the same keys. Owner ruling 2026-12-21 (sdk `DECISIONS.md`
+2026-12-21 Q2 = A): the console shows only the SDK words, everywhere it shows a permission, and no
+longer reads the served `label`; the issuer keeps serving `label` unchanged for API users.
 
 **Shape.**
 
@@ -4666,6 +4675,15 @@ Surface — symmetric across runtimes:
 - `admin.search(q, limit?)` → `AdminSearchResponse`
   Wraps `GET /admin/search`. Typeahead over platforms + tenants. Not
   paginated — server caps `limit` at 25 (default 10).
+
+- **Scoped search for a person who is not staff (`@realm-id/web-admin`; PLACEHOLDER, ADDED
+  2026-12-21, NOT BUILT).** The console's Cmd K search (plan `console-fixes-audit-v2` item 9) needs
+  a search that answers a platform owner over their own platforms and organizations; per the plan,
+  `admin.search` above is for base-realm staff only. The issuer adds a new scoped search route for
+  this. The web-admin method that calls it, its name, its path, its parameters, its response and its
+  errors are NOT specified here: **shape follows the issuer ADR amendment of 2026-12-21**, and this
+  bullet is replaced by the full method once that amendment is written. Until then no SDK builds it
+  and no path is assumed.
 
 Response shapes (JSON wire, identical in all SDKs):
 
