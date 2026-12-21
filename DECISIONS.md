@@ -262,6 +262,12 @@ Plan `plans/console-fixes-audit-v2.md` (root, approved 2026-12-21) items 5 and 1
 - **Q3 = keep.** `/auth/login`, `/auth/token`, `/auth/token/partial` and `/auth/refresh` stay on the never-resent list.
 - **Also ruled:** Cmd K gets a new scoped search route on the issuer. SPEC §7.5 carries a PLACEHOLDER for the `@realm-id/web-admin` method that will call it; its name, path and shape follow the issuer ADR amendment of 2026-12-21, and no path is invented here.
 
+**Owner answers (2026-12-21 09:26), written into SPEC §4.0 rule 4a and §7.5:**
+- **Rename, BREAKING.** The issuer's `/auth/*` escort-gate codes `bff_bearer_expired` and `bff_bearer_invalid` (`issuer/internal/httpapi/bff_gate.go:190-261`) become `invalid_bearer`. Readers in this repo (grep, 2026-12-21): no go, ts, java or web code reads either code; `docs/error-reference.md:85-86`, its vendored copy in `claude-plugin/` and the generated `mcp/src/generated/index.json` change WITH the release, not before, because the live issuer still sends the old codes. The 4b never-resend list still wins: the rename makes no listed route retryable.
+- **Release order.** The issuer, the SDKs with 4a/4b and the BFF re-pin ship in ONE F2 release. This replaces the earlier "issuer first, a stale token surfaces as a 401 until step 3" paragraph.
+- **Cmd K route.** `GET /me/search` (ADR-048 § Amendment, issuer commit `3dcc1ed9`); the §7.5 placeholder is replaced by `me.search(q, opts?)` on web-admin's `MeClient`, typed from swagger `MeSearchResponse` / `MeSearchItem`.
+- **Q4 (OPEN, put to the owner):** does "4b still wins for /auth/* routes" mean (A) the listed routes only, so an unlisted `/auth/*` route (`/auth/mfa/challenge`, `/auth/otp/issue`, `GET /auth/sessions`, `/auth/logout`) is retried once on `invalid_bearer`, or (B) every `/auth/*` route is never resent? Recommendation: A, because `invalid_bearer` means the bearer was refused before the handler ran, so a resend spends nothing. SPEC is written to A and marked "reading to confirm"; B is a one-sentence change to the 4b list. Blocks only the W1 test for an unlisted `/auth/*` route.
+
 ## 2026-12-16 — Java dudect gate: vary the base in both classes + A-vs-B subject, print the runner CPU (RCA)
 
 RCA for the Java dudect gate failing on CI run 49839082364 (commit 1a356c6, job "Java: gradle test and dudect", step `make dudect-java`). It carries the 2026-12-14 ts fix ("ts dudect gate: vary the base in both classes + A-vs-B subject") over to `java/src/test/java/dev/realmid/sdk/split/CtExpDudectTest.java`.

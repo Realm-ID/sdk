@@ -969,10 +969,40 @@ keeps a per-handle session manager that:
      everything except the code name. The SDK re-mints and retries once only when the `401` states
      the code `invalid_bearer` or states no code at all (the code-less shape kept from step 4). It
      never retries any other `401`, `unauthorized` included, and it never reads or matches the
-     message text: `"invalid bearer"` under the code `unauthorized` is NOT a retry signal. Against
-     an issuer that predates `invalid_bearer`, a stale platform token therefore surfaces as a `401`
-     until the 30 s pre-expiry re-mint (step 3) replaces it, which is why the issuer release comes
-     first. The code-less clause rests on the 2026-12-14 observation of GoFr's middleware; that
+     message text: `"invalid bearer"` under the code `unauthorized` is NOT a retry signal. **Release order (owner ruling 2026-12-21 09:26).** The issuer change
+     that emits `invalid_bearer`, the SDKs that build 4a and 4b, and the BFF (`api/`) re-pinned to
+     that SDK ship together in ONE F2 release (one root release PR naming all three). No SDK with 4a
+     is deployed against an issuer that does not yet emit `invalid_bearer`, so there is no window in
+     which a stale platform token goes un-retried.
+
+     **The `/auth/*` escort-gate codes are renamed (owner ruling 2026-12-21 09:26, BREAKING, same
+     release).** The issuer's escort gate on `/auth/*` refuses a platform token today with
+     `401 bff_bearer_expired` ("platform_token expired") and `401 bff_bearer_invalid` (bad signature,
+     audience mismatch, revoked session, other verify failures) (`issuer/internal/httpapi/bff_gate.go:190`,
+     `:251`, `:255`, `:259`, `:261`). Both become `401 invalid_bearer`, in the same release as the rest
+     of 4a. `bff_bearer_invalid_tenant`, `bff_bearer_invalid_role` and `bff_bearer_realm_mismatch`
+     are NOT renamed. (The issuer swagger at commit `060901a0` still says the escort gate keeps its
+     `bff_bearer_*` codes; the issuer side of this ruling updates that text.) Every reader in this repo
+     switches in that same release. Readers found on 2026-12-21 (`grep` over `go/`, `ts/src`,
+     `java/src`, `web/packages`, `docs/`, `claude-plugin/`, `mcp/`, `node_modules` and build output
+     excluded):
+
+     | Reader | What changes |
+     | --- | --- |
+     | go, ts, java SDK code | NONE: no code in any of the three reads `bff_bearer_expired` or `bff_bearer_invalid` (they were never a retry signal, step 4 named only `unauthorized`) |
+     | `@realm-id/web` `web/packages/core/src/realm.ts` | NONE by code: it reads no `bff_bearer_*` code; it talks to the BFF, and its sign-out test (`:453`) keys on any `401` status, which a relayed `invalid_bearer` also meets |
+     | `docs/error-reference.md:85-86` | the two rows merge into one `invalid_bearer` row ("the platform token was refused; the SDK re-mints and retries once, except on a 4b route"), written WITH the release, not before, because the live issuer still sends the old codes |
+     | `claude-plugin/skills/realmid-integration/references/error-reference.md:88-89` | the vendored copy, refreshed from `docs/error-reference.md` |
+     | `mcp/src/generated/index.json` | regenerated from the docs |
+     | this SPEC | no `bff_bearer_expired` / `bff_bearer_invalid` text existed; `bff_bearer_realm_mismatch` (step 4, §4.0.1) is unchanged |
+
+     **The rename does not make a 4b route retryable.** A route on the 4b list is sent exactly once
+     whatever code comes back, `invalid_bearer` included. ⚠️ **Reading to confirm (sdk `DECISIONS.md`
+     2026-12-21 Q4):** an `/auth/*` route NOT on the 4b list (for example `POST /auth/mfa/challenge`,
+     `POST /auth/otp/issue`, `GET /auth/sessions`, `POST /auth/logout`) is, under this text, retried
+     once on `invalid_bearer` like any other platform-bearer call, because `invalid_bearer` means the
+     bearer was refused before the handler did anything. If the owner meant every `/auth/*` route,
+     4b's list becomes "every `/auth/*` route plus the two `/me` routes". The code-less clause rests on the 2026-12-14 observation of GoFr's middleware; that
      shape was not found in the GoFr v1.64.0 module source and remains unverified.
    - **4b. A call that carries a one-use secret is never resent.** Whatever the `401` says, the
      routes below are sent exactly once. Each carries something the issuer consumes or counts on use
@@ -4676,14 +4706,37 @@ Surface — symmetric across runtimes:
   Wraps `GET /admin/search`. Typeahead over platforms + tenants. Not
   paginated — server caps `limit` at 25 (default 10).
 
-- **Scoped search for a person who is not staff (`@realm-id/web-admin`; PLACEHOLDER, ADDED
-  2026-12-21, NOT BUILT).** The console's Cmd K search (plan `console-fixes-audit-v2` item 9) needs
-  a search that answers a platform owner over their own platforms and organizations; per the plan,
-  `admin.search` above is for base-realm staff only. The issuer adds a new scoped search route for
-  this. The web-admin method that calls it, its name, its path, its parameters, its response and its
-  errors are NOT specified here: **shape follows the issuer ADR amendment of 2026-12-21**, and this
-  bullet is replaced by the full method once that amendment is written. Until then no SDK builds it
-  and no path is assumed.
+- `me.search(q, opts?)` → `MeSearchResponse` (**`@realm-id/web-admin` `MeClient`; ADDED
+  2026-12-21, NOT BUILT; shape follows the issuer ADR amendment of 2026-12-21, ADR-048 § Amendment,
+  issuer commit `3dcc1ed9`).** Wraps `GET /me/search?q=…&limit=…`, the console's Cmd K search for
+  any signed-in person, staff included; `admin.search` above stays staff only and unchanged. It
+  returns only what the caller can open: platforms where the caller holds an active membership in the
+  platform's admin tenant, that platform's organizations when that membership's permissions include
+  `tenants:read` (`via: "platform"`), and organizations the caller is an active member of
+  (`via: "membership"`, which wins when both apply). Never people, user rows or contacts.
+  - `q` is sent as given (the issuer trims it; a blank `q` answers `200` with no items).
+    `opts.limit`: 1 to 25, default 10; the issuer answers a value above 25 as 25. No cursor, not
+    paginated.
+  - Auth: the platform token as the bearer and the person's token as `X-User-Token` (human only):
+    a bare platform token is `403 actor_required`; an API-key or service-account session is
+    `403 not_available_to_api_keys`; also `401 invalid_bearer` / `unauthorized` /
+    `platform_bearer_required` / `x_user_token_invalid`, `403 user_suspended` / `tenant_disabled`,
+    `400` for bad paging parameters, `503` on a failed read (never a partial list).
+  - Response (wire names verbatim, as `MyContact`; issuer `swagger.yaml` `MeSearchResponse`,
+    `MeSearchItem`):
+
+    ```
+    MeSearchResponse { items: MeSearchItem[] }          // at most 25
+    MeSearchItem { kind: "platform" | "organization",
+                   id,                                   // realm id (platform) | tenant id (organization)
+                   display_name,
+                   slug?,                                // platforms only
+                   tenant_code?,                         // organizations only, absent when none (ADR-128)
+                   platform_id?, platform_display_name?, // organizations only
+                   via?: "platform" | "membership" }     // organizations only
+    ```
+  - Order is the issuer's (prefix match first, then platforms before organizations, then display
+    name, then id); the SDK does not re-sort.
 
 Response shapes (JSON wire, identical in all SDKs):
 
