@@ -946,6 +946,77 @@ keeps a per-handle session manager that:
    Without this a refused token is reused until its own pre-expiry
    window, up to ~4.5 min of `401`s (sdk DECISIONS 2026-12-14).
 
+   **Amended 2026-12-21 (plan `console-fixes-audit-v2` item 5; ADDED, NOT BUILT, UNRELEASED in go, ts and java).**
+   Step 4 as written above retries EVERY generic `401`, and the issuer's generic `401` is not only
+   "your platform token is no good": `errUnauth` stamps the code `unauthorized` on about twenty
+   different refusals (issuer `internal/httpapi/types.go:132`), among them `"invalid bearer"`
+   (`verify.go:105`, the refused platform token) and `"invalid code"` (`auth.go:1692`, a wrong MFA
+   code). So a wrong MFA code was a "generic 401", the SDK re-minted and sent the SAME one-use code
+   a second time: two misses counted against a person's five-per-session budget for one typed code,
+   and two `MFAVerifyFailure` audit rows. Owner ruling 2026-12-21, two rules that replace "any
+   generic `401`" above:
+
+   - **4a. Only a platform-token refusal is retried.** The re-mint and the one retry fire only on a
+     `401` that says the PLATFORM token itself was refused (expired by the issuer's clock, its
+     session revoked, its key rotated). A `401` about the caller's credential, code, challenge,
+     refresh token or person token is returned to the caller unchanged, and the cached platform
+     token is NOT discarded for it. Every other clause of step 4 stands (never twice, never on a
+     non-platform bearer, the 5 s floor, the shared re-mint, the already-discarded token).
+     ⚠️ **OPEN — how the SDK recognises that `401` is an owner/issuer question (sdk `DECISIONS.md`
+     2026-12-21, Q1).** Today the only discriminator is the MESSAGE: a refused bearer is
+     `{"error":{"code":"unauthorized","message":"invalid bearer"}}`, one call site
+     (`bearerVerifyErr`, `verify.go:105`), and the issuer pins that exact text in a test
+     (`bearer_refusal_log_test.go:116`). Until Q1 is answered the SDKs MUST NOT build 4a on a guess;
+     4b below does not depend on it and is built now.
+   - **4b. A call that carries a one-use secret is never resent.** Whatever the `401` says, the
+     routes below are sent exactly once. Each carries something the issuer consumes or counts on use
+     (a code, a recovery code, a challenge answer, a passkey ceremony, a refresh token, a reset or
+     invitation token, a device approval, a current password), so a resend is a second use, not a
+     retry. The list is CLOSED and is matched on method and issuer path (query string ignored,
+     `{…}` matching one path segment):
+
+     | Method | Issuer path | What is spent |
+     | --- | --- | --- |
+     | POST | `/auth/login` | every grant: OTP code, password, passkey assertion, provider token |
+     | POST | `/auth/token` | refresh token (rotation, ADR-109), OTP grant, device code, install pass |
+     | POST | `/auth/token/partial` | as `/auth/token`, split-signing realm |
+     | POST | `/auth/refresh` | refresh token |
+     | POST | `/auth/mfa/verify` | MFA code / passkey assertion; a miss counts (5 per session, 10 per membership) |
+     | POST | `/auth/mfa/recovery` | recovery code (consumed) |
+     | POST | `/auth/otp/verify` | one-time code |
+     | POST | `/auth/password/reset` | reset-link token (ADR-111 consume) |
+     | POST | `/auth/invitations/accept` | invitation token |
+     | POST | `/auth/passkeys/register/finish` | registration ceremony |
+     | POST | `/auth/device-authorizations/approve` | device authorization (RFC 8628 approval) |
+     | PUT | `/me/password` | current password (a replay of a committed change presents a dead one, `java/.../HttpTransport.java:187-189`) |
+     | POST | `/me/contacts/{contact_id}/proof/confirm` | contact-proof code |
+
+     The platform mint itself (`grant_type: platform_api_key` or the token-exchange grant on
+     `/auth/token`) carries no platform bearer, so step 4 never reaches it; listing `/auth/token`
+     changes nothing for it.
+
+     The rule applies on EVERY path that implements step 4: go `httpClient.do` (`go/http.go:84-94`)
+     and the BFF passthrough `Realm.Do` (`go/passthrough.go:103-113`, where the path is the
+     caller's, so the match is on that path, not on a typed method); ts `HttpClient`
+     (`ts/src/http.ts:222-229`, `refreshOnRefusal` `:237-253`); java `HttpTransport.exchange`
+     (`HttpTransport.java:206-217`). ⚠️ java's existing `Request.noRetry()` (`:468`, `:481`) gates
+     only the EOF resend (`:190`), NOT the `401` re-mint at `:206`: 4b is a separate check, and
+     reusing the flag without wiring it into `:206` fixes nothing.
+
+     What the caller sees: the `401` exactly as the issuer sent it, body intact. A consequence,
+     inferred and accepted with the ruling: if a one-use call really was refused for a stale platform
+     token, the person is asked to try again. The issuer judges the platform bearer BEFORE it reads
+     the code on `/auth/mfa/verify` (`gateBFFForChallenge`, `auth.go:1647`, precedes
+     `VerifyMFAWithGrant`, `:1659`), so that code was not spent, and the next attempt goes out on
+     the token re-minted by the 30 s window or by the next non-one-use call.
+
+   **Tests each SDK MUST carry (W1, red first):** a `401 {"code":"unauthorized","message":"invalid code"}`
+   on `POST /auth/mfa/verify` reaches the server ONCE and returns that `401`, in go, ts and java,
+   and in go's passthrough; the same for one other listed route (`/auth/mfa/recovery`) and a
+   code-less `401`; and a non-listed platform-bearer call still re-mints and retries once on
+   `"invalid bearer"` (the 2026-12-14 tests stay green). Each test counts requests at the fake
+   server; a test that only inspects the returned error proves nothing about the resend.
+
 **There is no platform refresh step (ADR-089).** A session bootstrapped
 from a re-presentable credential — an API key or a workload assertion —
 is issued an access token only. The rule: *a session keeps its refresh
