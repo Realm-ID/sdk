@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-222 entries total — 167 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+223 entries total — 168 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-21 — Platform-token retry never resends a one-use secret; permission keys in plain words (plan items 5, 12; SPEC ahead of code)](#2026-12-21--platform-token-retry-never-resends-a-one-use-secret-permission-keys-in-plain-words-plan-items-5-12-spec-ahead-of-code)
 - [2026-12-16 — Java dudect gate: vary the base in both classes + A-vs-B subject, print the runner CPU (RCA)](#2026-12-16--java-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-print-the-runner-cpu-rca)
 - [2026-12-16 — The quickstart's code is compiled by CI; its samples fixed (RCA); partner guide 9.1 second platform](#2026-12-16--the-quickstarts-code-is-compiled-by-ci-its-samples-fixed-rca-partner-guide-91-second-platform)
 - [2026-12-16 — CI builds and vets the two Go example modules](#2026-12-16--ci-builds-and-vets-the-two-go-example-modules)
@@ -234,6 +235,26 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-21 — Platform-token retry never resends a one-use secret; permission keys in plain words (plan items 5, 12; SPEC ahead of code)
+
+Plan `plans/console-fixes-audit-v2.md` (root, approved 2026-12-21) items 5 and 12; SPEC first, W1 writes the red tests from it. Both SPEC parts are ADDED, NOT BUILT.
+
+**Item 5: a refused MFA code was sent twice (SPEC §4.0 step 4, amendment 4a/4b).**
+- Mechanism (verified in source): issuer `errUnauth` stamps code `unauthorized` on about twenty different 401s (`issuer/internal/httpapi/types.go:132`); a refused platform bearer is `"invalid bearer"` (`verify.go:105`), a wrong MFA code `"invalid code"` (`auth.go:1692`). Step 4 (2026-12-14 entry) retries every 401 whose code is `unauthorized` or absent, in go (`go/http.go:84-94`, passthrough `go/passthrough.go:103-113`), ts (`ts/src/http.ts:222-253`) and java (`HttpTransport.java:206-217`). So a wrong code re-minted and resent the same code: two misses and two audit rows for one typed code. The stage trace (2026-12-21 07:52:12, two `invalid code` lines) is the plan's report; the mechanism is verified, that log line is not.
+- Ruling (owner 2026-12-21): retry only the 401 that means the platform token is stale; never resend a call that carries a one-use secret.
+- 4b (built now): a closed list of 13 method+path routes is sent exactly once, in all three SDKs and go's passthrough. java's `Request.noRetry()` gates only the EOF resend, not the 401 re-mint: a separate check is needed.
+- 4a (how to recognise the stale-token 401) is OPEN, Q1 below; the SDKs must not build it on a guess.
+
+**Item 12: permission keys in plain words (SPEC §6.3, "Permission words").**
+- ts `src/permission-words.ts`, re-exported by web-admin; go/java deliberately absent (no consumer). Shape `PERMISSION_GROUPS`, `PERMISSION_WORDS`, `describePermissions`, `permissionSentence`; 15 groups, 32 keys; a group phrase only for a full hold or a read-only hold; an unknown key comes back raw and nothing is dropped; drift test against the pinned fixture and the live `catalogKeys`. The copy is a DRAFT for the owner.
+- Supersedes in part: SPEC §6.3 "served live, never a static SDK constant" now binds catalog MEMBERSHIP only; its reason (no drift from the server's catalog) still holds, because the words table decides nothing about membership and shows an unknown key raw.
+- Why the owner saw raw keys (verified): `ui/web/src/RealmRoles.tsx:150-152` skips the catalog fetch in organization mode and `permLabel` (`:164-166`) falls back to the key.
+
+**Open questions (owner):**
+1. **Q1, how a platform-token 401 is recognised.** (A) the issuer gives the bearer refusal its own code (e.g. `invalid_bearer`) and the SDK retries on that code and on the code-less shape only; needs an issuer release before the SDK can drop `unauthorized`. (B) the SDK retries only on `unauthorized` with the exact message `invalid bearer` (one call site, pinned by `bearer_refusal_log_test.go:116`) or on a code-less body; works today, but makes a message text a contract. (C) both: B now, A when the issuer ships it, the message clause removed once that issuer release is live. Recommendation: C. A or C blocks an issuer change and release order; B blocks nothing. The code-less GoFr shape that step 4 cites was not found in the GoFr v1.64.0 module source and is unverified.
+2. **Q2, the issuer's served `label`.** The issuer already serves a per-key `label` (`realmrole.Catalog`) that the platform-mode console shows. (A) the console uses only the SDK words, the label stays for API consumers, unchanged; (B) retire the label; (C) move the words and groups into the issuer's served catalog instead of the SDK (reverses the item 12 ruling). Recommendation: A. Blocks nothing in W1.
+3. **Q3, sign-in routes on the never-resent list.** `/auth/login` and `/auth/token` are listed (they carry an OTP code, password, passkey assertion or refresh token), so a sign-in made while the BFF's platform token is stale fails once instead of healing as the 2026-12-14 fix made it. Recommendation: keep them listed (the ruling's "any similar"); the 30 s pre-expiry re-mint still covers the normal expiry.
 
 ## 2026-12-16 — Java dudect gate: vary the base in both classes + A-vs-B subject, print the runner CPU (RCA)
 

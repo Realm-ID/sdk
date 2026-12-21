@@ -3254,7 +3254,9 @@ role your app gates on at bootstrap via `realm.roles.*`:
   (ADR-074). Returns the live, closed permission catalog as
   `Permission { key, resource, action, label }` rows. Served live —
   never a static SDK constant — so consumers can't drift from the
-  server's catalog.
+  server's catalog. (This binds catalog MEMBERSHIP. The plain-words
+  table for showing keys to a person is a presentation helper in the
+  SDK, see "Permission words" below, and shows an unknown key raw.)
 
 Assigning a role not present in the catalog returns `unknown_role`;
 creating a duplicate returns `role_exists`. The `role` value in the
@@ -3316,6 +3318,164 @@ README). Three rules the cases pin:
    names. The vector file calls go `IsRoleAssignableTo`, ts `isRoleSeatable`
    and java `RolePredicates.isRoleAssignableTo`, the three that carry the
    name and disabled guards as well.
+
+#### Permission words — the catalog in plain words (ts + web-admin; ADDED 2026-12-21, NOT BUILT, UNRELEASED)
+
+Plan `console-fixes-audit-v2` item 12. The console showed a role's permissions as the raw
+ADR-074 keys (`users:read, users:manage, invitations:read, …`); the owner asked what anyone does
+with a list of strings. Ruling (owner, 2026-12-21): the plain-words description of every catalog
+key lives in the SDK next to the catalog, in ONE place, drift-tested against the issuer's
+`catalogKeys`; the console shows a role's permissions grouped in plain words ("Manage members and
+invitations · Manage the platform's API keys · Read the audit log") with the exact keys behind a
+Details toggle. **The copy below is a DRAFT for the owner.**
+
+Why the raw keys reached the screen (verified in ui source, not a guess): the roles table renders
+`r.permissions.map(permLabel).join(", ")` (`ui/web/src/RealmRoles.tsx:379`), `permLabel` falls back to
+the raw key when the served catalog lacks it (`:164-166`), and in ORGANIZATION mode the catalog is
+never fetched (`:150-152`, `if (isOrg) return;`). So an organization's Roles tab always shows raw
+keys, and a platform's shows the issuer's per-key `label`, one per key, ungrouped.
+
+**Where it lives, and why there.** `sdk/ts` `src/permission-words.ts`, beside `roles.ts` (which
+already mirrors the ADR-074 rules `confersAuthority` and `HUMAN_ONLY_PERMISSIONS`), exported from
+`@realm-id/sdk` and RE-EXPORTED by `@realm-id/web-admin` next to `confersAuthority`
+(`web/packages/admin/src/index.ts`, the block re-exporting from `@realm-id/sdk`). The console
+depends on `@realm-id/web-admin` and `@realm-id/web` only (`ui/web/package.json:19-24`) and
+already takes the role predicates from web-admin (`RealmRoles.tsx:9`); web-admin bundles
+`@realm-id/sdk`, so one source reaches the console with no copy. NOT in `@realm-id/web`: it is
+the tenant-app SDK with zero runtime dependencies, and role administration is an admin surface.
+NOT in go or java: no go or java consumer renders a role to a person (the BFF passes keys through),
+so this is a ts-only presentation helper like §3.4; a go/java twin is added only with a consumer,
+and then it reads the same table (a shared vector file, as for the role predicates).
+
+**Relation to `listPermissions()` above ("served live, never a static SDK constant").** That rule
+stands for catalog MEMBERSHIP: what a role may be granted, and what an editor offers, is still the
+served catalog. The words table is PRESENTATION only: it never decides whether a key exists, and a
+key it does not know is shown raw (below), so a key the issuer adds before the SDK learns its words
+still appears, verbatim, and nothing breaks. The issuer's served `label` (`realmrole.Catalog`,
+`issuer/internal/realmrole/permissions.go`) is a second, older wording of the same keys; see sdk
+`DECISIONS.md` 2026-12-21 Q2 for whether the console keeps reading it.
+
+**Shape.**
+
+```ts
+export interface PermissionGroup {
+  id: string;               // stable, e.g. "people"
+  title: string;            // a heading for checklists and the Details view
+  keys: readonly string[];  // catalog keys in this group, in table order
+  full: string;             // the phrase when the role holds EVERY key of the group
+  view?: string;            // the phrase when it holds every READ key and no other; absent for a one-key group
+}
+export const PERMISSION_GROUPS: readonly PermissionGroup[];               // ordered as below
+export const PERMISSION_WORDS: Readonly<Record<string, { group: string; sentence: string }>>;
+export interface PermissionPhrase { text: string; keys: string[]; unknown?: true }
+export function describePermissions(keys: readonly string[]): PermissionPhrase[];
+export function permissionSentence(key: string): string;                // the sentence, or the key itself
+```
+
+**The grouping rule (`describePermissions`).** Input keys are used exactly as given (no trim, no
+case change, as in "Role predicates" rule 1); a duplicate counts once. For each group, in
+`PERMISSION_GROUPS` order, let H be the held keys of that group:
+
+1. H empty: no phrase.
+2. H is every key of the group: ONE phrase, `full`.
+3. H is every READ key of the group and nothing else (READ = action `read`, the issuer's rule
+   `Action != "read"` confers authority), and the group has `view`: ONE phrase, `view`.
+4. Otherwise: one phrase per held key, its `sentence`, in group key order. A partial hold is never
+   rounded up to the group phrase: "Manage members and invitations" is said only of a role that can.
+
+Then every key not in `PERMISSION_WORDS` gets its own phrase `{ text: <the key verbatim>, keys:
+[key], unknown: true }`, after all groups, in input order. An empty string is such a key; the
+console must render it visibly (a code chip), never as blank. Each phrase carries the keys behind
+it, so the Details toggle shows exactly those. **Invariant: the union of `keys` over the returned
+phrases equals the de-duplicated input. Nothing is dropped.**
+
+The console joins the texts with ` · `. The `owner` row ("all, built-in") and an empty list are
+the console's copy, not this function's: `describePermissions([])` returns `[]`.
+
+**Group table (DRAFT copy).**
+
+| # | id | Title | Keys | `full` | `view` |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `people` | Members and invitations | `users:read`, `users:manage`, `invitations:read`, `invitations:manage` | Manage members and invitations | See members and invitations |
+| 2 | `sessions` | Sessions | `sessions:revoke` | Sign members out of their sessions | (one-key group: none) |
+| 3 | `roles` | Roles | `roles:read` | See roles and what they allow | (one-key group: none) |
+| 4 | `organizations` | Organizations | `tenants:read`, `tenants:manage`, `tenants:maintain` | Create, change and maintain organizations | See organizations |
+| 5 | `platform_api_keys` | The platform's API keys | `platform_api_keys:read`, `platform_api_keys:manage` | Manage the platform's API keys | See the platform's API keys |
+| 6 | `user_api_keys` | Members' API keys | `user_api_keys:read`, `user_api_keys:manage` | See and revoke members' API keys | See members' API keys |
+| 7 | `service_accounts` | Bots (service accounts) | `service_accounts:read`, `service_accounts:manage` | Manage bots (service accounts) | See bots (service accounts) |
+| 8 | `sign_in` | Sign-in providers and apps | `identity_providers:read`, `identity_providers:manage`, `sources:read`, `sources:manage` | Manage sign-in providers and apps | See sign-in providers and apps |
+| 9 | `domains` | Domains | `domains:read`, `domains:manage` | Claim and verify domains | See domains |
+| 10 | `integrations` | Integrations | `integrations:read`, `integrations:manage`, `org_grants:read`, `org_grants:manage` | Publish and install integrations | See integrations |
+| 11 | `federation` | Federation bindings | `federation:read`, `federation:manage` | Manage federation bindings | See federation bindings |
+| 12 | `signing_keys` | Signing keys | `signing_keys:read`, `signing_keys:rotate` | See and rotate signing keys | See signing keys |
+| 13 | `settings` | Platform settings | `platform:config` | Change platform settings | (one-key group: none) |
+| 14 | `audit` | Audit log | `audit:read` | Read the audit log | (one-key group: none) |
+| 15 | `otp` | One-time passcodes | `otp:read` | See one-time passcodes | (one-key group: none) |
+
+**Key table (DRAFT copy; 32 keys, the issuer's `catalogKeys`, `issuer/internal/realmrole/catalog_test.go:41-74`, working tree 2026-12-21).** The last
+column is the issuer's served `label` today, for comparison only.
+
+| Key | Group | Sentence | Issuer `label` today |
+| --- | --- | --- | --- |
+| `users:read` | `people` | See members | View users |
+| `users:manage` | `people` | Change members' roles, status and contacts | Manage users (role, status, contacts) |
+| `invitations:read` | `people` | See invitations | View invitations |
+| `invitations:manage` | `people` | Send and revoke invitations | Create & revoke invitations |
+| `sessions:revoke` | `sessions` | Sign members out of their sessions | Revoke sessions |
+| `roles:read` | `roles` | See roles and what they allow | View roles |
+| `tenants:read` | `organizations` | See organizations | View organisations |
+| `tenants:manage` | `organizations` | Create and change organizations | Create & manage organisations |
+| `tenants:maintain` | `organizations` | Maintain organizations (held by the owner only) | Maintain organisations (owner only) |
+| `platform_api_keys:read` | `platform_api_keys` | See the platform's API keys | View API keys |
+| `platform_api_keys:manage` | `platform_api_keys` | Create and revoke the platform's API keys | Create & revoke API keys |
+| `user_api_keys:read` | `user_api_keys` | See members' API keys | View members' API keys |
+| `user_api_keys:manage` | `user_api_keys` | Revoke members' API keys | Revoke members' API keys |
+| `service_accounts:read` | `service_accounts` | See bots (service accounts) | View service accounts |
+| `service_accounts:manage` | `service_accounts` | Create, change and remove bots (service accounts) | Manage service accounts |
+| `identity_providers:read` | `sign_in` | See sign-in providers | View login providers |
+| `identity_providers:manage` | `sign_in` | Set up sign-in providers | Manage login providers |
+| `sources:read` | `sign_in` | See apps and sources | View apps & sources |
+| `sources:manage` | `sign_in` | Register and change apps and sources | Manage apps & sources |
+| `domains:read` | `domains` | See domains | View domains |
+| `domains:manage` | `domains` | Claim, verify and remove domains | Claim, verify & manage domains |
+| `integrations:read` | `integrations` | See the integrations this platform publishes | View published integrations |
+| `integrations:manage` | `integrations` | Publish and change integrations | Register & manage integrations |
+| `org_grants:read` | `integrations` | See which integrations can reach an organization | View inbound integration access |
+| `org_grants:manage` | `integrations` | Install and remove integrations in an organization | Install & uninstall integrations |
+| `federation:read` | `federation` | See federation bindings | View federation bindings |
+| `federation:manage` | `federation` | Manage federation bindings | Manage federation bindings |
+| `signing_keys:read` | `signing_keys` | See signing keys | View signing keys |
+| `signing_keys:rotate` | `signing_keys` | Rotate signing keys | Rotate signing keys |
+| `platform:config` | `settings` | Change platform settings | Change platform configuration |
+| `audit:read` | `audit` | Read the audit log | Read the audit log |
+| `otp:read` | `otp` | See one-time passcodes | Read one-time passcodes |
+
+Copy notes for the owner: `tenants:maintain` is seeded to no template, so only the owner holds it
+(`permissions.go`, `PermTenantsMaintain` comment); `otp:read` is RESERVED and gates nothing
+narrower; "federation bindings" is kept as the term the console already uses, since a plain gloss
+needs the owner's wording; "bots (service accounts)" follows the plan's Q2 answer, which calls the
+platform's principal "the platform bot".
+
+**Drift test (`sdk/ts`, W1, red first), modelled on `roles-drift.test.ts`.**
+
+1. The key set of `PERMISSION_WORDS` equals, as a SET, the pinned `ISSUER_CATALOG` fixture's keys
+   (one fixture, shared with `roles-drift.test.ts`, not a second copy).
+2. Against the live issuer source when reachable (sibling checkout or `REALMID_ISSUER_DIR`): equals
+   the `catalogKeys` list in `issuer/internal/realmrole/catalog_test.go` (pinned there by
+   `TestCatalogSize` and `TestCatalogContents`); not reachable is said out loud, and
+   `REALMID_DRIFT_STRICT=1` makes it a failure.
+3. The groups partition the keys: every key in exactly one group, the group named in
+   `PERMISSION_WORDS[key].group`; `view` is present exactly when the group has at least one read
+   and one non-read key.
+4. The no-drop invariant holds for: each key alone, each group's full set, each group's read set,
+   the whole catalog, the catalog plus two unknown keys and `""`, and a list with duplicates.
+5. Rules 2-4 are pinned with named cases: `users:*` + `invitations:*` gives exactly "Manage
+   members and invitations"; `users:read` + `users:manage` + `invitations:read` gives three
+   per-key sentences, not the group phrase.
+6. The test prints how many keys and cases it examined; zero is a failure.
+
+A new issuer key turns test 2 (and, when the fixture is regenerated, test 1) red until the key is
+given words: that is the intended order of work.
 
 ### 6.4 Domains — `realm.domains.*`
 
