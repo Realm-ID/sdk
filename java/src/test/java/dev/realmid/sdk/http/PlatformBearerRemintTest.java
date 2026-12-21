@@ -31,7 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * SPEC section 4.0 step 4: a call that sent the cached platform token and got 401 with the
- * generic code {@code unauthorized} re-mints and retries ONCE.
+ * code {@code invalid_bearer} (or none) re-mints and retries ONCE (rule 4a, amended 2026-12-21; the
+ * 2026-12-14 tests that expected a retry on {@code unauthorized} are rewritten to {@code invalid_bearer}).
  */
 class PlatformBearerRemintTest {
     private static final String PATH = "/platforms/p1/roles";
@@ -84,7 +85,7 @@ class PlatformBearerRemintTest {
 
     @Test
     void refusedAfterFiveSecondsRemintsAndRetriesExactlyOnce() {
-        serve("pt2", "unauthorized");
+        serve("pt2", "invalid_bearer");
         warm(); // mint pt1 (404 is fine)
         now.set(now.get().plusSeconds(6));
         call();
@@ -111,7 +112,7 @@ class PlatformBearerRemintTest {
 
     @Test
     void secondRefusalIsNotRetriedAgain() {
-        serve("never", "unauthorized");
+        serve("never", "invalid_bearer");
         warm();
         now.set(now.get().plusSeconds(6));
         assertThrows(RealmException.class, this::call);
@@ -141,7 +142,7 @@ class PlatformBearerRemintTest {
 
     @Test
     void tokenMintedUnderFiveSecondsAgoIsNotReminted() {
-        serve("never", "unauthorized");
+        serve("never", "invalid_bearer");
         now.set(now.get().plusSeconds(0));
         assertThrows(RealmException.class, this::call);
         assertEquals(1, mints.get());
@@ -152,7 +153,7 @@ class PlatformBearerRemintTest {
     void concurrentRefusalsWithTheSameStaleTokenMintOnce() throws Exception {
         warm(); // mint pt1
         now.set(now.get().plusSeconds(6));
-        serve("pt2", "unauthorized");
+        serve("pt2", "invalid_bearer");
         int n = 6;
         CountDownLatch go = new CountDownLatch(1);
         ExecutorService ex = Executors.newFixedThreadPool(n);
@@ -169,7 +170,7 @@ class PlatformBearerRemintTest {
 
     @Test
     void nonPlatformBearerIsNotReminted() {
-        serve("never", "unauthorized");
+        serve("never", "invalid_bearer");
         warm(); // mint pt1
         now.set(now.get().plusSeconds(6));
         assertThrows(RealmException.class, () -> transport.request(
