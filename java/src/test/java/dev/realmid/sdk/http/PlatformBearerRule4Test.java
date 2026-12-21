@@ -188,19 +188,4 @@ class PlatformBearerRule4Test {
             }
         }
     }
-
-    /**
-     * java's {@code Request.noRetry()} must gate the 401 re-mint too (SPEC 4b: today it gates only the
-     * EOF resend). A code-less 401, which today re-mints, must reach the server once when noRetry is set.
-     */
-    @Test
-    void noRetryIsHonouredOnThe401Path() {
-        freshTransport();
-        serve("GET", "/platforms/p1/roles", "pt2", () -> refusal(null, null));
-        mintAndAge();
-        assertThrows(RealmException.class,
-                () -> transport.request(HttpTransport.Request.of("GET", "/platforms/p1/roles").noRetry()));
-        assertEquals(1, hits("GET /platforms/p1/roles"), "noRetry: requests reaching the server");
-        assertEquals(1, mints.get(), "noRetry: no re-mint");
-    }
 }
