@@ -124,7 +124,8 @@ func TestOrigins_RefreshOn401(t *testing.T) {
 			now.Add(int64(10 * time.Second))
 			w.WriteHeader(http.StatusUnauthorized)
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"error": map[string]any{"code": "unauthorized", "message": "stale"},
+				// SPEC §4.0 rule 4a (SPEC.md:959): only invalid_bearer or a code-less 401 re-mints.
+				"error": map[string]any{"code": "invalid_bearer", "message": "stale"},
 			})
 			return
 		}

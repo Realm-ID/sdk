@@ -75,20 +75,20 @@ type requestOptions struct {
 // non-nil). On non-2xx, returns *RealmError. On network error, returns
 // *RealmError{Code: network}.
 //
-// A generic 401 on a platform-bearer call re-mints the platform token and
-// retries ONCE (SPEC §4.0 step 4). A 401 naming a specific cause
-// (x_user_token_invalid, platform_bearer_required, ...) is never retried: a new
-// platform token would not change the answer.
+// A 401 that states the code `invalid_bearer`, or states no code at all, on a
+// platform-bearer call re-mints the platform token and retries ONCE (SPEC §4.0
+// step 4, rule 4a). Any other 401 (`unauthorized` included) is never retried and
+// the message text is never read. A route on the rule 4b list is sent exactly once.
 func (c *httpClient) do(ctx context.Context, opts requestOptions, out any) error {
 	err := c.doOnce(ctx, opts, out)
 	if err == nil || c.onPlatformUnauthorized == nil || opts.Bearer == "" {
 		return err
 	}
 	re, ok := err.(*RealmError)
-	if !ok || re.HTTPStatus != http.StatusUnauthorized || re.Code != ErrCodeUnauthorized {
+	if !ok || re.HTTPStatus != http.StatusUnauthorized || !refusesPlatformBearer(re.statedCode) {
 		return err
 	}
-	if dc := detailCode(re); dc != "" && dc != "unauthorized" {
+	if neverResent(opts.Method, opts.Path) {
 		return err
 	}
 	fresh, ok := c.onPlatformUnauthorized(ctx, opts.Bearer)
@@ -97,6 +97,74 @@ func (c *httpClient) do(ctx context.Context, opts requestOptions, out any) error
 	}
 	opts.Bearer = fresh
 	return c.doOnce(ctx, opts, out)
+}
+
+// refusesPlatformBearer is SPEC §4.0 rule 4a: a 401 means "re-mint and retry once"
+// only when it states `invalid_bearer` or states no code at all.
+func refusesPlatformBearer(stated string) bool {
+	return stated == "" || stated == "invalid_bearer"
+}
+
+// neverResentRoutes is SPEC §4.0 rule 4b (SPEC.md:1019), the CLOSED list of issuer
+// routes that carry a one-use secret and are sent exactly once whatever the 401
+// says. Matched on method and path, query ignored; `{…}` is one path segment.
+var neverResentRoutes = []struct{ method, path string }{
+	{"POST", "/auth/login"},
+	{"POST", "/auth/token"},
+	{"POST", "/auth/token/partial"},
+	{"POST", "/auth/refresh"},
+	{"POST", "/auth/mfa/verify"},
+	{"POST", "/auth/mfa/recovery"},
+	{"POST", "/auth/otp/verify"},
+	{"POST", "/auth/password/reset"},
+	{"POST", "/auth/invitations/accept"},
+	{"POST", "/auth/passkeys/register/finish"},
+	{"POST", "/auth/device-authorizations/approve"},
+	{"PUT", "/me/password"},
+	{"POST", "/me/contacts/{contact_id}/proof/confirm"},
+	{"DELETE", "/auth/mfa"},
+	{"POST", "/tenants/{tenantId}/users/{uid}/mfa/confirm"},
+	{"POST", "/auth/device-authorizations/deny"},
+	{"POST", "/platforms/{id}/signing-keys/split/{kid}/handshake/complete"},
+	{"POST", "/platforms/{id}/signing-keys/split/downgrade"},
+}
+
+// neverResent reports whether method + path is on the rule 4b list.
+func neverResent(method, path string) bool {
+	if method == "" {
+		method = http.MethodGet
+	}
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		path = path[:i]
+	}
+	got := strings.Split(strings.Trim(path, "/"), "/")
+	for _, rt := range neverResentRoutes {
+		if !strings.EqualFold(rt.method, method) {
+			continue
+		}
+		want := strings.Split(strings.Trim(rt.path, "/"), "/")
+		if len(want) != len(got) {
+			continue
+		}
+		match := true
+		for i, seg := range want {
+			if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
+				if got[i] == "" {
+					match = false
+					break
+				}
+				continue
+			}
+			if seg != got[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }
 
 // doOnce is one attempt. The body is marshalled per attempt, so a retry
@@ -266,9 +334,11 @@ func errorFromEnvelope(status int, raw []byte, defaultMessage string) *RealmErro
 	code := statusToCode(status)
 	message := defaultMessage
 	var details map[string]any
+	var statedCode string
 
 	var generic map[string]any
 	if len(raw) > 0 && json.Unmarshal(raw, &generic) == nil && generic != nil {
+		statedCode = statedCodeIn(generic)
 		// Envelope: { error: { code, message }, ...siblings }
 		if env, ok := generic["error"].(map[string]any); ok {
 			stated := statedCodeIn(generic)
@@ -346,6 +416,7 @@ func errorFromEnvelope(status int, raw []byte, defaultMessage string) *RealmErro
 		Message:    message,
 		HTTPStatus: status,
 		Details:    details,
+		statedCode: statedCode,
 	}
 	// R86: the server's code is the SAME typed error as the SDK's local refusal. The server's
 	// wording is kept and the hint appended, unless the server already names the header.

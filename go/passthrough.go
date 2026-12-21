@@ -109,7 +109,9 @@ func (r *Realm) Do(ctx ctxpkg.Context, method, path string, body io.Reader, opts
 		return nil, &RealmError{Code: ErrCodeNetwork, Message: fmt.Sprintf("read body: %v", rerr), Cause: rerr}
 	}
 	re := mapErrorResponse(resp.StatusCode, raw, method, path)
-	if dc := detailCode(re); re.Code == ErrCodeUnauthorized && (dc == "" || dc == "unauthorized") {
+	// SPEC §4.0 rule 4a (re-mint only for invalid_bearer or a code-less 401) and rule 4b (a
+	// listed route is sent once), matched on the caller's path.
+	if refusesPlatformBearer(re.statedCode) && !neverResent(method, path) {
 		if fresh, ok := r.http.onPlatformUnauthorized(ctx, tok); ok && fresh != "" {
 			return r.doPassthrough(ctx, method, path, payload, body != nil, fresh, opts)
 		}

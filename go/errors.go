@@ -349,6 +349,12 @@ type RealmError struct {
 	Details    map[string]any
 	Cause      error
 	RetryAfter time.Duration
+
+	// statedCode is the code the response body LITERALLY stated ("" when it
+	// stated none). Code cannot say: a body with no code and a body stating
+	// `unauthorized` both read ErrCodeUnauthorized. SPEC §4.0 rule 4a needs the
+	// difference.
+	statedCode string
 }
 
 // ErrActorRequired is the R86 sentinel for `403 actor_required`: the call needs a carried user

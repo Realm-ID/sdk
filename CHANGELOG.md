@@ -4,6 +4,13 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
+## go `0.84.0` · ts `0.71.0` · java `0.67.0` · web-admin `0.32.0` — platform-token retry rules 4a/4b (SPEC §4.0 step 4), permission words (§6.3), `me.search` (§7.5) (2026-12-21)
+
+- Changed (go, ts, java): a platform-bearer `401` re-mints and retries ONCE only when it states the code `invalid_bearer` or states no code at all. Any other `401` (`unauthorized` included) is returned as is, and the message text is never read. Before, a generic `401 unauthorized` was retried, which replayed a wrong MFA code a second time.
+- Changed (go, ts, java): the 18 routes of SPEC §4.0 rule 4b (one-use secrets: login, token, refresh, MFA verify and recovery, OTP verify, password reset, invitation accept, passkey register finish, device approve and deny, `PUT /me/password`, contact proof confirm, `DELETE /auth/mfa`, MFA confirm, split-key handshake and downgrade) are sent exactly once whatever the `401` says. Applies to go `Realm.Do` on the caller's path too.
+- Added (ts): `PERMISSION_GROUPS`, `PERMISSION_WORDS`, `describePermissions`, `permissionSentence` and `PermissionPhrase` (SPEC §6.3), exported from `@realm-id/sdk` and re-exported by `@realm-id/web-admin`.
+- Added (web-admin): `MeClient.search(q, { limit? })` over `GET /me/search` with `MeSearchItem` and `MeSearchResponse` (SPEC §7.5).
+
 ## go `0.83.0` — platform token: wall-clock expiry window, re-mint and retry once on a generic 401 (SPEC §4.0 steps 3-4) (2026-12-14)
 
 - Fixed: the cached platform token's expiry carried a monotonic clock reading, so its 30s pre-expiry window ignored wall-clock jumps. A VM paused for 8 minutes kept reusing a token the issuer already refused for about 3 more minutes. The stored expiry is now wall-clock only.
