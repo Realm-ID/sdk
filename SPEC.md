@@ -999,12 +999,11 @@ keeps a per-handle session manager that:
      | this SPEC | no `bff_bearer_expired` / `bff_bearer_invalid` text existed; `bff_bearer_realm_mismatch` (step 4, §4.0.1) is unchanged |
 
      **The rename does not make a 4b route retryable.** A route on the 4b list is sent exactly once
-     whatever code comes back, `invalid_bearer` included. ⚠️ **Reading to confirm (sdk `DECISIONS.md`
-     2026-12-21 Q4):** an `/auth/*` route NOT on the 4b list (for example `POST /auth/mfa/challenge`,
-     `POST /auth/otp/issue`, `GET /auth/sessions`, `POST /auth/logout`) is, under this text, retried
-     once on `invalid_bearer` like any other platform-bearer call, because `invalid_bearer` means the
-     bearer was refused before the handler did anything. If the owner meant every `/auth/*` route,
-     4b's list becomes "every `/auth/*` route plus the two `/me` routes". The code-less clause rests on the 2026-12-14 observation of GoFr's middleware; that
+     whatever code comes back, `invalid_bearer` included. **Settled (dispatcher clarification 2026-12-21, sdk `DECISIONS.md` 2026-12-21 Q4 = A):**
+     only routes on the 4b list are never resent. An `/auth/*` route NOT on the list (for example
+     `POST /auth/mfa/challenge`, `POST /auth/otp/issue`, `GET /auth/sessions`, `POST /auth/logout`) is
+     retried once on `invalid_bearer` like any other platform-bearer call, because `invalid_bearer`
+     means the bearer was refused before the handler did anything. The code-less clause rests on the 2026-12-14 observation of GoFr's middleware; that
      shape was not found in the GoFr v1.64.0 module source and remains unverified.
    - **4b. A call that carries a one-use secret is never resent.** Whatever the `401` says, the
      routes below are sent exactly once. Each carries something the issuer consumes or counts on use
