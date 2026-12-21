@@ -14,7 +14,7 @@ import (
 // retry exactly like the typed path, RE-SENDING the body (SPEC §4.0 step 4).
 func TestRemint_PassthroughDoRetriesWithBody(t *testing.T) {
 	f := newRemintFixture(t)
-	f.refuse = func(b string) (map[string]any, bool) { return unauthorizedBody("unauthorized"), b == "tok-1" }
+	f.refuse = func(b string) (map[string]any, bool) { return unauthorizedBody("invalid_bearer"), b == "tok-1" }
 	ctx := context.Background()
 	if _, err := f.r.platformToken.get(ctx); err != nil {
 		t.Fatal(err)

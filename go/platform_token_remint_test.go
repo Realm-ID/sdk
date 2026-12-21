@@ -97,7 +97,7 @@ func (f *remintFixture) call(ctx context.Context) (string, error) {
 
 func TestRemint_Generic401RemintsAndRetriesOnce(t *testing.T) {
 	f := newRemintFixture(t)
-	f.refuse = func(b string) (map[string]any, bool) { return unauthorizedBody("unauthorized"), b == "tok-1" }
+	f.refuse = func(b string) (map[string]any, bool) { return unauthorizedBody("invalid_bearer"), b == "tok-1" }
 	ctx := context.Background()
 	if _, err := f.r.platformToken.get(ctx); err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestRemint_CodelessGoFr401IsGeneric(t *testing.T) {
 
 func TestRemint_RetryIsOnlyOnce(t *testing.T) {
 	f := newRemintFixture(t)
-	f.refuse = func(string) (map[string]any, bool) { return unauthorizedBody("unauthorized"), true }
+	f.refuse = func(string) (map[string]any, bool) { return unauthorizedBody("invalid_bearer"), true }
 	ctx := context.Background()
 	_, _ = f.r.platformToken.get(ctx)
 	f.advance(10 * time.Second)
@@ -177,7 +177,7 @@ func TestRemint_SpecificCodesNeverRetry(t *testing.T) {
 
 func TestRemint_FreshlyMintedTokenIsNotRemintedWithin5s(t *testing.T) {
 	f := newRemintFixture(t)
-	f.refuse = func(string) (map[string]any, bool) { return unauthorizedBody("unauthorized"), true }
+	f.refuse = func(string) (map[string]any, bool) { return unauthorizedBody("invalid_bearer"), true }
 	ctx := context.Background()
 	_, _ = f.r.platformToken.get(ctx)
 	f.advance(4 * time.Second)
@@ -202,7 +202,7 @@ func TestRemint_ConcurrentRefusalsMintOnce(t *testing.T) {
 		if b == "tok-1" {
 			arrived.Done()
 			<-release
-			return unauthorizedBody("unauthorized"), true
+			return unauthorizedBody("invalid_bearer"), true
 		}
 		return nil, false
 	}
@@ -235,7 +235,7 @@ func TestRemint_ConcurrentRefusalsMintOnce(t *testing.T) {
 
 func TestRemint_UserBearerRefusedDoesNotRemint(t *testing.T) {
 	f := newRemintFixture(t)
-	f.refuse = func(string) (map[string]any, bool) { return unauthorizedBody("unauthorized"), true }
+	f.refuse = func(string) (map[string]any, bool) { return unauthorizedBody("invalid_bearer"), true }
 	ctx := context.Background()
 	_, _ = f.r.platformToken.get(ctx)
 	f.advance(10 * time.Second)
