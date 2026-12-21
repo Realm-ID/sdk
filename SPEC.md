@@ -948,7 +948,7 @@ keeps a per-handle session manager that:
 
    **Amended 2026-12-21 (plan `console-fixes-audit-v2` item 5; ADDED, NOT BUILT, UNRELEASED in go, ts and java).**
    Step 4 as written above retries EVERY generic `401`, and the issuer's generic `401` is not only
-   "your platform token is no good": `errUnauth` stamps the code `unauthorized` on about twenty
+   "your platform token is no good": `errUnauth` stamps the code `unauthorized` on 49
    different refusals (issuer `internal/httpapi/types.go:132`), among them `"invalid bearer"`
    (`verify.go:105`, the refused platform token) and `"invalid code"` (`auth.go:1692`, a wrong MFA
    code). So a wrong MFA code was a "generic 401", the SDK re-minted and sent the SAME one-use code
@@ -965,26 +965,35 @@ keeps a per-handle session manager that:
      **How the SDK recognises it (owner ruling 2026-12-21, sdk `DECISIONS.md` 2026-12-21 Q1 = A).**
      The issuer gives the refused-platform-token `401` its own code, `invalid_bearer`
      (`{"error":{"code":"invalid_bearer",…}}`), and ships it in the same F2 release as the SDKs that build 4a (release order below); the
-     issuer side (swagger and ADR amendment) is specified in parallel, and this section follows it for
-     everything except the code name. The SDK re-mints and retries once only when the `401` states
+     issuer ADR-121 § Amendment 2026-12-21 owns the WIRE (which code, on which gate) and this SPEC owns
+     the RETRY RULE; where they disagree on a code, the ADR wins and this section is corrected. The SDK re-mints and retries once only when the `401` states
      the code `invalid_bearer` or states no code at all (the code-less shape kept from step 4). It
      never retries any other `401`, `unauthorized` included, and it never reads or matches the
      message text: `"invalid bearer"` under the code `unauthorized` is NOT a retry signal.
 
-     **Release order (owner ruling 2026-12-21 09:26).** The issuer change
-     that emits `invalid_bearer`, the SDKs that build 4a and 4b, and the BFF (`api/`) re-pinned to
-     that SDK ship together in ONE F2 release (one root release PR naming all three). No SDK with 4a
-     is deployed against an issuer that does not yet emit `invalid_bearer`, so there is no window in
-     which a stale platform token goes un-retried.
+     **Release order (owner ruling 2026-12-21 09:26; the window below ACCEPTED by the owner).** The
+     issuer change (`invalid_bearer` on every gate and `GET /me/search`) and the BFF (`api/`) re-pinned
+     to the new SDK ship together in ONE F2 release. The SDK is not released through F2: its tags
+     (`go/v*`, `ts-v*` with web-admin, `java-v*`) are cut shortly BEFORE that release, and a `go/v*`
+     tag is public and immutable the moment it is pushed. That SDK release carries, together: rule 4a,
+     rule 4b, the permission words (§6.3) and web-admin `me.search` (§7.5). **The window:** from the
+     SDK tag until the F2 release is live, anyone running the new SDK against the live issuer (which
+     still answers `unauthorized` and `bff_bearer_*`) gets NO re-mint on a refused platform token; a
+     refused token is replaced only by the 30 s pre-expiry re-mint (step 3), exactly as before
+     2026-12-14, and `me.search` meets an issuer that has no such route. RealmID's own BFF is not
+     exposed, because it is re-pinned only in the F2 release itself.
 
      **The `/auth/*` escort-gate codes are renamed (owner ruling 2026-12-21 09:26, BREAKING, same
      release).** The issuer's escort gate on `/auth/*` refuses a platform token today with
      `401 bff_bearer_expired` ("platform_token expired") and `401 bff_bearer_invalid` (bad signature,
      audience mismatch, revoked session, other verify failures) (`issuer/internal/httpapi/bff_gate.go:190`,
      `:251`, `:255`, `:259`, `:261`). Both become `401 invalid_bearer`, in the same release as the rest
-     of 4a. `bff_bearer_invalid_tenant`, `bff_bearer_invalid_role` and `bff_bearer_realm_mismatch`
-     are NOT renamed. (The issuer swagger at commit `060901a0` still says the escort gate keeps its
-     `bff_bearer_*` codes; the issuer side of this ruling updates that text.) Every reader in this repo
+     of 4a. The escort gate's other refusals keep their codes: `401 bff_bearer_required` (no bearer,
+     `bff_gate.go:115`), `401 platform_bearer_required` (`:161`, `:284`), `403 escort_suspended` (`:185`),
+     `403 tenant_disabled` (`:188`), `401 bff_bearer_invalid_tenant` (`:195`) and
+     `401 bff_bearer_realm_mismatch` (`:257`, `auth.go:953`). No issuer code emits
+     `bff_bearer_invalid_role`: its rows in `docs/error-reference.md:89` and the `claude-plugin/` copy
+     (`:92`) are stale and are retired in the same release. Every reader in this repo
      switches in that same release. Readers found on 2026-12-21 (`grep` over `go/`, `ts/src`,
      `java/src`, `web/packages`, `docs/`, `claude-plugin/`, `mcp/`, `node_modules` and build output
      excluded):
@@ -999,11 +1008,12 @@ keeps a per-handle session manager that:
      | this SPEC | no `bff_bearer_expired` / `bff_bearer_invalid` text existed; `bff_bearer_realm_mismatch` (step 4, §4.0.1) is unchanged |
 
      **The rename does not make a 4b route retryable.** A route on the 4b list is sent exactly once
-     whatever code comes back, `invalid_bearer` included. **Settled (dispatcher clarification 2026-12-21, sdk `DECISIONS.md` 2026-12-21 Q4 = A):**
-     only routes on the 4b list are never resent. An `/auth/*` route NOT on the list (for example
-     `POST /auth/mfa/challenge`, `POST /auth/otp/issue`, `GET /auth/sessions`, `POST /auth/logout`) is
-     retried once on `invalid_bearer` like any other platform-bearer call, because `invalid_bearer`
-     means the bearer was refused before the handler did anything. The code-less clause rests on the 2026-12-14 observation of GoFr's middleware; that
+     whatever code comes back, `invalid_bearer` included. **Settled by the OWNER (2026-12-21 09:56; sdk `DECISIONS.md` 2026-12-21 Q4 = A):** only
+     routes on the 4b list are never resent. An `/auth/*` route NOT on the list (for example
+     `POST /auth/mfa/challenge`, `POST /auth/otp/issue`, `GET /auth/sessions`, `POST /auth/logout`) keeps
+     ONE retry on `invalid_bearer` like any other platform-bearer call, because `invalid_bearer`
+     means the bearer was refused before the handler did anything. This is a behaviour change on the
+     escort gate: its `bff_bearer_*` codes were never a retry signal.
      shape was not found in the GoFr v1.64.0 module source and remains unverified.
    - **4b. A call that carries a one-use secret is never resent.** Whatever the `401` says, the
      routes below are sent exactly once. Each carries something the issuer consumes or counts on use
@@ -1027,6 +1037,25 @@ keeps a per-handle session manager that:
      | POST | `/auth/device-authorizations/approve` | device authorization (RFC 8628 approval) |
      | PUT | `/me/password` | current password (a replay of a committed change presents a dead one, `java/.../HttpTransport.java:187-189`) |
      | POST | `/me/contacts/{contact_id}/proof/confirm` | contact-proof code |
+     | DELETE | `/auth/mfa` | TOTP code (step-up proof to disable MFA; a miss counts) |
+     | POST | `/tenants/{tenantId}/users/{uid}/mfa/confirm` | TOTP code confirming the caller's own enrolment |
+     | POST | `/auth/device-authorizations/deny` | device authorization (the refusal ends it) |
+     | POST | `/platforms/{id}/signing-keys/split/{kid}/handshake/complete` | signature over the handshake challenge (listed conservatively: whether the challenge is spent was not checked) |
+     | POST | `/platforms/{id}/signing-keys/split/downgrade` | `cosig` over the downgrade challenge (listed conservatively, as above) |
+
+     **How "closed" was established (2026-12-21, issuer `docs/swagger.yaml` at issuer HEAD
+     `9f3f0dc6`):** every one of the 160 paths and 195 operations was read for request-body
+     properties, query and header parameters (188 distinct field names), and each field name was
+     judged. Checked and NOT listed, with the reason: `POST /auth/mfa/enroll` and
+     `POST /auth/mfa/enroll/passkey/begin` (the `refresh_token` is only the handle to the session;
+     the code entry is `/auth/mfa/verify`, swagger `/auth/mfa/enroll` description); `POST /auth/logout`
+     (revoking twice changes nothing); `POST /auth/mfa/passkey/begin` (the challenge token is spent at
+     `/auth/mfa/verify`, not here); the three inspect routes (`/auth/password/reset/inspect`,
+     `/auth/invitations/inspect`, `/auth/device-authorizations/inspect`, read only); routes that SET a
+     secret rather than present one (`PUT /tenants/{tid}/users/{uid}/credentials`,
+     `PUT /platforms/{id}/messaging/{channel}`, `PATCH /platforms/{id}/config`); the split-key upload
+     (`lease_id` is a ticket reused while the lease is held). A new issuer route that takes a one-use
+     secret is added here in the same change that adds it to the swagger.
 
      The platform mint itself (`grant_type: platform_api_key` or the token-exchange grant on
      `/auth/token`) carries no platform bearer, so step 4 never reaches it; listing `/auth/token`
@@ -3371,7 +3400,7 @@ Details toggle. **The copy below is a DRAFT for the owner.**
 Why the raw keys reached the screen (verified in ui source, not a guess): the roles table renders
 `r.permissions.map(permLabel).join(", ")` (`ui/web/src/RealmRoles.tsx:379`), `permLabel` falls back to
 the raw key when the served catalog lacks it (`:164-166`), and in ORGANIZATION mode the catalog is
-never fetched (`:150-152`, `if (isOrg) return;`). So an organization's Roles tab always shows raw
+never fetched (`:154`, `if (isOrg) return;`). So an organization's Roles tab always shows raw
 keys, and a platform's shows the issuer's per-key `label`, one per key, ungrouped.
 
 **Where it lives, and why there.** `sdk/ts` `src/permission-words.ts`, beside `roles.ts` (which
