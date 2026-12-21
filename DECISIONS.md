@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-224 entries total — 169 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+225 entries total — 170 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-21 — CI run 50815959610 red: java quickstart pinned 0.66.0 after the bump to 0.67.0](#2026-12-21--ci-run-50815959610-red-java-quickstart-pinned-0660-after-the-bump-to-0670)
 - [2026-12-21 — SDK 4a/4b retry rules, permission words, me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0)](#2026-12-21--sdk-4a4b-retry-rules-permission-words-mesearch-built-go-0840-ts-0710-java-0670-web-admin-0320)
 - [2026-12-21 — Platform-token retry never resends a one-use secret; permission keys in plain words (plan items 5, 12; SPEC ahead of code)](#2026-12-21--platform-token-retry-never-resends-a-one-use-secret-permission-keys-in-plain-words-plan-items-5-12-spec-ahead-of-code)
 - [2026-12-16 — Java dudect gate: vary the base in both classes + A-vs-B subject, print the runner CPU (RCA)](#2026-12-16--java-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-print-the-runner-cpu-rca)
