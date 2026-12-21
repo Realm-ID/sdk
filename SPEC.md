@@ -964,7 +964,7 @@ keeps a per-handle session manager that:
      non-platform bearer, the 5 s floor, the shared re-mint, the already-discarded token).
      **How the SDK recognises it (owner ruling 2026-12-21, sdk `DECISIONS.md` 2026-12-21 Q1 = A).**
      The issuer gives the refused-platform-token `401` its own code, `invalid_bearer`
-     (`{"error":{"code":"invalid_bearer",…}}`), and releases that BEFORE any SDK that builds 4a; the
+     (`{"error":{"code":"invalid_bearer",…}}`), and ships it in the same F2 release as the SDKs that build 4a (release order below); the
      issuer side (swagger and ADR amendment) is specified in parallel, and this section follows it for
      everything except the code name. The SDK re-mints and retries once only when the `401` states
      the code `invalid_bearer` or states no code at all (the code-less shape kept from step 4). It
