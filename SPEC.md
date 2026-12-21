@@ -970,6 +970,8 @@ keeps a per-handle session manager that:
      the code `invalid_bearer` or states no code at all (the code-less shape kept from step 4). It
      never retries any other `401`, `unauthorized` included, and it never reads or matches the
      message text: `"invalid bearer"` under the code `unauthorized` is NOT a retry signal.
+     The code-less clause rests on the 2026-12-14 observation of GoFr's middleware; that response
+     shape was not found in the GoFr v1.64.0 module source and remains unverified.
 
      **Release order (owner ruling 2026-12-21 09:26; the window below ACCEPTED by the owner).** The
      issuer change (`invalid_bearer` on every gate and `GET /me/search`) and the BFF (`api/`) re-pinned
@@ -1014,7 +1016,6 @@ keeps a per-handle session manager that:
      ONE retry on `invalid_bearer` like any other platform-bearer call, because `invalid_bearer`
      means the bearer was refused before the handler did anything. This is a behaviour change on the
      escort gate: its `bff_bearer_*` codes were never a retry signal.
-     shape was not found in the GoFr v1.64.0 module source and remains unverified.
    - **4b. A call that carries a one-use secret is never resent.** Whatever the `401` says, the
      routes below are sent exactly once. Each carries something the issuer consumes or counts on use
      (a code, a recovery code, a challenge answer, a passkey ceremony, a refresh token, a reset or
