@@ -33,7 +33,38 @@ export interface ProvenContact {
   verifiedAt?: string;
 }
 
+/** One hit of `me.search` (SPEC §7.5); wire names verbatim. */
+export interface MeSearchItem {
+  kind: "platform" | "organization";
+  id: string;
+  display_name: string;
+  /** Platforms only. */
+  slug?: string;
+  /** Organizations only. */
+  tenant_code?: string;
+  platform_id?: string;
+  platform_display_name?: string;
+  /** Organizations only: how the caller reaches it. */
+  via?: "platform" | "membership";
+}
+
+/** `GET /me/search` answer: items in the issuer's order, not paginated. */
+export interface MeSearchResponse {
+  items: MeSearchItem[];
+}
+
 export class MeClient {
+  /**
+   * Cmd K search for any signed-in person — `GET /me/search` (SPEC §7.5). `q` goes as given (the
+   * issuer trims it) and `opts.limit` only when set; the SDK sends no default and does not
+   * re-sort: the items come back verbatim, in the issuer's order.
+   */
+  async search(q: string, opts?: { limit?: number }): Promise<MeSearchResponse> {
+    const query: Record<string, string | number | undefined> = { q };
+    if (opts?.limit !== undefined) query["limit"] = opts.limit;
+    return this.http.request<MeSearchResponse>({ method: "GET", path: "/me/search", query });
+  }
+
   /**
    * List the caller's own ACTIVE contacts — `GET /me/contacts`. Every `id` is one the proof
    * routes accept; a released contact is not listed. Returns the PAGER: `for await` walks every

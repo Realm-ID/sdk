@@ -4,6 +4,11 @@ All notable changes to the TypeScript SDK. Ships with a language-prefixed
 tag (`ts-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records
 cross-cutting items affecting every SDK at once.
 
+## 0.71.0 — platform-token retry rules 4a and 4b; permission words (SPEC §4.0 step 4, §6.3) (2026-12-21)
+
+- Changed: `HttpClient` (`request` and `requestRaw`) re-mints and retries ONCE only on a `401` that states `invalid_bearer` or states no code at all (rule 4a). `401 unauthorized` is never retried and the message is never read. The 18 one-use-secret routes of rule 4b are sent exactly once whatever the `401` says.
+- Added: `PERMISSION_GROUPS`, `PERMISSION_WORDS`, `describePermissions`, `permissionSentence`, `PermissionGroup`, `PermissionPhrase` (SPEC §6.3): the ADR-074 catalog in plain words; an unknown key comes back raw and flagged.
+
 ## 0.70.0 — re-mint a refused platform token and retry once (SPEC §4.0 steps 3-4); dudect gate varies the base in both classes (2026-12-14)
 
 - Fixed: a refused platform token is no longer reused until its own pre-expiry window (up to ~4.5 min of `401`s). `HttpClient` (`request` and `requestRaw`) now re-mints the cached platform token and retries the call ONCE when a call that sent it as bearer gets a generic `401` (code `unauthorized`, or no code: GoFr's auth middleware refuses an expired bearer code-less) (SPEC §4.0 steps 3-4). Never on another code (`x_user_token_invalid`, `platform_bearer_required`, ...), never twice, never for a bearer other than the cached platform token, never when the refused token was minted under 5 s ago; concurrent refusals collapse into one mint and a caller holding an already-discarded token retries with the current one. The window uses the wall clock (`Date.now()` / injected `now`).

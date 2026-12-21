@@ -347,6 +347,14 @@ export {
   PRINCIPAL_KINDS,
 } from "./roles.js";
 export type { AssignableRole, ConfersAuthorityOptions, CatalogPermission } from "./roles.js";
+// SPEC §6.3 — the ADR-074 catalog in plain words (presentation only; a key it does not know comes back raw).
+export {
+  PERMISSION_GROUPS,
+  PERMISSION_WORDS,
+  describePermissions,
+  permissionSentence,
+} from "./permission-words.js";
+export type { PermissionGroup, PermissionPhrase } from "./permission-words.js";
 
 // ADR-094 per-org SSO domain grants — wire shapes; the `admin.ssoDomains`
 // transport lives in @realm-id/web-admin.

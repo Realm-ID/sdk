@@ -165,7 +165,7 @@ test("origins.validate: 401 invalidates platform token and retries once", async 
     if (firstShot) {
       firstShot = false;
       return new Response(
-        JSON.stringify({ error: { code: "unauthorized", message: "stale token" } }),
+        JSON.stringify({ error: { code: "invalid_bearer", message: "stale token" } }),
         { status: 401, headers: { "content-type": "application/json" } },
       );
     }

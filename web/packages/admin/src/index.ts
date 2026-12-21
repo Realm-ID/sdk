@@ -215,6 +215,7 @@ export type { DealtSplitKey, SplitKeyUpload, SplitShareBundle } from "./split-de
 export { BffClient } from "./bff.js";
 export { SessionsClient } from "./sessions.js";
 export { MeClient } from "./me.js";
+export type { MeSearchItem, MeSearchResponse } from "./me.js";
 export type { ContactProofSent, ProvenContact, MyContact } from "./me.js";
 export type { UniqueContactKind, SplitSigningStatus, SplitCustodyState, UserApiKeysConfigView } from "./types.js";
 export { MfaClient } from "./mfa.js";
@@ -360,8 +361,19 @@ export {
   confersAuthority,
   NON_ASSIGNABLE_ROLES,
   HUMAN_ONLY_PERMISSIONS,
+  // SPEC §6.3: the catalog in plain words, re-exported (identity, not a copy) from the SDK.
+  PERMISSION_GROUPS,
+  PERMISSION_WORDS,
+  describePermissions,
+  permissionSentence,
 } from "@realm-id/sdk";
-export type { AssignableRole, ConfersAuthorityOptions, CatalogPermission } from "@realm-id/sdk";
+export type {
+  AssignableRole,
+  ConfersAuthorityOptions,
+  CatalogPermission,
+  PermissionGroup,
+  PermissionPhrase,
+} from "@realm-id/sdk";
 
 /**
  * The GoFr wire envelope, re-exported so a console parsing a raw response uses

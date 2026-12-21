@@ -1,5 +1,11 @@
 # @realm-id/web-admin — changelog
 
+## 0.32.0 — `me.search`; permission words re-exported; bundles `@realm-id/sdk` 0.71.0 (2026-12-21)
+
+**Added.** `MeClient.search(q, { limit? })` over `GET /me/search` (SPEC §7.5) with `MeSearchItem` / `MeSearchResponse`; the response is returned as the issuer sent it. `PERMISSION_GROUPS`, `PERMISSION_WORDS`, `describePermissions`, `permissionSentence` (SPEC §6.3) are re-exported from `@realm-id/sdk` next to `confersAuthority`.
+
+**Changed.** The tarball bundles `@realm-id/sdk` 0.71.0: a platform-token `401` is retried only for `invalid_bearer` or a code-less body, and never on the 18 one-use-secret routes (SPEC §4.0 rules 4a, 4b).
+
 ## 0.31.1 — peer range accepts `@realm-id/web` 0.16; bundles `@realm-id/sdk` 0.68.0 (2026-12-04)
 
 **Changed.** The `@realm-id/web` peer range accepts 0.16. The tarball bundles `@realm-id/sdk` 0.68.0, which registers `tenant_mismatch` (SPEC §3.1), so a 400 `tenant_mismatch` now arrives on `RealmError.code` rather than `details.server_code`. No source change in this package.

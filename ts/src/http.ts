@@ -142,7 +142,7 @@ export class HttpClient {
 
     // SPEC §4.0 step 4: re-mint + retry ONCE when the platform bearer itself was refused.
     if (resp.status === 401) {
-      const fresh = await this.refreshOnRefusal(resp, headers);
+      const fresh = await this.refreshOnRefusal(resp, headers, opts.method ?? "GET", opts.path);
       if (fresh !== undefined) {
         headers["authorization"] = `Bearer ${fresh}`;
         try {
@@ -221,7 +221,7 @@ export class HttpClient {
     };
     const resp = await send();
     if (resp.status === 401) {
-      const fresh = await this.refreshOnRefusal(resp, headers);
+      const fresh = await this.refreshOnRefusal(resp, headers, opts.method ?? "GET", opts.path);
       if (fresh !== undefined) {
         headers["authorization"] = `Bearer ${fresh}`;
         return send();
@@ -231,12 +231,20 @@ export class HttpClient {
   }
 
   /**
-   * SPEC §4.0 step 4. When a 401 is generic (`unauthorized` or code-less) and the bearer actually
-   * sent is the cached platform token, asks the manager for a replacement; undefined = do not
-   * retry. Reads a CLONE of the response, so the caller still owns the original body.
+   * SPEC §4.0 step 4. Rule 4a: only a 401 that states `invalid_bearer`, or states no code at all,
+   * on a call whose bearer is the cached platform token asks the manager for a replacement;
+   * undefined = do not retry. The message text is never read. Rule 4b: a route on the closed
+   * one-use-secret list is never resent. Reads a CLONE of the response, so the caller still owns
+   * the original body.
    */
-  private async refreshOnRefusal(resp: Response, headers: Record<string, string>): Promise<string | undefined> {
+  private async refreshOnRefusal(
+    resp: Response,
+    headers: Record<string, string>,
+    method: string,
+    path: string,
+  ): Promise<string | undefined> {
     if (!this.platformTokens) return undefined;
+    if (neverResent(method, path)) return undefined;
     const m = /^Bearer (.+)$/.exec(headers["authorization"] ?? "");
     if (!m || !m[1]) return undefined;
     let stated: string | undefined;
@@ -246,9 +254,10 @@ export class HttpClient {
     } catch {
       return undefined;
     }
-    // Generic = `unauthorized` OR no stated code (GoFr's auth middleware refuses an expired
-    // bearer code-less: `{"error":{"message":"your session has expired, ..."}}`).
-    if (stated !== undefined && stated !== "unauthorized") return undefined;
+    // Rule 4a: `invalid_bearer` OR no stated code (GoFr's auth middleware refuses an expired
+    // bearer code-less: `{"error":{"message":"your session has expired, ..."}}`). `unauthorized`
+    // is a stated code and never retried.
+    if (stated !== undefined && stated !== "" && stated !== "invalid_bearer") return undefined;
     return this.platformTokens.refreshAfterRefusal(m[1]);
   }
 
@@ -266,6 +275,46 @@ export class HttpClient {
     }
     return url;
   }
+}
+
+/**
+ * SPEC §4.0 rule 4b (SPEC.md:1019): the CLOSED list of issuer routes that carry a one-use secret
+ * and are sent exactly once whatever the 401 says. Matched on method and path, query ignored;
+ * `{…}` is one path segment.
+ */
+const NEVER_RESENT: ReadonlyArray<readonly [string, string]> = [
+  ["POST", "/auth/login"],
+  ["POST", "/auth/token"],
+  ["POST", "/auth/token/partial"],
+  ["POST", "/auth/refresh"],
+  ["POST", "/auth/mfa/verify"],
+  ["POST", "/auth/mfa/recovery"],
+  ["POST", "/auth/otp/verify"],
+  ["POST", "/auth/password/reset"],
+  ["POST", "/auth/invitations/accept"],
+  ["POST", "/auth/passkeys/register/finish"],
+  ["POST", "/auth/device-authorizations/approve"],
+  ["PUT", "/me/password"],
+  ["POST", "/me/contacts/{contact_id}/proof/confirm"],
+  ["DELETE", "/auth/mfa"],
+  ["POST", "/tenants/{tenantId}/users/{uid}/mfa/confirm"],
+  ["POST", "/auth/device-authorizations/deny"],
+  ["POST", "/platforms/{id}/signing-keys/split/{kid}/handshake/complete"],
+  ["POST", "/platforms/{id}/signing-keys/split/downgrade"],
+];
+
+function neverResent(method: string, path: string): boolean {
+  const q = path.indexOf("?");
+  const got = (q >= 0 ? path.slice(0, q) : path).replace(/^\/+|\/+$/g, "").split("/");
+  const m = method.toUpperCase();
+  return NEVER_RESENT.some(([rm, rp]) => {
+    if (rm !== m) return false;
+    const want = rp.slice(1).split("/");
+    return (
+      want.length === got.length &&
+      want.every((seg, i) => (seg.startsWith("{") && seg.endsWith("}") ? got[i] !== "" : seg === got[i]))
+    );
+  });
 }
 
 function mapErrorResponse(
