@@ -969,7 +969,9 @@ keeps a per-handle session manager that:
      everything except the code name. The SDK re-mints and retries once only when the `401` states
      the code `invalid_bearer` or states no code at all (the code-less shape kept from step 4). It
      never retries any other `401`, `unauthorized` included, and it never reads or matches the
-     message text: `"invalid bearer"` under the code `unauthorized` is NOT a retry signal. **Release order (owner ruling 2026-12-21 09:26).** The issuer change
+     message text: `"invalid bearer"` under the code `unauthorized` is NOT a retry signal.
+
+     **Release order (owner ruling 2026-12-21 09:26).** The issuer change
      that emits `invalid_bearer`, the SDKs that build 4a and 4b, and the BFF (`api/`) re-pinned to
      that SDK ship together in ONE F2 release (one root release PR naming all three). No SDK with 4a
      is deployed against an issuer that does not yet emit `invalid_bearer`, so there is no window in
