@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-223 entries total — 168 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+224 entries total — 169 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-21 — SDK 4a/4b retry rules, permission words, me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0)](#2026-12-21--sdk-4a4b-retry-rules-permission-words-mesearch-built-go-0840-ts-0710-java-0670-web-admin-0320)
 - [2026-12-21 — Platform-token retry never resends a one-use secret; permission keys in plain words (plan items 5, 12; SPEC ahead of code)](#2026-12-21--platform-token-retry-never-resends-a-one-use-secret-permission-keys-in-plain-words-plan-items-5-12-spec-ahead-of-code)
 - [2026-12-16 — Java dudect gate: vary the base in both classes + A-vs-B subject, print the runner CPU (RCA)](#2026-12-16--java-dudect-gate-vary-the-base-in-both-classes--a-vs-b-subject-print-the-runner-cpu-rca)
 - [2026-12-16 — The quickstart's code is compiled by CI; its samples fixed (RCA); partner guide 9.1 second platform](#2026-12-16--the-quickstarts-code-is-compiled-by-ci-its-samples-fixed-rca-partner-guide-91-second-platform)
@@ -235,6 +236,10 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-21 — SDK 4a/4b retry rules, permission words, me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0)
+
+SDK rules 4a/4b, permission words and me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0; RULINGS 3). Rule 4a reads the STATED code (go keeps it in an unexported RealmError.statedCode, because Code maps both a code-less body and "unauthorized" to the same value). The rule 4b table is a production constant in each SDK's existing http file (go http.go, ts http.ts, java HttpTransport.java), citing SPEC.md:1019 (RULINGS 10). The origins refresh tests in all three languages expected a retry on 401 unauthorized, which contradicts SPEC.md:959; they now use invalid_bearer (spec wins). me.search returns the body as is (RULINGS 9, bare). The error-reference row for invalid_bearer is NOT written here: SPEC.md:1007 says it lands with the release (RULINGS 1).
 
 ## 2026-12-21 — Platform-token retry never resends a one-use secret; permission keys in plain words (plan items 5, 12; SPEC ahead of code)
 

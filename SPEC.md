@@ -946,7 +946,7 @@ keeps a per-handle session manager that:
    Without this a refused token is reused until its own pre-expiry
    window, up to ~4.5 min of `401`s (sdk DECISIONS 2026-12-14).
 
-   **Amended 2026-12-21 (plan `console-fixes-audit-v2` item 5; ADDED, NOT BUILT, UNRELEASED in go, ts and java).**
+   **Amended 2026-12-21 (plan `console-fixes-audit-v2` item 5; ADDED; BUILT 2026-12-21 in go 0.84.0, ts 0.71.0, java 0.67.0, UNRELEASED).**
    Step 4 as written above retries EVERY generic `401`, and the issuer's generic `401` is not only
    "your platform token is no good": `errUnauth` stamps the code `unauthorized` on 49
    different refusals (issuer `internal/httpapi/types.go:132`), among them `"invalid bearer"`
@@ -3388,7 +3388,7 @@ README). Three rules the cases pin:
    and java `RolePredicates.isRoleAssignableTo`, the three that carry the
    name and disabled guards as well.
 
-#### Permission words — the catalog in plain words (ts + web-admin; ADDED 2026-12-21, NOT BUILT, UNRELEASED)
+#### Permission words — the catalog in plain words (ts + web-admin; ADDED 2026-12-21, BUILT in ts 0.71.0 + web-admin 0.32.0, UNRELEASED)
 
 Plan `console-fixes-audit-v2` item 12. The console showed a role's permissions as the raw
 ADR-074 keys (`users:read, users:manage, invitations:read, …`); the owner asked what anyone does
@@ -4738,7 +4738,7 @@ Surface — symmetric across runtimes:
   paginated — server caps `limit` at 25 (default 10).
 
 - `me.search(q, opts?)` → `MeSearchResponse` (**`@realm-id/web-admin` `MeClient`; ADDED
-  2026-12-21, NOT BUILT; shape follows the issuer ADR amendment of 2026-12-21, ADR-048 § Amendment,
+  2026-12-21, BUILT in web-admin 0.32.0, UNRELEASED; shape follows the issuer ADR amendment of 2026-12-21, ADR-048 § Amendment,
   issuer commit `3dcc1ed9`).** Wraps `GET /me/search?q=…&limit=…`, the console's Cmd K search for
   any signed-in person, staff included; `admin.search` above stays staff only and unchanged. It
   returns only what the caller can open: platforms where the caller holds an active membership in the
