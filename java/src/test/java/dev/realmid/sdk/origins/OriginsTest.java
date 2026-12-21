@@ -163,9 +163,10 @@ class OriginsTest {
             int n = listCount.incrementAndGet();
             if (n == 1) {
                 // SPEC 4.0 step 4: a token refused under 5 s after its mint is not re-minted for.
+                // Rule 4a (SPEC.md:959): only invalid_bearer or a code-less 401 re-mints.
                 skewMs.addAndGet(6_000);
                 return FakeServer.Reply.json(401, Map.of(
-                        "error", Map.of("code", "unauthorized", "message", "stale")));
+                        "error", Map.of("code", "invalid_bearer", "message", "stale")));
             }
             return FakeServer.Reply.json(200, page(List.of(
                     Map.of("id", "o1", "domain", "app.acme.com", "entity_type", "tenant", "entity_id", "t1")

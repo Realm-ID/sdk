@@ -11,13 +11,13 @@ The shared cross-language contract lives in [`../SPEC.md`](../SPEC.md).
 <dependency>
   <groupId>dev.realmid</groupId>
   <artifactId>sdk</artifactId>
-  <version>0.66.0</version>
+  <version>0.67.0</version>
 </dependency>
 ```
 
 ```kotlin
 // Gradle (Kotlin DSL)
-implementation("dev.realmid:sdk:0.66.0")
+implementation("dev.realmid:sdk:0.67.0")
 ```
 
 ## Usage

@@ -203,12 +203,13 @@ public final class HttpTransport {
         // A per-call "authorization" header replaces the platform bearer; only a call that really
         // sent the cached platform token is re-minted for.
         boolean platformSent = bearer != null && ("Bearer " + bearer).equals(headers.get("authorization"));
-        if (!retried && platformSent && resp.statusCode() == 401 && isGenericUnauthorized(resp.body())) {
+        if (!retried && platformSent && resp.statusCode() == 401
+                && refusesPlatformBearer(resp.body()) && !neverResent(method, r.path)) {
             String next = tokens.remintAfterRefusal(bearer);
             if (next != null) {
                 if (logger.isLoggable(Level.WARNING)) {
                     logger.log(Level.WARNING,
-                            "realmid: platform token refused (401 unauthorized); re-minted, retrying once method={0} path={1}",
+                            "realmid: platform token refused (401 invalid_bearer or code-less); re-minted, retrying once method={0} path={1}",
                             method, r.path);
                 }
                 return exchange(r, next, true);
@@ -217,15 +218,65 @@ public final class HttpTransport {
         return resp;
     }
 
-    /** True for a 401 body that states the generic {@code unauthorized} code, or states none. */
-    private boolean isGenericUnauthorized(byte[] body) {
+    /**
+     * SPEC §4.0 rule 4b (SPEC.md:1019): the CLOSED list of issuer routes that carry a one-use secret
+     * and are sent exactly once whatever the 401 says. Matched on method and path, query ignored;
+     * {@code {...}} is one path segment. A path check of its own: {@code Request.noRetry()} gates
+     * only the EOF resend, not the 401 re-mint.
+     */
+    private static final String[][] NEVER_RESENT = {
+        {"POST", "/auth/login"},
+        {"POST", "/auth/token"},
+        {"POST", "/auth/token/partial"},
+        {"POST", "/auth/refresh"},
+        {"POST", "/auth/mfa/verify"},
+        {"POST", "/auth/mfa/recovery"},
+        {"POST", "/auth/otp/verify"},
+        {"POST", "/auth/password/reset"},
+        {"POST", "/auth/invitations/accept"},
+        {"POST", "/auth/passkeys/register/finish"},
+        {"POST", "/auth/device-authorizations/approve"},
+        {"PUT", "/me/password"},
+        {"POST", "/me/contacts/{contact_id}/proof/confirm"},
+        {"DELETE", "/auth/mfa"},
+        {"POST", "/tenants/{tenantId}/users/{uid}/mfa/confirm"},
+        {"POST", "/auth/device-authorizations/deny"},
+        {"POST", "/platforms/{id}/signing-keys/split/{kid}/handshake/complete"},
+        {"POST", "/platforms/{id}/signing-keys/split/downgrade"},
+    };
+
+    static boolean neverResent(String method, String path) {
+        if (path == null) return false;
+        int q = path.indexOf('?');
+        String p = q >= 0 ? path.substring(0, q) : path;
+        String[] got = p.replaceAll("^/+|/+$", "").split("/", -1);
+        for (String[] row : NEVER_RESENT) {
+            if (!row[0].equalsIgnoreCase(method)) continue;
+            String[] want = row[1].substring(1).split("/", -1);
+            if (want.length != got.length) continue;
+            boolean match = true;
+            for (int i = 0; i < want.length && match; i++) {
+                boolean ph = want[i].startsWith("{") && want[i].endsWith("}");
+                match = ph ? !got[i].isEmpty() : want[i].equals(got[i]);
+            }
+            if (match) return true;
+        }
+        return false;
+    }
+
+    /**
+     * SPEC §4.0 rule 4a: true for a 401 body that states the code {@code invalid_bearer}, or states no
+     * code at all. Any other stated code ({@code unauthorized} included) is false; the message text
+     * is never read.
+     */
+    private boolean refusesPlatformBearer(byte[] body) {
         if (body == null || body.length == 0) return true;
         try {
             JsonNode n = mapper.readTree(body);
             if (n == null || !n.isObject()) return true;
             JsonNode env = n.get("error");
             JsonNode c = env != null && env.isObject() ? env.get("code") : n.get("code");
-            return c == null || !c.isTextual() || "unauthorized".equals(c.asText());
+            return c == null || !c.isTextual() || c.asText().isEmpty() || "invalid_bearer".equals(c.asText());
         } catch (IOException e) {
             return true;
         }
