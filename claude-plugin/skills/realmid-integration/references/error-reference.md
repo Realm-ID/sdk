@@ -85,11 +85,9 @@ as `code`. HTTP status is in brackets.
 | `keyless_api_key` | [401] The api key is not bound to a bot user. | Re-provision the key. |
 | `refresh_invalid` | [401] The refresh token is expired, revoked, or was replayed. Terminal. | Send the user through sign-in again; retrying cannot help. |
 | `m2m_refresh_withdrawn` | [401] The session came from an api key or workload assertion and has no refresh token. | Mint again from the key or assertion; do not refresh. From the split-signing release (R79, `### Breaking`) this also covers a session started by a `user_api_key` sign-in. |
-| `bff_bearer_invalid` | [401] The platform bearer on an `/auth/*` call has a bad signature or audience, or its session is revoked. | Fetch a fresh platform token. |
-| `bff_bearer_expired` | [401] The platform bearer has expired. | Fetch a fresh platform token and retry. |
+| `invalid_bearer` | [401] The platform token sent as the `Authorization` bearer was refused: expired, not yet valid, bad signature or algorithm, unknown key, wrong audience, wrong issuer (on `/auth/*` a token for another realm answers `bff_bearer_realm_mismatch` instead), malformed, unknown realm, or its session revoked. The SDK raises it as code `unauthorized` with `details.server_code` = `invalid_bearer`. Issuers before v0.161.0 answered `bff_bearer_invalid` or `bff_bearer_expired` on `/auth/*` calls, and `unauthorized` elsewhere. | From go 0.84.0, ts 0.71.0 and java 0.67.0 the SDK mints a fresh platform token and resends once, except on calls that spend a one-use secret (sign-in, token refresh, MFA verify, recovery code, OTP verify, password reset, invitation accept; SPEC §4.0 rule 4b). Those are never resent: let the person try again, because the bearer is checked before the secret is used. Older SDKs do not retry this code. If it keeps failing, check the platform key is live and belongs to this realm. |
 | `bff_bearer_realm_mismatch` | [401] The platform bearer was issued for a different realm. | Use the bearer for the realm you are calling. |
 | `bff_bearer_invalid_tenant` | [401] The bearer's tenant is not this realm's admin tenant. | Use a platform token, not an org user's token. |
-| `bff_bearer_invalid_role` | [401] The bearer is not a platform-API or owner token for this realm. | Use the platform key's token. |
 | `x_user_token_invalid` | [401] `X-User-Token` has no subject. | Forward a token the issuer minted. |
 | `x_user_token_realm_mismatch` | [401] `X-User-Token` belongs to a different realm than the bearer. | Pair tokens from the same realm. |
 | `insufficient_scope` | [401] A revocation token was presented where it may not bulk-revoke sessions. | Use the user's access token. |
@@ -704,7 +702,7 @@ These fire from any HTTP-backed call.
 
 | Code            | When                                                                  | What to do                                                                                              |
 |-----------------|-----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| `unauthorized`  | Server returned 401. API key revoked, platform token tampered, etc.   | Re-check credentials. The SDK will not retry.                                                            |
+| `unauthorized`  | Server returned 401. API key revoked, platform token tampered, etc.   | Re-check credentials. The SDK retries once only when the server code is `invalid_bearer` or the 401 has no code (see `invalid_bearer`); otherwise it does not retry. |
 | `forbidden`     | Server returned 403. Role does not permit the operation.              | Surface a permission error. Check that the API key's role covers the call.                              |
 | `not_found`     | Server returned 404.                                                  | Treat as resource-not-present. Useful for `realm.tenants.get(unknownId)`.                                |
 | `conflict`      | Server returned 409. Optimistic-concurrency or unique-constraint violation. | Re-fetch and retry, or surface to user (e.g. duplicate tenant name).                                |

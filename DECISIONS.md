@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-225 entries total — 170 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+226 entries total — 171 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-22 — Error reference: invalid_bearer replaces bff_bearer_invalid/expired; invalid_role retired; unauthorized row amended (issuer v0.161.0)](#2026-12-22--error-reference-invalid_bearer-replaces-bff_bearer_invalidexpired-invalid_role-retired-unauthorized-row-amended-issuer-v01610)
 - [2026-12-21 — CI run 50815959610 red: java quickstart pinned 0.66.0 after the bump to 0.67.0](#2026-12-21--ci-run-50815959610-red-java-quickstart-pinned-0660-after-the-bump-to-0670)
 - [2026-12-21 — SDK 4a/4b retry rules, permission words, me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0)](#2026-12-21--sdk-4a4b-retry-rules-permission-words-mesearch-built-go-0840-ts-0710-java-0670-web-admin-0320)
 - [2026-12-21 — Platform-token retry never resends a one-use secret; permission keys in plain words (plan items 5, 12; SPEC ahead of code)](#2026-12-21--platform-token-retry-never-resends-a-one-use-secret-permission-keys-in-plain-words-plan-items-5-12-spec-ahead-of-code)
@@ -237,6 +238,16 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-22 — Error reference: invalid_bearer replaces bff_bearer_invalid/expired; invalid_role retired; unauthorized row amended (issuer v0.161.0)
+
+Issuer v0.161.0 answers a refused platform token with ONE code, `invalid_bearer`, on every gate (SPEC §4.0 rule 4a; owner ruling 2026-12-21). The error reference had two rows for the old `/auth/*` codes, `bff_bearer_invalid` and `bff_bearer_expired`; they are merged into one `invalid_bearer` row, written now because the issuer release is cut and a row earlier would have described a live issuer wrongly. The row states the SDK versions that re-mint and resend once (go 0.84.0, ts 0.71.0, java 0.67.0) and that rule 4b routes are never resent.
+
+The `bff_bearer_invalid_role` row is deleted: no issuer code emits it (SPEC §4.0 orders it retired in this release), so a partner searching for it could only be misled.
+
+The `unauthorized` row said "The SDK will not retry". That became false for current SDKs, which retry once when the server code is `invalid_bearer` or the 401 has no code. The row now says so and points at `invalid_bearer`. No new claim beyond SPEC §4.0 rules 4a/4b.
+
+The vendored plugin copy was refreshed with `claude-plugin/scripts/sync-references.py`. `mcp/src/generated/index.json` is gitignored and rebuilt by `make mcp-test` (passes, 37 tests), so nothing of it is committed. No CHANGELOG entry: docs-only, no SDK release.
 
 ## 2026-12-21 — CI run 50815959610 red: java quickstart pinned 0.66.0 after the bump to 0.67.0
 
