@@ -84,7 +84,7 @@ public record Session(
         @JsonProperty("recovery_codes_emailed") @JsonAlias("recoveryCodesEmailed") Boolean recoveryCodesEmailed,
         // SPEC 16.13 - the issuer's re-enrol signal (an orphaned passkey and no active one). false when absent.
         @JsonProperty("passkey_reenrol_suggested") @JsonAlias("passkeyReenrolSuggested") boolean passkeyReenrolSuggested,
-        // SPEC 18.3 - organizations this sign-in was refused by. Never null.
+        // SPEC 18.4 - organizations this sign-in was refused by. Never null.
         @JsonProperty("not_opened") @JsonAlias("notOpened") List<NotOpenedTenant> notOpened
 ) {
 
@@ -263,7 +263,7 @@ public record Session(
              */
             @JsonProperty("passkey_second_factor_only") @JsonAlias("passkeySecondFactorOnly")
             boolean passkeySecondFactorOnly,
-            /** SPEC 18.3: this session cannot open the org, which accepts only accounts of {@code directory}. */
+            /** SPEC 18.4: this session cannot open the org, which accepts only the company accounts {@code directory} names. */
             @JsonProperty("directory_sign_in_required") @JsonAlias("directorySignInRequired")
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
             boolean directorySignInRequired,
@@ -283,11 +283,12 @@ public record Session(
         }
     }
 
-    /** SPEC 18.3: what a marked organization accepts. */
+    /** SPEC 18.4: what a marked organization accepts. {@code provider} is null for any company account. */
     @JsonIgnoreProperties(ignoreUnknown = true)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record TenantDirectory(String provider, String domain) {}
 
-    /** SPEC 18.3: an organization a sign-in did not open. {@code provider} and {@code domain} may be null. */
+    /** SPEC 18.4: an organization a sign-in did not open. {@code provider} and {@code domain} may be null. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record NotOpenedTenant(

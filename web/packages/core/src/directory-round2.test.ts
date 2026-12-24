@@ -1,4 +1,4 @@
-// SPEC §18.3 and §18.2: reload, the switch endpoint, the second tab, and what an error may print.
+// SPEC §18.4 and §18.3: reload, the switch endpoint, the second tab, and what an error may print.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";

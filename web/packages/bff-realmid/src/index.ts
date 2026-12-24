@@ -55,9 +55,9 @@ interface RealmidLoginTenant {
   role?: string;
   display_name?: string;
   mfa_required?: boolean;
-  // SPEC §18.3: sent only for an organization this session cannot open.
+  // SPEC §18.4: sent only for an organization this session cannot open.
   directory_sign_in_required?: boolean;
-  directory?: { provider: string; domain: string };
+  directory?: { provider?: string; domain: string };
 }
 
 interface RealmidNotOpened {
@@ -88,7 +88,7 @@ interface RealmidMeMembership {
   display_name?: string;
   role?: string;
   directory_sign_in_required?: boolean;
-  directory?: { provider: string; domain: string };
+  directory?: { provider?: string; domain: string };
 }
 
 interface RealmidMeBody {
@@ -202,7 +202,7 @@ const adaptLogin: NonNullable<ResponseAdapters["login"]> = (raw, _ctx: AdapterCo
     expiresAt: body.expires_at,
     user,
     tenants,
-    // Never a refused organization (SPEC §18.3); none when every one is refused.
+    // Never a refused organization (SPEC §18.4); none when every one is refused.
     defaultTenantId: tenants.find((t) => !t.directorySignInRequired)?.id,
     realmId: body.realm_id,
     ...mapNotOpened(body.not_opened),

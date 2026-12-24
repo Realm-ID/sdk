@@ -1,8 +1,8 @@
 /**
- * Which directory opens an organization (SPEC §18), over `/tenants/{id}/sign-in`.
+ * Which company accounts open an organization, per domain (SPEC §18), over `/tenants/{id}/sign-in`.
  * Reached as `realm.tenants.signIn`. Every call acts as a person: use `realm.withUserToken(jwt)`.
  * Answers keep the wire's field names.
- * No server has these routes yet: a call answers `not_found` until an issuer that has them is released.
+ * No released server has these routes yet: a call answers `not_found` until an issuer that has them is released.
  */
 
 import type { LoginResponse } from "./auth.js";
@@ -15,26 +15,8 @@ export interface SignInActor {
   name?: string;
 }
 
-export interface SignInDirectory {
-  id: string;
-  provider: "microsoft" | "google";
-  /** The value the rule compares: Microsoft's directory ID, or Google's `hd`. */
-  directory_id: string;
-  domain: string;
-  added_at?: string;
-  /** Absent for the platform's side. */
-  added_by?: SignInActor;
-}
-
-export interface SignInOwnDirectory {
-  provider?: string;
-  directory_id?: string;
-  domain?: string;
-  /** Whether `addDirectory` would be accepted now, before the fresh code. */
-  can_add: boolean;
-  /** Only when `can_add` is false. The set of values may grow. */
-  reason?: string;
-}
+/** `company`: any company account (Google or Microsoft). */
+export type SignInAccounts = "company" | "google" | "microsoft";
 
 /** Active people, each in exactly one bucket. `-1` means "could not count", never "none". */
 export interface SignInMemberCounts {
@@ -46,45 +28,58 @@ export interface SignInMemberCounts {
   exceptions: number;
 }
 
-export interface SignInDomainCount {
+/** One domain the organization holds, with its choice (SPEC §18.1). */
+export interface SignInDomain {
   domain: string;
+  /** Proven or approved. */
   checked: boolean;
-  /** Whether the rule covers the domain. Absent while the rule is off. */
-  included?: boolean;
-  /** `-1` when unknown. */
-  people_only_here: number;
-  /** What `includeDomain` would do: only while the rule is on, for a checked domain not included. */
-  waiting?: SignInDomainWaiting;
+  /** Absent without a choice: nobody joins by the domain and nobody is bound by it. */
+  accounts?: SignInAccounts;
+  /** For `microsoft` only. */
+  directory_id?: string;
+  since?: string;
+  /** Which choice ended, only for a domain without one. */
+  ended?: { at: string; side: "organization" | "platform"; from: SignInAccounts };
+  /** The numbers are absent for the platform's side. `-1` means "could not count", never "none". */
+  people?: number;
+  ready?: number;
+  with_password?: number;
+  to_clear?: number;
+  people_only_here?: number;
 }
 
-/** The people a domain would bring under the rule. `-1` means "could not count", never "none". */
-export interface SignInDomainWaiting {
-  people: number;
-  ready: number;
-  with_password: number;
-  to_clear: number;
-  /** The caller is one of `people` and this session would no longer get in. Sent only when true. */
-  locks_you_out?: true;
-}
-
-/** The state the three directory routes answer (SPEC §18). Empty `items` means the rule is off. */
-export interface SignInDirectories {
-  items: SignInDirectory[];
-  /** Absent for the platform's side, as are `members` and `domains`. */
-  yours?: SignInOwnDirectory;
-  accepted_domains: string[];
+/** The state of an organization (SPEC §18.1). `members` is absent for the platform's side. */
+export interface SignInDomains {
+  /** The choices that can be made here; empty: not available yet. */
+  available: SignInAccounts[];
+  domains: SignInDomain[];
   members?: SignInMemberCounts;
-  domains?: SignInDomainCount[];
-  last_removed?: { at: string; side: "organization" | "platform" };
-  /** Sent only as `false`: the platform turned the rule off and the owner got no email. */
+  /** Sent only as `false`: the platform took a choice away and the owner got no email. */
   owner_notified?: boolean;
 }
 
-export interface SignInDirectoryRequest {
-  provider: "microsoft" | "google";
-  directoryId: string;
-  /** The further checked domains the page showed. The directory's own domain is always included. */
-  includeDomains?: string[];
+/** What a choice would do (SPEC §18.1). `-1` means "could not count", never "none". */
+export interface SignInPreview {
+  domain: string;
+  /** Absent for `none`, as are `ready`, `with_password` and `to_clear`. */
+  accounts?: SignInAccounts;
+  /** What the server looked up; hand it to `setDomain` as `directoryId`. */
+  directory_id?: string;
+  people: number;
+  ready?: number;
+  with_password?: number;
+  to_clear?: number;
+  /** People without an address in this domain who are ready now and would not be. */
+  shut_out_elsewhere: number;
+  /** The caller's session would no longer open the organization. Sent only when true. */
+  locks_you_out?: true;
+  reason?: "locks_you_out" | "sign_in_again";
+}
+
+export interface SignInChoice {
+  accounts: SignInAccounts;
+  /** For `microsoft`: the ID the preview showed. The server only compares it. */
+  directoryId?: string;
 }
 
 export interface SignInException {
@@ -96,7 +91,7 @@ export interface SignInException {
   other_ways: string[] | null;
 }
 
-/** An own person whose old sign-in may need clearing with `tenants.users.delinkContact`. */
+/** A person whose old sign-in may need clearing with `tenants.users.delinkContact`. */
 export interface SignInMemberToClear {
   user_id: string;
   name?: string;
@@ -109,9 +104,16 @@ export interface SignInMemberToClear {
 export interface SignInMemberOtherWay {
   user_id: string;
   name?: string;
-  why: "outside_address" | "not_included" | "unchecked_domain" | "no_address" | "exception";
-  /** For `not_included` and `unchecked_domain` only. */
+  why: "exception" | "no_choice" | "outside_address" | "no_address";
+  /** For `no_choice`. */
   domain?: string;
+}
+
+/** A person a choice would shut out elsewhere (`SignInPreview.shut_out_elsewhere`). */
+export interface SignInMemberShutOut {
+  user_id: string;
+  name?: string;
+  address: string;
 }
 
 export interface SignInMemberStanding {
@@ -122,20 +124,25 @@ export interface SignInMemberStanding {
   covered: boolean;
 }
 
-/** `cleared`, or `nothing_to_clear` with no `provider`. */
+/** `cleared`, or `nothing_to_clear` with no `providers`. */
 export interface SignInOwnerLinkCleared {
   status: "cleared" | "nothing_to_clear";
-  provider?: "microsoft" | "google";
+  providers?: ("microsoft" | "google")[];
   /** Sent only as `false`: the owner got no email. */
   owner_notified?: boolean;
 }
 
+/** Narrows a list of names to one domain. */
+export type SignInMembersOpts = PageOpts & { domain?: string };
+
 /**
- * No server has these routes yet (SPEC §18).
+ * Which company accounts open an organization, per domain (SPEC §18). No released server has these
+ * routes yet.
  *
- * Adding and removing a directory or an exception, including a domain, and clearing the owner's link, needs a signed-in person and a fresh second
- * factor: the first call answers `412 mfa_required` (`mfaChallenge()`); verify, take the new token
- * and send the same request again. The SDK does not run that loop.
+ * `setDomain` (except `company` for a domain without a choice), `removeChoice`, adding and removing
+ * an exception, and clearing the owner's link need a signed-in person and a fresh second factor: the
+ * first call answers `412 mfa_required` (`mfaChallenge()`); verify, take the new token and send the
+ * same request again. The SDK does not run that loop.
  */
 export class TenantSignInClient {
   constructor(private readonly http: HttpClient) {}
@@ -144,12 +151,16 @@ export class TenantSignInClient {
     return `/tenants/${encodeURIComponent(tenantId)}/sign-in/${rest}`;
   }
 
+  private domainPath(tenantId: string, domain: string): string {
+    return this.path(tenantId, `domains/${encodeURIComponent(domain)}`);
+  }
+
   /** One object: bare JSON, never under `{"data": …}`. */
   private one<T>(opts: RequestOptions): Promise<T> {
     return this.http.request<T>(opts);
   }
 
-  private pager<T>(path: string, query: Record<string, string>, opts?: PageOpts): Paginated<T> {
+  private pager<T>(path: string, query: Record<string, string | undefined>, opts?: PageOpts): Paginated<T> {
     return paginate<T>(async (po) => {
       const raw = await this.http.request<unknown>({
         method: "GET",
@@ -160,52 +171,50 @@ export class TenantSignInClient {
     });
   }
 
-  /** A state without `items` is a broken answer, never "the rule is off". */
-  private async state(opts: RequestOptions): Promise<SignInDirectories> {
-    const out = await this.one<SignInDirectories>(opts);
-    if (!Array.isArray(out?.items)) {
-      throw new RealmError({ code: "server_error", message: "sign-in directory answer without items" });
+  /** An answer without its lists is broken, never "nothing is chosen". */
+  private async state(opts: RequestOptions): Promise<SignInDomains> {
+    const out = await this.one<SignInDomains>(opts);
+    if (!Array.isArray(out?.available) || !Array.isArray(out.domains)) {
+      throw new RealmError({ code: "server_error", message: "sign-in domains answer without its lists" });
     }
     return out;
   }
 
-  directories(tenantId: string): Promise<SignInDirectories> {
-    return this.state({ method: "GET", path: this.path(tenantId, "directories") });
+  /** The organization's domains, their choices and the numbers. */
+  domains(tenantId: string): Promise<SignInDomains> {
+    return this.state({ method: "GET", path: this.path(tenantId, "domains") });
   }
 
-  /** Turns the rule on with the directory of the caller's own session. */
-  addDirectory(tenantId: string, req: SignInDirectoryRequest): Promise<SignInDirectories> {
+  /** What a choice would do, before the yes; `none`: the choice taken away, or the domain removed. */
+  async preview(tenantId: string, domain: string, accounts: SignInAccounts | "none"): Promise<SignInPreview> {
+    const out = await this.one<SignInPreview>({
+      method: "GET",
+      path: `${this.domainPath(tenantId, domain)}/preview`,
+      query: { accounts },
+    });
+    if (!out?.domain) {
+      throw new RealmError({ code: "server_error", message: "sign-in preview answer without a domain" });
+    }
+    return out;
+  }
+
+  /** Makes or changes the choice of a domain. */
+  setDomain(tenantId: string, domain: string, choice: SignInChoice): Promise<SignInDomains> {
     return this.state({
-      method: "POST",
-      path: this.path(tenantId, "directories"),
-      body: {
-        provider: req.provider,
-        directory_id: req.directoryId,
-        ...(req.includeDomains?.length ? { include_domains: req.includeDomains } : {}),
-      },
+      method: "PUT",
+      path: this.domainPath(tenantId, domain),
+      body: { accounts: choice.accounts, ...(choice.directoryId ? { directory_id: choice.directoryId } : {}) },
     });
   }
 
-  /**
-   * Brings one checked domain under the rule that is on (SPEC §18). `409 domain_not_includable`
-   * carries `details.domain` and `details.reason`.
-   */
-  includeDomain(tenantId: string, directoryId: string, domain: string): Promise<SignInDirectories> {
-    return this.state({
-      method: "POST",
-      path: this.path(tenantId, `directories/${encodeURIComponent(directoryId)}/domains`),
-      body: { domain },
-    });
-  }
-
-  /** Turns the rule off. `directoryId` is the item's `id`. */
-  removeDirectory(tenantId: string, directoryId: string): Promise<SignInDirectories> {
-    return this.state({ method: "DELETE", path: this.path(tenantId, `directories/${encodeURIComponent(directoryId)}`) });
+  /** Takes the choice of a domain away. The domain itself stays. */
+  removeChoice(tenantId: string, domain: string): Promise<SignInDomains> {
+    return this.state({ method: "DELETE", path: this.domainPath(tenantId, domain) });
   }
 
   /**
-   * The platform's way back for an owner whose directory itself is new (SPEC §18): clears the
-   * owner's old link after the platform turned the rule off. It names nobody. `409
+   * The platform's way back for an owner whose directory itself is new (SPEC §18.2): clears the
+   * owner's old link after the platform took the choice away. It names nobody. `409
    * owner_link_not_clearable` carries `details.reason`.
    */
   clearOwnerLink(tenantId: string): Promise<SignInOwnerLinkCleared> {
@@ -224,12 +233,22 @@ export class TenantSignInClient {
     return this.one({ method: "DELETE", path: this.path(tenantId, `exceptions/${encodeURIComponent(userId)}`) });
   }
 
-  membersToClear(tenantId: string, opts?: PageOpts): Paginated<SignInMemberToClear> {
-    return this.pager(this.path(tenantId, "directory-members"), { show: "to_clear" }, opts);
+  membersToClear(tenantId: string, opts?: SignInMembersOpts): Paginated<SignInMemberToClear> {
+    return this.pager(this.path(tenantId, "directory-members"), { show: "to_clear", domain: opts?.domain }, opts);
   }
 
-  membersWithOtherWays(tenantId: string, opts?: PageOpts): Paginated<SignInMemberOtherWay> {
-    return this.pager(this.path(tenantId, "directory-members"), { show: "other_ways" }, opts);
+  membersWithOtherWays(tenantId: string, opts?: SignInMembersOpts): Paginated<SignInMemberOtherWay> {
+    return this.pager(this.path(tenantId, "directory-members"), { show: "other_ways", domain: opts?.domain }, opts);
+  }
+
+  /** The people behind `SignInPreview.shut_out_elsewhere`: `domain` and `accounts` are the preview's. */
+  membersShutOut(
+    tenantId: string,
+    domain: string,
+    accounts: SignInAccounts | "none",
+    opts?: PageOpts,
+  ): Paginated<SignInMemberShutOut> {
+    return this.pager(this.path(tenantId, "directory-members"), { show: "shut_out", domain, accounts }, opts);
   }
 
   /** Where one person stands; `undefined` when the answer holds no item. */
@@ -239,13 +258,13 @@ export class TenantSignInClient {
   }
 }
 
-/** The directory a marked organization accepts. */
+/** The company accounts a marked organization accepts. `provider` is absent for any company account. */
 export interface TenantDirectory {
-  provider: string;
+  provider?: string;
   domain: string;
 }
 
-/** An organization a sign-in did not open (SPEC §18.3). */
+/** An organization a sign-in did not open (SPEC §18.4). */
 export interface NotOpenedTenant {
   tenantId: string;
   displayName?: string;
@@ -256,7 +275,7 @@ export interface NotOpenedTenant {
 }
 
 /**
- * `403 directory_sign_in_required` (SPEC §18.2). The session is not ended: take the organization
+ * `403 directory_sign_in_required` (SPEC §18.3). The session is not ended: take the organization
  * off it and offer the others.
  */
 export class DirectorySignInRequiredError extends RealmError {
@@ -277,6 +296,7 @@ export class DirectorySignInRequiredError extends RealmError {
     return typeof v === "string" ? v : "";
   }
   get tenantId(): string { return this.str("tenant_id"); }
-  get provider(): string { return this.str("provider"); }
+  /** `undefined`: a Google or a Microsoft company account of `domain` will both do. */
+  get provider(): string | undefined { return this.str("provider") || undefined; }
   get domain(): string { return this.str("domain"); }
 }

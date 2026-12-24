@@ -59,8 +59,8 @@ export type ErrorCode =
   // BFF-only (SPEC §3.1 amendment 2026-12-03, owner ruling A): the passkey enrol-options route answers 400
   // `tenant_mismatch` when the `tenant_id` sent is not the session's org. The issuer never sends it.
   | "tenant_mismatch"
-  // SPEC §18.2: the organization accepts only accounts of its own directory. The session is
-  // kept; `details` carries `tenant_id`, `provider` and `domain`.
+  // SPEC §18.3: the organization accepts only company accounts for this address. The session is
+  // kept; `details` carries `tenant_id`, `domain` and, for Google or Microsoft only, `provider`.
   | "directory_sign_in_required"
   // A "may arrive" literal (SPEC §3.3): typed so `e.code === "mfa_too_many_fails"` compiles without a cast, but
   // NOT registered in KNOWN_ERROR_CODES. On the MFA routes (`classifyKeepingServerCode`) it arrives on `code`;
@@ -157,7 +157,7 @@ export function classifyHttpStatus(status: number, body?: unknown): ErrorCode {
   for (const path of DEFAULT_CODE_PATHS) {
     const wire = pluckPath(body, path);
     if (typeof wire === "string" && (PASSKEY_CODES as readonly string[]).includes(wire)) return wire as ErrorCode;
-    // Likewise `directory_sign_in_required` (SPEC §18.2): as `forbidden` no screen could offer the other sign-in.
+    // Likewise `directory_sign_in_required` (SPEC §18.3): as `forbidden` no screen could offer the other sign-in.
     if (wire === "directory_sign_in_required") return wire;
   }
   // A backend on an SDK that does not know the code sends it as `server_code` beside a 403 `forbidden`.

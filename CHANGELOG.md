@@ -4,13 +4,16 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
-## Unreleased: an organization names its directory (SPEC §18; no issuer with these routes is released yet)
+## Unreleased: a sign-in choice per domain (SPEC §18; no released issuer has these routes yet)
 
-- Added (go, ts, java; web-admin by inheritance): `tenants.signIn` — directory, exceptions, the people who can still sign in another way, `includeDomain` for a further checked domain, `clearOwnerLink` for the platform.
-- Added: `directory_sign_in_required` as a typed error; the codes `directory_not_available`, `directory_changed`, `directory_already_named`, `admin_organization`, `directory_not_found`, `directory_address_restricted`, `owner_link_not_clearable`, `domain_not_includable`, `domain_required`.
+- Added (go, ts, java; web-admin by inheritance): `tenants.signIn`: the organization's domains with their choice (`domains`), `preview`, `setDomain`, `removeChoice`; also exceptions, the lists of names and `clearOwnerLink`, which have no server route yet.
+- Added: `directory_sign_in_required` as a typed error, with `provider` absent when any company account of the domain will do; the codes `directory_not_available`, `directory_lookup_failed`, `invalid_accounts`, `sign_in_choice_set`, `admin_organization`, `invalid_show`, `request_changed`, `directory_address_restricted`, `owner_link_not_clearable`, `joins_by_domain`.
 - Added: sign-in answers carry a mark on an organization the session cannot open, and `not_opened`; the middlewares and `web-bff-realmid` pass them on in snake_case.
+- Added: an invitation answers `joins_by_domain` and `domain` for a role that waits.
+- Added (web-admin): `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; a grant may carry `proven_elsewhere` and `owner_notified`.
+- **Removed (ts, web-admin):** `self_asserted` is no longer in `SSO_DOMAIN_METHODS`.
 - Changed (`@realm-id/web`): a 403 `directory_sign_in_required` keeps its own code instead of `forbidden`.
-- Source level: the Java enum `ErrorCode` and the TS union `ErrorCode` have new constants (an exhaustive switch without a default stops compiling); Go `Session` and `TenantRef` and the Java records `Session` and `Session.TenantRef` have new fields (unkeyed Go literals and Java record patterns change).
+- Source level: the Java enum `ErrorCode` and the TS union `ErrorCode` have new constants (an exhaustive switch without a default stops compiling); Go `Session`, `TenantRef` and `Invitation` and the Java records `Session`, `Session.TenantRef` and `Invitation` have new fields (unkeyed Go literals and Java record patterns change).
 - Changed (`@realm-id/web`): the Firebase app is named per project, app and `authDomain`.
 - Fixed (`@realm-id/web`): after a Firebase sign-in through one project, a sign-in for another project in the same page ran in the first one.
 

@@ -224,6 +224,7 @@ export type {
   SSODomainInstructions,
   SSODomainClaimResult,
   SSODomainVerifyResult,
+  SSODomainAnswer,
 } from "./sso-domains.js";
 
 export {

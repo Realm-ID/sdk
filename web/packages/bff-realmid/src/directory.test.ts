@@ -1,4 +1,4 @@
-// SPEC §18.3: the preset rebuilds tenant entries, so it must carry the marks.
+// SPEC §18.4: the preset rebuilds tenant entries, so it must carry the marks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRealm } from "@realm-id/web";
@@ -62,4 +62,11 @@ test("SPEC18_marks: notOpened reaches the caller of login()", async () => {
   const out = await realm.login({ method: "google", providerToken: "x" });
   assert.deepEqual(out.notOpened, [{ tenantId: "t3", displayName: "Initech", code: "contact_admin_required" }]);
   realm.close();
+});
+
+test("SPEC18_marks: a mark for any company account keeps its provider absent", () => {
+  const directory = { domain: "globex.example" };
+  const out = realmidBffAdapters.me!({ user_id: "u1", memberships: [{ tenant_id: "t1", directory_sign_in_required: true, directory }] }, ctx);
+  const got: { provider?: string; domain: string } | undefined = out.tenants[0]!.directory;
+  assert.deepEqual(got, directory);
 });

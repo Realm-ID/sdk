@@ -226,13 +226,14 @@ export type {
 export { TenantSignInClient, DirectorySignInRequiredError } from "./sign-in-directory.js";
 export type {
   SignInActor,
-  SignInDirectory,
-  SignInOwnDirectory,
+  SignInAccounts,
   SignInMemberCounts,
-  SignInDomainCount,
-  SignInDomainWaiting,
-  SignInDirectories,
-  SignInDirectoryRequest,
+  SignInDomain,
+  SignInDomains,
+  SignInPreview,
+  SignInChoice,
+  SignInMembersOpts,
+  SignInMemberShutOut,
   SignInException,
   SignInMemberToClear,
   SignInMemberOtherWay,
@@ -388,6 +389,7 @@ export type {
   SSODomainInstructions,
   SSODomainClaimResult,
   SSODomainVerifyResult,
+  SSODomainAnswer,
 } from "./sso-domains.js";
 
 // ADR-092 D5 membership self-service — the error CODE taxonomy. The codes are

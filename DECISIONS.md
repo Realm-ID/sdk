@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-231 entries total — 176 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+232 entries total — 177 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-24 — A sign-in choice per domain: SDK calls (SPEC §18)](#2026-12-24--a-sign-in-choice-per-domain-sdk-calls-spec-18)
 - [2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)](#2026-12-24--an-organization-names-its-directory-sdk-calls-strict-bare-answers-snakecase-marks-firebase-app-per-project-rca)
 - [2026-12-24 — web 0.16.1: the one session bearer follows the tenant across tabs](#2026-12-24--web-0161-the-one-session-bearer-follows-the-tenant-across-tabs)
 - [2026-12-23 — Error reference: rows for the four workload-link codes](#2026-12-23--error-reference-rows-for-the-four-workload-link-codes)
@@ -243,6 +244,17 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-24 — A sign-in choice per domain: SDK calls (SPEC §18)
+
+**What and why.** SPEC §18. An organization has one choice per domain (none, any company account, Google, Microsoft) instead of naming directories. This replaces the calls of the entry "An organization names its directory", which were never published, so they are removed without deprecation.
+
+- Calls: `domains`, `preview`, `setDomain`, `removeChoice`. Exceptions, the lists of names and `clearOwnerLink` are kept although no server route exists yet.
+- `provider` is optional in the refusal and the mark: absent means a Google or a Microsoft company account of the domain.
+- Per-domain numbers are optional in all three languages, because absent (the platform's side) is not zero.
+- An answer without `available` or `domains`, or a preview without `domain`, is an error and never "nothing is chosen".
+- `self_asserted` left `SSO_DOMAIN_METHODS`; `approve` and `reject` take `requestedAt` as an added optional argument, so existing calls compile unchanged.
+- The name `directory` stays in wire names (`directory_sign_in_required`, `directory_id`), and in the SDK names that mirror them.
 
 ## 2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)
 

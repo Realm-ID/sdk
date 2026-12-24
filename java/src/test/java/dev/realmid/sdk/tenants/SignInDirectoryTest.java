@@ -1,6 +1,5 @@
 package dev.realmid.sdk.tenants;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import dev.realmid.sdk.ErrorCode;
 import dev.realmid.sdk.FakeServer;
 import dev.realmid.sdk.Realm;
@@ -25,14 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** SPEC 18: an organization names its directory. */
+/** SPEC 18: an organization chooses, per domain, which company accounts open it. */
 class SignInDirectoryTest {
     private static final String STATE = """
-            {"items":[{"id":"d1","provider":"microsoft","directory_id":"7f3c","domain":"globex.example",
-              "added_at":"2027-01-03T10:00:00Z","added_by":{"id":"u1","name":"Priya Shah"}}],
-             "yours":{"can_add":false,"reason":"already_named"},"accepted_domains":[],
-             "members":{"ready":9,"other_account":3,"not_known":-1,"outside_address":4,"no_address":1,"exceptions":1},
-             "domains":[{"domain":"de.globex.example","checked":false,"people_only_here":3}]}""";
+            {"available":["company","google","microsoft"],"domains":[
+              {"domain":"globex.example","checked":true,"accounts":"microsoft","directory_id":"7f3c","since":"x",
+               "people":15,"ready":-1,"with_password":3,"to_clear":1,"people_only_here":15},
+              {"domain":"de.globex.example","checked":true,"ended":{"at":"x","side":"platform","from":"google"}},
+              {"domain":"fr.globex.example","checked":false}],
+             "members":{"ready":9,"other_account":3,"not_known":-1,"outside_address":22,"no_address":1,"exceptions":1}}""";
 
     private FakeServer fs;
     private Realm realm;
@@ -58,11 +58,98 @@ class SignInDirectoryTest {
         return new FakeServer.Reply(status, json.getBytes(StandardCharsets.UTF_8), "application/json");
     }
 
+    private final List<String> seen = new ArrayList<>();
+    private int status = 200;
+    private String answer = STATE;
+
+    /** Notes "METHOD path?query body" of every request and answers {@code status} with {@code answer}. */
+    private void record(String... routes) {
+        for (String route : routes) {
+            fs.on(route, (ex, b) -> {
+                String q = ex.getRequestURI().getRawQuery();
+                String body = new String(b, StandardCharsets.UTF_8);
+                seen.add(ex.getRequestMethod() + " " + ex.getRequestURI().getRawPath() + (q == null ? "" : "?" + q)
+                        + (body.isEmpty() ? "" : " " + body));
+                return raw(status, answer);
+            });
+        }
+    }
+
     @Test
-    void aStateWithoutItemsIsAnErrorNeverRuleOff() {
-        fs.on("GET /tenants/t1/sign-in/directories", (ex, b) -> raw(200, "{\"data\":" + STATE + "}"));
-        RealmException e = assertThrows(RealmException.class, () -> realm.tenants().signIn().directories("t1"));
-        assertEquals(ErrorCode.SERVER_ERROR, e.getCode());
+    void theFourCallsTheirPathsAndBodies() {
+        String one = "/tenants/t1/sign-in/domains/globex.example";
+        record("GET /tenants/t1/sign-in/domains", "PUT " + one, "DELETE " + one);
+        TenantSignInClient s = realm.tenants().signIn();
+        SignInDomains got = s.domains("t1");
+        SignInDomains.Domain d = got.domains().get(0);
+        assertEquals("microsoft", d.accounts());
+        assertEquals("7f3c", d.directoryId());
+        assertEquals(-1, d.ready());
+        assertEquals(15, d.people());
+        assertNull(got.domains().get(1).accounts());
+        assertNull(got.domains().get(1).people());
+        assertEquals(new SignInDomains.Ended("x", "platform", "google"), got.domains().get(1).ended());
+        assertEquals(-1, got.members().notKnown());
+        assertNull(got.ownerNotified());
+        s.setDomain("t1", "globex.example", "google");
+        s.setDomain("t1", "globex.example", "microsoft", "7f3c");
+        answer = "{\"available\":[],\"domains\":[],\"owner_notified\":false}";
+        SignInDomains removed = s.removeChoice("t1", "globex.example");
+        assertNull(removed.members());
+        assertEquals(Boolean.FALSE, removed.ownerNotified());
+        assertEquals(List.of("GET /tenants/t1/sign-in/domains",
+                "PUT " + one + " {\"accounts\":\"google\"}",
+                "PUT " + one + " {\"accounts\":\"microsoft\",\"directory_id\":\"7f3c\"}",
+                "DELETE " + one), seen);
+        status = 409;
+        answer = "{\"error\":{\"code\":\"directory_not_available\",\"message\":\"m\",\"reason\":\"directory_moved\"}}";
+        RealmException e = assertThrows(RealmException.class,
+                () -> s.setDomain("t1", "globex.example", "microsoft", "old"));
+        assertEquals(ErrorCode.DIRECTORY_NOT_AVAILABLE, e.getCode());
+        assertEquals("directory_moved", e.getDetails().get("reason"));
+    }
+
+    @Test
+    void anAnswerThatIsWrappedOrLacksAListIsAnError() {
+        record("GET /tenants/t1/sign-in/domains", "GET /tenants/t1/sign-in/domains/globex.example/preview");
+        for (String wire : List.of("{\"data\":" + STATE + "}", "{\"domains\":[]}", "{\"available\":[]}")) {
+            answer = wire;
+            RealmException e = assertThrows(RealmException.class, () -> realm.tenants().signIn().domains("t1"));
+            assertEquals(ErrorCode.SERVER_ERROR, e.getCode());
+            e = assertThrows(RealmException.class,
+                    () -> realm.tenants().signIn().preview("t1", "globex.example", "google"));
+            assertEquals(ErrorCode.SERVER_ERROR, e.getCode());
+        }
+    }
+
+    @Test
+    void thePreviewWithAChoiceAndWithNone() {
+        String path = "/tenants/t1/sign-in/domains/globex.example/preview";
+        record("GET " + path);
+        answer = "{\"domain\":\"globex.example\",\"accounts\":\"microsoft\",\"directory_id\":\"91ab\",\"people\":15,"
+                + "\"ready\":3,\"with_password\":12,\"to_clear\":-1,\"shut_out_elsewhere\":-1,\"locks_you_out\":true,"
+                + "\"reason\":\"locks_you_out\"}";
+        SignInPreview p = realm.tenants().signIn().preview("t1", "globex.example", "microsoft");
+        assertEquals(new SignInPreview("globex.example", "microsoft", "91ab", 15, 3, 12, -1, -1, true,
+                "locks_you_out"), p);
+        answer = "{\"domain\":\"globex.example\",\"people\":15,\"shut_out_elsewhere\":15}";
+        SignInPreview none = realm.tenants().signIn().preview("t1", "globex.example", "none");
+        assertNull(none.ready());
+        assertNull(none.withPassword());
+        assertNull(none.toClear());
+        assertFalse(none.locksYouOut());
+        assertEquals(15, none.shutOutElsewhere());
+        assertEquals(List.of("GET " + path + "?accounts=microsoft", "GET " + path + "?accounts=none"), seen);
+    }
+
+    @Test
+    void anInvitationOfARoleThatWaits() {
+        fs.on("POST /tenants/t1/invitations", (ex, b) -> raw(200, "{\"id\":\"u1\",\"identifier\":\"dana@globex.example\","
+                + "\"status\":\"pending\",\"expires_at\":0,\"joins_by_domain\":true,\"domain\":\"globex.example\"}"));
+        Invitation got = realm.tenants().invitations().create("t1", InvitationCreate.of("dana@globex.example"));
+        assertTrue(got.joinsByDomain());
+        assertEquals("globex.example", got.domain());
+        assertEquals(0L, got.expiresAt());
     }
 
     private static final String REFUSAL =
@@ -107,100 +194,23 @@ class SignInDirectoryTest {
     }
 
     @Test
-    void includesACheckedDomainAndKeepsMinusOne() throws IOException {
-        List<String> bodies = new ArrayList<>();
-        String state = """
-                {"items":[],"accepted_domains":[],"domains":[
-                  {"domain":"de.globex.example","checked":true,"included":false,"people_only_here":15,
-                   "waiting":{"people":-1,"ready":-1,"with_password":-1,"to_clear":-1,"locks_you_out":true}},
-                  {"domain":"fr.globex.example","checked":false,"people_only_here":3}]}""";
-        fs.on("POST /tenants/t1/sign-in/directories/d1/domains", (ex, b) -> {
-            bodies.add(new String(b, StandardCharsets.UTF_8));
-            return raw(200, state);
-        });
-        fs.on("POST /tenants/t1/sign-in/directories", (ex, b) -> {
-            bodies.add(new String(b, StandardCharsets.UTF_8));
-            return raw(200, state);
-        });
-        TenantSignInClient s = realm.tenants().signIn();
-        SignInDirectories got = s.includeDomain("t1", "d1", "de.globex.example");
-        assertEquals("de.globex.example", FakeServer.M.readTree(bodies.get(0)).get("domain").asText());
-        assertEquals(Boolean.FALSE, got.domains().get(0).included());
-        SignInDirectories.Waiting w = got.domains().get(0).waiting();
-        assertEquals(List.of(-1, -1, -1, -1), List.of(w.people(), w.ready(), w.withPassword(), w.toClear()));
-        assertTrue(w.locksYouOut());
-        assertNull(got.domains().get(1).included());
-        assertNull(got.domains().get(1).waiting());
-        s.addDirectory("t1", "microsoft", "7f3c", List.of());
-        assertNull(FakeServer.M.readTree(bodies.get(1)).get("include_domains"));
-        s.addDirectory("t1", "microsoft", "7f3c", List.of("de.globex.example"));
-        assertEquals("de.globex.example", FakeServer.M.readTree(bodies.get(2)).get("include_domains").get(0).asText());
-        fs.on("POST /tenants/t1/sign-in/directories/d1/domains", (ex, b) -> raw(409,
-                "{\"error\":{\"code\":\"domain_not_includable\",\"message\":\"m\",\"domain\":\"de.globex.example\",\"reason\":\"rule_is_off\"}}"));
-        RealmException e = assertThrows(RealmException.class, () -> s.includeDomain("t1", "d1", "de.globex.example"));
-        assertEquals("domain_not_includable", e.getCode().wire());
-        assertEquals("de.globex.example", e.getDetails().get("domain"));
-        assertEquals("rule_is_off", e.getDetails().get("reason"));
-        for (String code : List.of("domain_not_includable", "domain_required", "directory_not_found")) {
-            assertEquals(code, ErrorCode.fromWire(code).wire());
-        }
-    }
-
-    @Test
     void platformClearsTheOwnersOldLink() {
-        String[] answer = {"{\"status\":\"cleared\",\"provider\":\"microsoft\",\"owner_notified\":false}"};
-        int[] status = {200};
-        fs.on("POST /tenants/t1/sign-in/owner-link/clear", (ex, b) -> raw(status[0], answer[0]));
+        record("POST /tenants/t1/sign-in/owner-link/clear");
+        answer = "{\"status\":\"cleared\",\"providers\":[\"microsoft\"],\"owner_notified\":false}";
         SignInOwnerLinkCleared done = realm.tenants().signIn().clearOwnerLink("t1");
         assertEquals("cleared", done.status());
-        assertEquals("microsoft", done.provider());
+        assertEquals(List.of("microsoft"), done.providers());
         assertEquals(Boolean.FALSE, done.ownerNotified());
-        answer[0] = "{\"status\":\"nothing_to_clear\"}";
+        answer = "{\"status\":\"nothing_to_clear\"}";
         SignInOwnerLinkCleared none = realm.tenants().signIn().clearOwnerLink("t1");
         assertEquals("nothing_to_clear", none.status());
-        assertNull(none.provider());
+        assertNull(none.providers());
         assertNull(none.ownerNotified());
-        status[0] = 409;
-        answer[0] = "{\"error\":{\"code\":\"owner_link_not_clearable\",\"message\":\"m\",\"reason\":\"rule_is_on\"}}";
+        status = 409;
+        answer = "{\"error\":{\"code\":\"owner_link_not_clearable\",\"message\":\"m\",\"reason\":\"rule_is_on\"}}";
         RealmException e = assertThrows(RealmException.class, () -> realm.tenants().signIn().clearOwnerLink("t1"));
-        assertEquals("owner_link_not_clearable", e.getCode().wire());
+        assertEquals(ErrorCode.OWNER_LINK_NOT_CLEARABLE, e.getCode());
         assertEquals("rule_is_on", e.getDetails().get("reason"));
-    }
-
-    @Test
-    void directoriesKeepMinusOne() {
-        for (String wire : List.of(STATE)) {
-            fs.on("GET /tenants/t1/sign-in/directories", (ex, b) -> raw(200, wire));
-            SignInDirectories s = realm.tenants().signIn().directories("t1");
-            assertEquals("7f3c", s.items().get(0).directoryId());
-            assertEquals("Priya Shah", s.items().get(0).addedBy().name());
-            assertEquals(-1, s.members().notKnown());
-            assertEquals("already_named", s.yours().reason());
-            assertEquals(3, s.domains().get(0).peopleOnlyHere());
-            assertNull(s.ownerNotified());
-        }
-    }
-
-    @Test
-    void addAndRemoveDirectoryAndThePlatformSide() throws IOException {
-        List<String> bodies = new ArrayList<>();
-        fs.on("POST /tenants/t1/sign-in/directories", (ex, b) -> {
-            bodies.add(new String(b, StandardCharsets.UTF_8));
-            return raw(200, STATE);
-        });
-        fs.on("DELETE /tenants/t1/sign-in/directories/d1", (ex, b) -> raw(200,
-                "{\"items\":[],\"accepted_domains\":[],\"last_removed\":{\"at\":\"x\",\"side\":\"platform\"},\"owner_notified\":false}"));
-        realm.tenants().signIn().addDirectory("t1", "microsoft", "7f3c");
-        JsonNode sent = FakeServer.M.readTree(bodies.get(0));
-        assertEquals("microsoft", sent.get("provider").asText());
-        assertEquals("7f3c", sent.get("directory_id").asText());
-        SignInDirectories s = realm.tenants().signIn().removeDirectory("t1", "d1");
-        // absent for the platform's side, never zero
-        assertNull(s.members());
-        assertNull(s.yours());
-        assertNull(s.domains());
-        assertEquals(Boolean.FALSE, s.ownerNotified());
-        assertEquals("platform", s.lastRemoved().side());
     }
 
     @Test
@@ -214,10 +224,12 @@ class SignInDirectoryTest {
         fs.on("GET /tenants/t1/sign-in/directory-members", (ex, b) -> {
             String q = ex.getRequestURI().getRawQuery();
             queries.add(q);
-            if (q.contains("show=to_clear")) return raw(200, "{\"items\":[{\"user_id\":\"u1\",\"contact_id\":\"c1\",\"account\":\"not_known\"}],\"next_cursor\":null}");
-            if (q.contains("show=other_ways")) return raw(200, "{\"items\":[{\"user_id\":\"u4\",\"why\":\"unchecked_domain\",\"domain\":\"de.globex.example\"}],\"next_cursor\":null}");
-            if (q.contains("user_id=u1")) return raw(200, "{\"items\":[{\"user_id\":\"u1\",\"standing\":\"other_account\",\"covered\":true}],\"next_cursor\":null}");
-            return raw(200, "{\"items\":[],\"next_cursor\":null}");
+            String item = "";
+            if (q.contains("show=to_clear")) item = "{\"user_id\":\"u1\",\"contact_id\":\"c1\",\"account\":\"not_known\"}";
+            else if (q.contains("show=other_ways")) item = "{\"user_id\":\"u4\",\"why\":\"no_choice\",\"domain\":\"de.globex.example\"}";
+            else if (q.contains("show=shut_out")) item = "{\"user_id\":\"u5\",\"address\":\"dana@de.globex.example\"}";
+            else if (q.contains("user_id=u1")) item = "{\"user_id\":\"u1\",\"standing\":\"other_account\",\"covered\":true}";
+            return raw(200, "{\"items\":[" + item + "],\"next_cursor\":null}");
         });
         TenantSignInClient s = realm.tenants().signIn();
         List<SignInExemption> all = s.exceptions("t1").stream().toList();
@@ -226,39 +238,62 @@ class SignInDirectoryTest {
         assertEquals(List.of(), s.addException("t1", "u2").otherWays());
         assertEquals("removed", s.removeException("t1", "u2").status());
         assertEquals("c1", s.membersToClear("t1").stream().toList().get(0).contactId());
-        assertEquals("de.globex.example", s.membersWithOtherWays("t1").stream().toList().get(0).domain());
+        s.membersToClear("t1", "de.globex.example").stream().toList();
+        assertEquals("no_choice", s.membersWithOtherWays("t1").stream().toList().get(0).why());
+        assertEquals("dana@de.globex.example",
+                s.membersShutOut("t1", "globex.example", "none").stream().toList().get(0).address());
         assertTrue(s.member("t1", "u1").orElseThrow().covered());
         assertTrue(s.member("t1", "u9").isEmpty());
+        assertEquals(List.of("show=to_clear", "show=to_clear&domain=de.globex.example", "show=other_ways",
+                "show=shut_out&domain=globex.example&accounts=none", "user_id=u1", "user_id=u9"),
+                queries.stream().map(q -> q.replaceAll("&limit=\\d+", "")).toList());
     }
 
     @Test
-    void refusalIsTypedWithItsFields() {
-        fs.on("GET /tenants/t1/sign-in/directories", (ex, b) -> raw(403,
-                "{\"error\":{\"code\":\"directory_sign_in_required\",\"message\":\"m\",\"tenant_id\":\"t1\",\"provider\":\"microsoft\",\"domain\":\"globex.example\"}}"));
-        DirectorySignInRequiredException e = assertThrows(DirectorySignInRequiredException.class,
-                () -> realm.tenants().signIn().directories("t1"));
-        assertEquals("t1", e.tenantId());
-        assertEquals("microsoft", e.provider());
-        assertEquals("globex.example", e.domain());
-        assertEquals(ErrorCode.DIRECTORY_SIGN_IN_REQUIRED, e.getCode());
-        assertTrue(RealmException.directoryTyped(e.getCode(), "m", 403, e.getDetails())
-                instanceof DirectorySignInRequiredException);
-        for (String code : List.of("directory_sign_in_required", "directory_not_available", "directory_changed",
-                "directory_already_named", "admin_organization", "directory_not_found", "directory_address_restricted")) {
-            assertEquals(code, ErrorCode.fromWire(code).wire());
+    void refusalIsTypedWithItsFieldsAndAnAbsentProviderIsNull() {
+        for (String provider : new String[] {"microsoft", null}) {
+            fs.on("GET /tenants/t1/sign-in/domains", (ex, b) -> raw(403,
+                    "{\"error\":{\"code\":\"directory_sign_in_required\",\"message\":\"m\",\"tenant_id\":\"t1\","
+                    + (provider == null ? "" : "\"provider\":\"" + provider + "\",")
+                    + "\"domain\":\"globex.example\"}}"));
+            DirectorySignInRequiredException e = assertThrows(DirectorySignInRequiredException.class,
+                    () -> realm.tenants().signIn().domains("t1"));
+            assertEquals("t1", e.tenantId());
+            assertEquals(provider, e.provider());
+            assertEquals("globex.example", e.domain());
+            assertEquals(ErrorCode.DIRECTORY_SIGN_IN_REQUIRED, e.getCode());
+            assertTrue(RealmException.directoryTyped(e.getCode(), "m", 403, e.getDetails())
+                    instanceof DirectorySignInRequiredException);
         }
     }
 
     @Test
-    void marksAndNotOpenedDecode() throws IOException {
+    void theCodesAreRegisteredAndTheDroppedOnesAreNot() {
+        for (String code : List.of("directory_sign_in_required", "directory_not_available", "directory_lookup_failed",
+                "invalid_accounts", "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed",
+                "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain")) {
+            assertEquals(code, ErrorCode.fromWire(code).wire());
+        }
+        for (String code : List.of("directory_changed", "directory_already_named", "directory_not_found",
+                "domain_not_includable", "domain_required")) {
+            assertNull(ErrorCode.fromWire(code), code);
+        }
+    }
+
+    @Test
+    void marksAndNotOpenedDecodeAndAnAbsentProviderStaysAbsent() throws IOException {
         Session s = FakeServer.M.readValue("""
                 {"refresh_token":"r","tenants":[{"tenant_id":"t1","role":"member","directory_sign_in_required":true,
-                   "directory":{"provider":"microsoft","domain":"globex.example"}},{"tenant_id":"t2","role":"member"}],
+                   "directory":{"provider":"microsoft","domain":"globex.example"}},{"tenant_id":"t2","role":"member"},
+                   {"tenant_id":"t4","role":"member","directory_sign_in_required":true,"directory":{"domain":"globex.example"}}],
                  "not_opened":[{"tenant_id":"t3","display_name":"Initech","code":"contact_admin_required"}]}""", Session.class);
         assertTrue(s.tenants().get(0).directorySignInRequired());
-        assertEquals("globex.example", s.tenants().get(0).directory().domain());
+        assertEquals("microsoft", s.tenants().get(0).directory().provider());
         assertFalse(s.tenants().get(1).directorySignInRequired());
         assertNull(s.tenants().get(1).directory());
+        assertNull(s.tenants().get(2).directory().provider());
+        assertEquals("{\"domain\":\"globex.example\"}",
+                FakeServer.M.writeValueAsString(s.tenants().get(2).directory()));
         assertEquals("contact_admin_required", s.notOpened().get(0).code());
         // survives the copies made after the first answer
         assertEquals(1, s.withoutAccessToken().notOpened().size());

@@ -449,20 +449,21 @@ const (
 	ErrCodeDelinkMethodNotLinkable ErrorCode = "delink_method_not_linkable"
 )
 
-// An organization names its directory (SPEC §18). Only directory_sign_in_required is typed.
+// The sign-in choice per domain (SPEC §18.3). Only directory_sign_in_required is typed.
 const (
-	ErrCodeDirectorySignInRequired    ErrorCode = "directory_sign_in_required"
+	ErrCodeDirectorySignInRequired ErrorCode = "directory_sign_in_required"
+	// ErrCodeDirectoryNotAvailable is 409; the reason is in RealmError.Details["reason"].
 	ErrCodeDirectoryNotAvailable      ErrorCode = "directory_not_available"
-	ErrCodeDirectoryChanged           ErrorCode = "directory_changed"
-	ErrCodeDirectoryAlreadyNamed      ErrorCode = "directory_already_named"
+	ErrCodeDirectoryLookupFailed      ErrorCode = "directory_lookup_failed"
+	ErrCodeInvalidAccounts            ErrorCode = "invalid_accounts"
+	ErrCodeSignInChoiceSet            ErrorCode = "sign_in_choice_set"
 	ErrCodeAdminOrganization          ErrorCode = "admin_organization"
-	ErrCodeDirectoryNotFound          ErrorCode = "directory_not_found"
+	ErrCodeInvalidShow                ErrorCode = "invalid_show"
+	ErrCodeRequestChanged             ErrorCode = "request_changed"
 	ErrCodeDirectoryAddressRestricted ErrorCode = "directory_address_restricted"
 	// ErrCodeOwnerLinkNotClearable is 409; the reason is in RealmError.Details["reason"].
 	ErrCodeOwnerLinkNotClearable ErrorCode = "owner_link_not_clearable"
-	// ErrCodeDomainNotIncludable is 409; Details carry "domain" and "reason".
-	ErrCodeDomainNotIncludable ErrorCode = "domain_not_includable"
-	ErrCodeDomainRequired      ErrorCode = "domain_required"
+	ErrCodeJoinsByDomain         ErrorCode = "joins_by_domain"
 )
 
 // Typed passkey errors (SPEC §3.1). Each is the Cause of the decoded RealmError for its code, so
@@ -817,9 +818,9 @@ var knownCodes = map[ErrorCode]struct{}{
 	ErrCodeBindingRefused: {}, ErrCodeBindingOwnerOnly: {},
 	ErrCodeBindingManagersOnly: {}, ErrCodeServiceAccountHasLinks: {},
 	// SPEC §18.
-	ErrCodeDirectorySignInRequired: {}, ErrCodeDirectoryNotAvailable: {}, ErrCodeDirectoryChanged: {},
-	ErrCodeDirectoryAlreadyNamed: {}, ErrCodeAdminOrganization: {}, ErrCodeDirectoryNotFound: {},
-	ErrCodeDirectoryAddressRestricted: {}, ErrCodeOwnerLinkNotClearable: {}, ErrCodeDomainNotIncludable: {}, ErrCodeDomainRequired: {},
+	ErrCodeDirectorySignInRequired: {}, ErrCodeDirectoryNotAvailable: {}, ErrCodeDirectoryLookupFailed: {},
+	ErrCodeInvalidAccounts: {}, ErrCodeSignInChoiceSet: {}, ErrCodeAdminOrganization: {}, ErrCodeInvalidShow: {},
+	ErrCodeRequestChanged: {}, ErrCodeDirectoryAddressRestricted: {}, ErrCodeOwnerLinkNotClearable: {}, ErrCodeJoinsByDomain: {},
 }
 
 func isKnownCode(s string) bool {

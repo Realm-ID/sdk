@@ -150,10 +150,10 @@ func TestEveryDeclaredCodeIsKnown(t *testing.T) {
 		// ADR-126 D10 delink.
 		ErrCodeReasonRequired, ErrCodeInvalidReason, ErrCodeDelinkMethodRequired, ErrCodeDelinkMethodNotLinkable,
 		// SPEC §18.
-		ErrCodeDirectorySignInRequired, ErrCodeDirectoryNotAvailable, ErrCodeDirectoryChanged,
-		ErrCodeDirectoryAlreadyNamed, ErrCodeAdminOrganization, ErrCodeDirectoryNotFound,
-		ErrCodeDirectoryAddressRestricted, ErrCodeOwnerLinkNotClearable,
-		ErrCodeDomainNotIncludable, ErrCodeDomainRequired,
+		ErrCodeDirectorySignInRequired, ErrCodeDirectoryNotAvailable, ErrCodeDirectoryLookupFailed,
+		ErrCodeInvalidAccounts, ErrCodeSignInChoiceSet, ErrCodeAdminOrganization, ErrCodeInvalidShow,
+		ErrCodeRequestChanged, ErrCodeDirectoryAddressRestricted, ErrCodeOwnerLinkNotClearable,
+		ErrCodeJoinsByDomain,
 	}
 	// This list is hand-written and so could itself rot — but it can only rot
 	// SHORT, and a short list is caught here: taxonomy-parity.py reads the

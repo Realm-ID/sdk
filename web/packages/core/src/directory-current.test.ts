@@ -1,4 +1,4 @@
-// SPEC §18.2 / §18.3: a refused organization is never the current one, and the marks are read on
+// SPEC §18.3 / §18.4: a refused organization is never the current one, and the marks are read on
 // every answer that lists organizations.
 import { test } from "node:test";
 import assert from "node:assert/strict";

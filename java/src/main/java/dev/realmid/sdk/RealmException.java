@@ -74,7 +74,7 @@ public class RealmException extends RuntimeException {
         }
     }
 
-    /** The typed exception for {@code directory_sign_in_required} (SPEC 18.2), or null for any other code. */
+    /** The typed exception for {@code directory_sign_in_required} (SPEC 18.3), or null for any other code. */
     public static RealmException directoryTyped(ErrorCode code, String message, int httpStatus, Map<String, Object> details) {
         return code == ErrorCode.DIRECTORY_SIGN_IN_REQUIRED
                 ? new DirectorySignInRequiredException(message, httpStatus, details)

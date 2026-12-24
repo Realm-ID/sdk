@@ -46,7 +46,7 @@ test("SPEC18_marks: the login answer carries not_opened to the browser", async (
     }));
   assert.equal(res.statusCode, 200);
   const got = JSON.parse(res.body);
-  // SPEC §18.3: one spelling on the wire, snake_case; the camelCase names stay inside the SDKs.
+  // SPEC §18.4: one spelling on the wire, snake_case; the camelCase names stay inside the SDKs.
   assert.deepEqual(got.not_opened, [{ tenant_id: "t3", display_name: "Initech", code: "contact_admin_required" }]);
   assert.equal(got.tenants[0].directory_sign_in_required, true);
   assert.deepEqual(got.tenants[0].directory, { provider: "microsoft", domain: "globex.example" });
@@ -61,4 +61,16 @@ test("SPEC18_refusal: a refused refresh hands the three fields on, session kept"
   const got = JSON.parse(res.body);
   assert.equal(got.error.code, "directory_sign_in_required");
   assert.deepEqual([got.tenant_id, got.provider, got.domain], ["t1", "microsoft", "globex.example"]);
+});
+
+test("SPEC18_refusal: an absent provider stays absent in the browser's answer and mark", async () => {
+  const refused = await call("/token", { refresh_token: "rt", tenant_id: "t1" }, () =>
+    reply(403, { error: { code: "directory_sign_in_required", message: "m", tenant_id: "t1", domain: "globex.example" } }));
+  assert.equal("provider" in JSON.parse(refused.body), false);
+  const signedIn = await call("/login", { method: "google", provider_token: "x" }, () =>
+    reply(200, {
+      refresh_token: "r", expires_in: 900, user: { id: "u1" },
+      tenants: [{ tenant_id: "t1", role: "member", directory_sign_in_required: true, directory: { domain: "globex.example" } }, { tenant_id: "t2", role: "member" }],
+    }));
+  assert.deepEqual(JSON.parse(signedIn.body).tenants[0].directory, { domain: "globex.example" });
 });

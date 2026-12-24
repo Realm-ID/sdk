@@ -34,6 +34,7 @@ import type {
   SSODomainMethod,
   SSODomainClaimResult,
   SSODomainVerifyResult,
+  SSODomainAnswer,
 } from "@realm-id/sdk";
 
 import type { HttpLike } from "./transport.js";
@@ -42,6 +43,15 @@ import type { HttpLike } from "./transport.js";
 export interface ListPlatformSSODomainsOpts {
   /** One status, or a comma-separated list (`"claimed,pending"`). */
   status?: string;
+}
+
+/** Names the request a yes or no answers. */
+export interface SSODomainAnswerOpts {
+  /**
+   * `requested_at` as the row showed it. When the request was answered or renewed meanwhile:
+   * `409 request_changed`, nothing written.
+   */
+  requestedAt?: string;
 }
 
 export class SSODomainsClient {
@@ -106,7 +116,10 @@ export class SSODomainsClient {
     });
   }
 
-  /** Give up (or take away) a grant. Starts a 7-day re-claim cooldown. */
+  /**
+   * Give up (or take away) a grant. Starts a 7-day re-claim cooldown. On the organization's side a
+   * domain with a sign-in choice answers `409 sign_in_choice_set` (SPEC §18.5).
+   */
   async revoke(tenantId: string, domain: string): Promise<SSODomainGrant> {
     return this.http.request<SSODomainGrant>({
       method: "DELETE",
@@ -131,19 +144,27 @@ export class SSODomainsClient {
    * approval is the owner's word, not proof, and the schema keeps the two
    * apart on purpose.
    */
-  async approve(grantId: string): Promise<SSODomainGrant> {
-    return this.http.request<SSODomainGrant>({
+  async approve(grantId: string, opts?: SSODomainAnswerOpts): Promise<SSODomainAnswer> {
+    return this.http.request<SSODomainAnswer>({
       method: "POST",
       path: `${this.platformBase()}/${encodeURIComponent(grantId)}/approve`,
+      body: opts?.requestedAt ? { requested_at: opts.requestedAt } : undefined,
     });
   }
 
-  /** Refuse a requested grant, optionally recording why. */
-  async reject(grantId: string, reason?: string): Promise<SSODomainGrant> {
-    return this.http.request<SSODomainGrant>({
+  /**
+   * Refuse a requested grant, optionally recording why. A domain with a sign-in choice loses it
+   * with the rejection, which then needs a fresh second factor (SPEC §18.5).
+   */
+  async reject(grantId: string, reason?: string, opts?: SSODomainAnswerOpts): Promise<SSODomainAnswer> {
+    const body = {
+      ...(reason ? { reason } : {}),
+      ...(opts?.requestedAt ? { requested_at: opts.requestedAt } : {}),
+    };
+    return this.http.request<SSODomainAnswer>({
       method: "POST",
       path: `${this.platformBase()}/${encodeURIComponent(grantId)}/reject`,
-      body: reason ? { reason } : undefined,
+      body: Object.keys(body).length ? body : undefined,
     });
   }
 }

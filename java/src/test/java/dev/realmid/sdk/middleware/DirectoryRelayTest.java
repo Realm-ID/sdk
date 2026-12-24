@@ -11,7 +11,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** SPEC 18.3: the filter's login answer relays not_opened and the marks, and omits an absent mark. */
+/** SPEC 18.4: the filter's login answer relays not_opened and the marks, and omits an absent mark. */
 class DirectoryRelayTest {
     @Test
     void loginRelaysNotOpenedAndTheMarks() throws Exception {
@@ -25,7 +25,9 @@ class DirectoryRelayTest {
                         {"refresh_token":"r","expires_in":900,"user":{"id":"u1"},"tenants":[
                           {"tenant_id":"t1","role":"member","directory_sign_in_required":true,
                            "directory":{"provider":"microsoft","domain":"globex.example"}},
-                          {"tenant_id":"t2","role":"member"}],
+                          {"tenant_id":"t2","role":"member"},
+                          {"tenant_id":"t4","role":"member","directory_sign_in_required":true,
+                           "directory":{"domain":"globex.example"}}],
                          "not_opened":[{"tenant_id":"t3","code":"contact_admin_required"}]}""";
                 return new FakeServer.Reply(200, answer.getBytes(StandardCharsets.UTF_8), "application/json");
             });
@@ -41,6 +43,8 @@ class DirectoryRelayTest {
             assertTrue(json.get("tenants").get(0).get("directory_sign_in_required").asBoolean());
             assertNull(json.get("tenants").get(1).get("directory_sign_in_required"));
             assertNull(json.get("tenants").get(1).get("directory"));
+            // any company account: the absent provider stays absent
+            assertEquals(1, json.get("tenants").get(2).get("directory").size());
         }
     }
 }

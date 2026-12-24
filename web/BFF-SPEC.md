@@ -220,9 +220,9 @@ Used on SDK init to restore session state.
 
 **Response 401** — anonymous; SDK sets `status = "anonymous"`.
 
-**Organizations that accept only their own directory** (SDK `SPEC.md` §18; no server has this yet). Each entry
+**Organizations with a sign-in choice per domain** (SDK `SPEC.md` §18; not released). Each entry
 of `tenants[]`, here and on every sign-in answer, carries `directory_sign_in_required: true` and
-`directory: {"provider", "domain"}` when the session cannot open it, and a sign-in answer may carry
+`directory: {"provider", "domain"}` (no `provider` for any company account) when the session cannot open it, and a sign-in answer may carry
 `not_opened: [{"tenant_id", "display_name", "code", "provider", "domain"}]`. These keep their snake_case
 names beside the camelCase ones; a response adapter that rebuilds the entries must copy them. The SDK never
 makes a marked organization the current one.

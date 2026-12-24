@@ -400,6 +400,7 @@ export type {
   SSODomainInstructions,
   SSODomainClaimResult,
   SSODomainVerifyResult,
+  SSODomainAnswer,
 } from "@realm-id/sdk";
 
 /** ADR-057 federation-binding transport + wire shapes. */
@@ -409,13 +410,14 @@ export { DirectorySignInRequiredError } from "@realm-id/sdk";
 export type {
   TenantSignInClient,
   SignInActor,
-  SignInDirectory,
-  SignInOwnDirectory,
+  SignInAccounts,
   SignInMemberCounts,
-  SignInDomainCount,
-  SignInDomainWaiting,
-  SignInDirectories,
-  SignInDirectoryRequest,
+  SignInDomain,
+  SignInDomains,
+  SignInPreview,
+  SignInChoice,
+  SignInMembersOpts,
+  SignInMemberShutOut,
   SignInException,
   SignInMemberToClear,
   SignInMemberOtherWay,

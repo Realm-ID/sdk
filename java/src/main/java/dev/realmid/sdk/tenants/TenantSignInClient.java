@@ -15,15 +15,16 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Which directory opens an organization (SPEC 18), over {@code /tenants/{id}/sign-in}.
- * Every call needs an actor ({@code Realm.withUserToken}).
+ * Which company accounts open an organization, per domain (SPEC 18), over
+ * {@code /tenants/{id}/sign-in}. Every call needs an actor ({@code Realm.withUserToken}).
  *
- * <p>No server has these routes yet: a call answers {@code not_found} until an issuer that has them
- * is released.
+ * <p>No released server has these routes yet: a call answers {@code not_found} until an issuer that
+ * has them is released.
  *
- * <p>Adding and removing a directory or an exception, including a domain, and clearing the owner's link, needs a signed-in person and a fresh second
- * factor: the first call answers {@code 412 mfa_required}; verify, take the new token and send the
- * same request again.
+ * <p>{@code setDomain} (except {@code company} for a domain without a choice), {@code removeChoice},
+ * adding and removing an exception, and clearing the owner's link need a signed-in person and a
+ * fresh second factor: the first call answers {@code 412 mfa_required}; verify, take the new token
+ * and send the same request again.
  */
 public final class TenantSignInClient {
     private final HttpTransport http;
@@ -32,44 +33,47 @@ public final class TenantSignInClient {
         this.http = http;
     }
 
-    public SignInDirectories directories(String tenantId) {
-        return state(HttpTransport.Request.of("GET", base(tenantId, "directories")));
-    }
-
-    /** Turns the rule on with the directory of the caller's own session. */
-    public SignInDirectories addDirectory(String tenantId, String provider, String directoryId) {
-        return addDirectory(tenantId, provider, directoryId, List.of());
-    }
-
-    /** As above, with the further checked domains the page showed. */
-    public SignInDirectories addDirectory(String tenantId, String provider, String directoryId,
-            List<String> includeDomains) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("provider", provider);
-        body.put("directory_id", directoryId);
-        if (includeDomains != null && !includeDomains.isEmpty()) body.put("include_domains", includeDomains);
-        return state(HttpTransport.Request.of("POST", base(tenantId, "directories")).body(body));
+    /** The organization's domains, their choices and the numbers. */
+    public SignInDomains domains(String tenantId) {
+        return state(HttpTransport.Request.of("GET", base(tenantId, "domains")));
     }
 
     /**
-     * Brings one checked domain under the rule that is on (SPEC §18). {@code 409
-     * domain_not_includable} carries {@code domain} and {@code reason} in the details.
+     * What a choice would do, before the yes. {@code accounts} is {@code company}, {@code google},
+     * {@code microsoft} or {@code none} (the choice taken away, or the domain removed).
      */
-    public SignInDirectories includeDomain(String tenantId, String directoryId, String domain) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("domain", domain);
-        return state(HttpTransport.Request.of("POST", base(tenantId, "directories/" + enc(directoryId) + "/domains"))
-                .body(body));
+    public SignInPreview preview(String tenantId, String domain, String accounts) {
+        Map<String, Object> q = new LinkedHashMap<>();
+        q.put("accounts", accounts);
+        SignInPreview out = one(HttpTransport.Request.of("GET", domainPath(tenantId, domain) + "/preview").query(q),
+                SignInPreview.class);
+        if (out == null || out.domain() == null) {
+            throw new RealmException(ErrorCode.SERVER_ERROR, "sign-in preview answer without a domain", 0, null);
+        }
+        return out;
     }
 
-    /** Turns the rule off. {@code directoryId} is {@link SignInDirectory#id()}. */
-    public SignInDirectories removeDirectory(String tenantId, String directoryId) {
-        return state(HttpTransport.Request.of("DELETE", base(tenantId, "directories/" + enc(directoryId))));
+    /** Makes or changes the choice of a domain. */
+    public SignInDomains setDomain(String tenantId, String domain, String accounts) {
+        return setDomain(tenantId, domain, accounts, null);
+    }
+
+    /** As above; {@code directoryId}, for {@code microsoft}, is the ID the preview showed. */
+    public SignInDomains setDomain(String tenantId, String domain, String accounts, String directoryId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("accounts", accounts);
+        if (directoryId != null && !directoryId.isEmpty()) body.put("directory_id", directoryId);
+        return state(HttpTransport.Request.of("PUT", domainPath(tenantId, domain)).body(body));
+    }
+
+    /** Takes the choice of a domain away. The domain itself stays. */
+    public SignInDomains removeChoice(String tenantId, String domain) {
+        return state(HttpTransport.Request.of("DELETE", domainPath(tenantId, domain)));
     }
 
     /**
      * The platform's way back for an owner whose directory itself is new (SPEC §18): clears the
-     * owner's old link after the platform turned the rule off. It names nobody. Needs a signed-in
+     * owner's old link after the platform took the choice away. It names nobody. Needs a signed-in
      * person of the platform and a fresh second factor; {@code 409 owner_link_not_clearable}
      * carries a {@code reason} in the details.
      */
@@ -93,11 +97,34 @@ public final class TenantSignInClient {
     }
 
     public Paginated<SignInMemberToClear> membersToClear(String tenantId) {
-        return pager(base(tenantId, "directory-members"), Map.of("show", "to_clear"), SignInMemberToClear.class);
+        return membersToClear(tenantId, null);
+    }
+
+    /** As above, only the people of {@code domain}. */
+    public Paginated<SignInMemberToClear> membersToClear(String tenantId, String domain) {
+        return members(tenantId, "to_clear", domain, null, SignInMemberToClear.class);
     }
 
     public Paginated<SignInMemberOtherWay> membersWithOtherWays(String tenantId) {
-        return pager(base(tenantId, "directory-members"), Map.of("show", "other_ways"), SignInMemberOtherWay.class);
+        return membersWithOtherWays(tenantId, null);
+    }
+
+    /** As above, only the people of {@code domain}. */
+    public Paginated<SignInMemberOtherWay> membersWithOtherWays(String tenantId, String domain) {
+        return members(tenantId, "other_ways", domain, null, SignInMemberOtherWay.class);
+    }
+
+    /** The people behind {@code shutOutElsewhere}: {@code domain} and {@code accounts} are the preview's. */
+    public Paginated<SignInMemberShutOut> membersShutOut(String tenantId, String domain, String accounts) {
+        return members(tenantId, "shut_out", domain, accounts, SignInMemberShutOut.class);
+    }
+
+    private <T> Paginated<T> members(String tenantId, String show, String domain, String accounts, Class<T> type) {
+        Map<String, Object> q = new LinkedHashMap<>();
+        q.put("show", show);
+        if (domain != null && !domain.isEmpty()) q.put("domain", domain);
+        if (accounts != null) q.put("accounts", accounts);
+        return pager(base(tenantId, "directory-members"), q, type);
     }
 
     /** Where one person stands; empty when the answer holds no item. */
@@ -106,11 +133,11 @@ public final class TenantSignInClient {
                 .stream().findFirst();
     }
 
-    /** A state without {@code items} is a broken answer, never "the rule is off". */
-    private SignInDirectories state(HttpTransport.Request request) {
-        SignInDirectories out = one(request, SignInDirectories.class);
-        if (out == null || out.items() == null) {
-            throw new RealmException(ErrorCode.SERVER_ERROR, "sign-in directory answer without items", 0, null);
+    /** An answer without its lists is broken, never "nothing is chosen". */
+    private SignInDomains state(HttpTransport.Request request) {
+        SignInDomains out = one(request, SignInDomains.class);
+        if (out == null || out.available() == null || out.domains() == null) {
+            throw new RealmException(ErrorCode.SERVER_ERROR, "sign-in domains answer without its lists", 0, null);
         }
         return out;
     }
@@ -132,6 +159,10 @@ public final class TenantSignInClient {
 
     private static String base(String tenantId, String rest) {
         return "/tenants/" + enc(tenantId) + "/sign-in/" + rest;
+    }
+
+    private static String domainPath(String tenantId, String domain) {
+        return base(tenantId, "domains/" + enc(domain));
     }
 
     private static String enc(String s) { return URLEncoder.encode(s, StandardCharsets.UTF_8); }

@@ -302,17 +302,18 @@ export type ErrorCode =
   | "last_mfa_factor"
   | "passkey_origins_unset"
   | "passkey_not_offered"
-  // An organization names its directory (SPEC §18). Only the first is typed.
+  // The sign-in choice per domain (SPEC §18.3). Only the first is typed.
   | "directory_sign_in_required"
   | "directory_not_available"
-  | "directory_changed"
-  | "directory_already_named"
+  | "directory_lookup_failed"
+  | "invalid_accounts"
+  | "sign_in_choice_set"
   | "admin_organization"
-  | "directory_not_found"
+  | "invalid_show"
+  | "request_changed"
   | "directory_address_restricted"
   | "owner_link_not_clearable"
-  | "domain_not_includable"
-  | "domain_required"
+  | "joins_by_domain"
   // BFF-only (SPEC §3.1 amendment 2026-12-03): 400 on the passkey enrol-options route; the issuer never sends it.
   | "tenant_mismatch"
   // SPEC §16.1 delink / contact-change reason
@@ -641,9 +642,9 @@ const KNOWN_CODES = new Set<ErrorCode>([
   "passkey_origins_unset", "passkey_not_offered", "tenant_mismatch",
   "reason_required", "invalid_reason", "delink_method_required", "delink_method_not_linkable",
   "binding_refused", "binding_owner_only", "binding_managers_only", "service_account_has_links",
-  "directory_sign_in_required", "directory_not_available", "directory_changed", "directory_already_named",
-  "admin_organization", "directory_not_found", "directory_address_restricted",
-  "owner_link_not_clearable", "domain_not_includable", "domain_required",
+  "directory_sign_in_required", "directory_not_available", "directory_lookup_failed", "invalid_accounts",
+  "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed",
+  "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain",
 ]);
 
 export function isKnownCode(s: string | undefined): s is ErrorCode {

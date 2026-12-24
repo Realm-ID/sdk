@@ -29,48 +29,78 @@ function json(status: number, body: unknown): Response {
 }
 
 const STATE = {
-  items: [{ id: "d1", provider: "microsoft", directory_id: "7f3c", domain: "globex.example", added_at: "x", added_by: { id: "u1", name: "Priya" } }],
-  yours: { can_add: false, reason: "already_named" },
-  accepted_domains: [],
-  members: { ready: 9, other_account: 3, not_known: -1, outside_address: 4, no_address: 1, exceptions: 1 },
-  domains: [{ domain: "de.globex.example", checked: false, people_only_here: 3 }],
+  available: ["company", "google", "microsoft"],
+  domains: [
+    { domain: "globex.example", checked: true, accounts: "microsoft", directory_id: "7f3c", since: "x", people: 15, ready: -1, with_password: 3, to_clear: 1, people_only_here: 15 },
+    { domain: "de.globex.example", checked: true, ended: { at: "x", side: "platform", from: "google" } },
+    { domain: "fr.globex.example", checked: false },
+  ],
+  members: { ready: 9, other_account: 3, not_known: -1, outside_address: 22, no_address: 1, exceptions: 1 },
 };
 
-test("SPEC18_calls: a checked domain is included; -1 and absence stay visible", async () => {
-  const waiting = { people: -1, ready: -1, with_password: -1, to_clear: -1, locks_you_out: true };
-  let answer = () => json(200, { items: [], accepted_domains: [], domains: [
-    { domain: "de.globex.example", checked: true, included: false, people_only_here: 15, waiting },
-    { domain: "fr.globex.example", checked: false, people_only_here: 3 },
-  ] });
+const serverError = (e: unknown) => e instanceof RealmError && e.code === "server_error";
+
+test("SPEC18_calls: the four calls, their paths and bodies, -1 kept, absent numbers absent", async () => {
+  let answer: () => Response = () => json(200, STATE);
   const { realm, seen } = realmWith(() => answer());
   const s = realm.tenants.signIn;
-  const got = await s.includeDomain("t1", "d 1", "de.globex.example");
-  assert.equal(seen[0]!.method, "POST");
-  assert.match(seen[0]!.url, /\/tenants\/t1\/sign-in\/directories\/d%201\/domains$/);
-  assert.deepEqual(seen[0]!.body, { domain: "de.globex.example" });
-  assert.equal(got.domains![0]!.included, false);
-  assert.deepEqual(got.domains![0]!.waiting, waiting);
-  assert.equal("included" in got.domains![1]!, false);
-  assert.equal("waiting" in got.domains![1]!, false);
-  await s.addDirectory("t1", { provider: "microsoft", directoryId: "7f3c", includeDomains: [] });
-  assert.deepEqual(seen[1]!.body, { provider: "microsoft", directory_id: "7f3c" });
-  await s.addDirectory("t1", { provider: "microsoft", directoryId: "7f3c", includeDomains: ["de.globex.example"] });
-  assert.deepEqual(seen[2]!.body, { provider: "microsoft", directory_id: "7f3c", include_domains: ["de.globex.example"] });
-  answer = () => json(409, { error: { code: "domain_not_includable", message: "m", domain: "de.globex.example", reason: "rule_is_off" } });
-  await assert.rejects(() => s.includeDomain("t1", "d1", "de.globex.example"), (e: unknown) => {
+  const got = await s.domains("t 1");
+  assert.equal(got.domains[0]!.ready, -1);
+  assert.equal(got.domains[0]!.accounts, "microsoft");
+  assert.equal("accounts" in got.domains[1]!, false);
+  assert.equal("people" in got.domains[1]!, false);
+  assert.deepEqual(got.domains[1]!.ended, { at: "x", side: "platform", from: "google" });
+  assert.equal(got.members?.not_known, -1);
+  await s.setDomain("t1", "globex.example", { accounts: "google" });
+  await s.setDomain("t1", "globex.example", { accounts: "microsoft", directoryId: "7f3c" });
+  answer = () => json(200, { available: [], domains: [], owner_notified: false });
+  const removed = await s.removeChoice("t1", "globex.example");
+  assert.equal(removed.owner_notified, false);
+  assert.equal("members" in removed, false);
+  assert.deepEqual(seen.map((x) => [x.method, new URL(x.url).pathname, x.body]), [
+    ["GET", "/tenants/t%201/sign-in/domains", undefined],
+    ["PUT", "/tenants/t1/sign-in/domains/globex.example", { accounts: "google" }],
+    ["PUT", "/tenants/t1/sign-in/domains/globex.example", { accounts: "microsoft", directory_id: "7f3c" }],
+    ["DELETE", "/tenants/t1/sign-in/domains/globex.example", undefined],
+  ]);
+  answer = () => json(409, { error: { code: "directory_not_available", message: "m", reason: "directory_moved" } });
+  await assert.rejects(() => s.setDomain("t1", "globex.example", { accounts: "microsoft", directoryId: "old" }), (e: unknown) => {
     assert.ok(e instanceof RealmError);
-    assert.equal(e.code, "domain_not_includable");
-    assert.deepEqual([e.details?.domain, e.details?.reason], ["de.globex.example", "rule_is_off"]);
+    assert.equal(e.code, "directory_not_available");
+    assert.equal(e.details?.reason, "directory_moved");
     return true;
   });
-  for (const code of ["domain_not_includable", "domain_required", "directory_not_found"]) assert.ok(isKnownCode(code), code);
+});
+
+test("SPEC18_calls: an answer that is wrapped or lacks a list is an error, never \"nothing is chosen\"", async () => {
+  for (const wire of [{ data: STATE }, { domains: [] }, { available: [] }]) {
+    const { realm } = realmWith(() => json(200, wire));
+    await assert.rejects(() => realm.tenants.signIn.domains("t1"), serverError);
+    await assert.rejects(() => realm.tenants.signIn.preview("t1", "globex.example", "google"), serverError);
+  }
+});
+
+test("SPEC18_calls: the preview, with a choice and with none", async () => {
+  const full = { domain: "globex.example", accounts: "microsoft", directory_id: "91ab", people: 15, ready: 3, with_password: 12, to_clear: -1, shut_out_elsewhere: -1, locks_you_out: true, reason: "locks_you_out" };
+  let answer: () => Response = () => json(200, full);
+  const { realm, seen } = realmWith(() => answer());
+  const s = realm.tenants.signIn;
+  assert.deepEqual(await s.preview("t1", "globex.example", "microsoft"), full);
+  answer = () => json(200, { domain: "globex.example", people: 15, shut_out_elsewhere: 15 });
+  const none = await s.preview("t1", "globex.example", "none");
+  assert.equal("ready" in none, false);
+  assert.equal(none.shut_out_elsewhere, 15);
+  assert.deepEqual(seen.map((x) => [x.method, new URL(x.url).pathname + new URL(x.url).search]), [
+    ["GET", "/tenants/t1/sign-in/domains/globex.example/preview?accounts=microsoft"],
+    ["GET", "/tenants/t1/sign-in/domains/globex.example/preview?accounts=none"],
+  ]);
 });
 
 test("SPEC18_calls: the platform clears the owner's old link", async () => {
-  let answer: () => Response = () => json(200, { status: "cleared", provider: "microsoft", owner_notified: false });
+  let answer: () => Response = () => json(200, { status: "cleared", providers: ["microsoft"], owner_notified: false });
   const { realm, seen } = realmWith(() => answer());
   const s = realm.tenants.signIn;
-  assert.deepEqual(await s.clearOwnerLink("t 1"), { status: "cleared", provider: "microsoft", owner_notified: false });
+  assert.deepEqual(await s.clearOwnerLink("t 1"), { status: "cleared", providers: ["microsoft"], owner_notified: false });
   assert.equal(seen[0]!.method, "POST");
   assert.match(seen[0]!.url, /\/tenants\/t%201\/sign-in\/owner-link\/clear$/);
   assert.equal(seen[0]!.body, undefined);
@@ -83,30 +113,6 @@ test("SPEC18_calls: the platform clears the owner's old link", async () => {
     assert.equal(e.details?.reason, "rule_is_on");
     return true;
   });
-  assert.ok(isKnownCode("owner_link_not_clearable"));
-});
-
-test("SPEC18_calls: directories, keeps -1", async () => {
-  for (const wire of [STATE]) {
-    const { realm, seen } = realmWith(() => json(200, wire));
-    const got = await realm.tenants.signIn.directories("t 1");
-    assert.equal(got.members?.not_known, -1);
-    assert.equal(got.items[0]!.directory_id, "7f3c");
-    assert.match(seen[0]!.url, /\/tenants\/t%201\/sign-in\/directories$/);
-    await realm.tenants.signIn.addDirectory("t1", { provider: "microsoft", directoryId: "7f3c" });
-    assert.deepEqual(seen[1]!.body, { provider: "microsoft", directory_id: "7f3c" });
-    await realm.tenants.signIn.removeDirectory("t1", "d1");
-    assert.equal(seen[2]!.method, "DELETE");
-    assert.match(seen[2]!.url, /\/sign-in\/directories\/d1$/);
-  }
-});
-
-test("SPEC18_calls: the platform's side has no counts, absent not zero", async () => {
-  const { realm } = realmWith(() => json(200, { items: [], accepted_domains: [], last_removed: { at: "x", side: "platform" }, owner_notified: false }));
-  const got = await realm.tenants.signIn.removeDirectory("t1", "d1");
-  assert.equal(got.members, undefined);
-  assert.equal(got.yours, undefined);
-  assert.equal(got.owner_notified, false);
 });
 
 test("SPEC18_calls: exceptions, lists of names, one person", async () => {
@@ -117,8 +123,10 @@ test("SPEC18_calls: exceptions, lists of names, one person", async () => {
         : json(200, { items: [{ user_id: "u1", other_ways: null }], next_cursor: null });
     }
     if (url.pathname.endsWith("/exceptions/u2")) return json(200, { status: "removed" });
-    if (url.searchParams.get("show") === "to_clear") return json(200, { items: [{ user_id: "u1", contact_id: "c1", account: "not_known" }], next_cursor: null });
-    if (url.searchParams.get("show") === "other_ways") return json(200, { items: [{ user_id: "u4", why: "no_address" }], next_cursor: null });
+    const show = url.searchParams.get("show");
+    if (show === "to_clear") return json(200, { items: [{ user_id: "u1", contact_id: "c1", account: "not_known" }], next_cursor: null });
+    if (show === "other_ways") return json(200, { items: [{ user_id: "u4", why: "no_choice", domain: "de.globex.example" }], next_cursor: null });
+    if (show === "shut_out") return json(200, { items: [{ user_id: "u5", address: "dana@de.globex.example" }], next_cursor: null });
     if (url.searchParams.get("user_id") === "u1") return json(200, { items: [{ user_id: "u1", standing: "ready", covered: true }], next_cursor: null });
     return json(200, { items: [], next_cursor: null });
   });
@@ -128,21 +136,47 @@ test("SPEC18_calls: exceptions, lists of names, one person", async () => {
   assert.deepEqual(seen[1]!.body, { user_id: "u2" });
   assert.equal((await s.removeException("t1", "u2")).status, "removed");
   assert.equal((await s.membersToClear("t1").page()).items[0]!.contact_id, "c1");
-  assert.equal((await s.membersWithOtherWays("t1").page()).items[0]!.why, "no_address");
+  await s.membersToClear("t1", { domain: "de.globex.example" }).page();
+  assert.equal((await s.membersWithOtherWays("t1").page()).items[0]!.why, "no_choice");
+  assert.equal((await s.membersShutOut("t1", "globex.example", "none").page()).items[0]!.address, "dana@de.globex.example");
   assert.equal((await s.member("t1", "u1"))?.covered, true);
   assert.equal(await s.member("t1", "u9"), undefined);
+  const queries = seen.filter((x) => x.url.includes("directory-members")).map((x) => {
+    const q = new URL(x.url).searchParams;
+    q.delete("limit");
+    q.sort();
+    return q.toString();
+  });
+  assert.deepEqual(queries, ["show=to_clear", "domain=de.globex.example&show=to_clear", "show=other_ways",
+    "accounts=none&domain=globex.example&show=shut_out", "user_id=u1", "user_id=u9"]);
 });
 
-test("SPEC18_refusal: typed with its three fields", async () => {
-  const { realm } = realmWith(() => json(403, { error: { code: "directory_sign_in_required", message: "m", tenant_id: "t1", provider: "microsoft", domain: "globex.example" } }));
-  await assert.rejects(() => realm.tenants.signIn.directories("t1"), (e: unknown) => {
-    assert.ok(e instanceof DirectorySignInRequiredError && e instanceof RealmError);
-    assert.equal(e.code, "directory_sign_in_required");
-    assert.deepEqual([e.tenantId, e.provider, e.domain], ["t1", "microsoft", "globex.example"]);
-    return true;
-  });
-  for (const code of ["directory_sign_in_required", "directory_not_available", "directory_changed", "directory_already_named", "admin_organization", "directory_not_found", "directory_address_restricted"]) {
+test("SPEC18_calls: an invitation of a role that waits", async () => {
+  const { realm } = realmWith(() => json(200, { id: "u1", identifier: "dana@globex.example", status: "pending", expires_at: 0, joins_by_domain: true, domain: "globex.example" }));
+  const got = await realm.tenants.invitations.create("t1", { identifier: "dana@globex.example" });
+  const joins: boolean | undefined = got.joins_by_domain;
+  const domain: string | undefined = got.domain;
+  assert.deepEqual([joins, domain, got.expires_at], [true, "globex.example", 0]);
+});
+
+test("SPEC18_refusal: the codes are registered, the ones of the dropped calls are not", () => {
+  for (const code of ["directory_sign_in_required", "directory_not_available", "directory_lookup_failed", "invalid_accounts", "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed", "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain"]) {
     assert.ok(isKnownCode(code), code);
+  }
+  for (const code of ["directory_changed", "directory_already_named", "directory_not_found", "domain_not_includable", "domain_required"]) {
+    assert.equal(isKnownCode(code), false, code);
+  }
+});
+
+test("SPEC18_refusal: typed with its fields, with and without a provider", async () => {
+  for (const provider of ["microsoft", undefined]) {
+    const { realm } = realmWith(() => json(403, { error: { code: "directory_sign_in_required", message: "m", tenant_id: "t1", provider, domain: "globex.example" } }));
+    await assert.rejects(() => realm.tenants.signIn.domains("t1"), (e: unknown) => {
+      assert.ok(e instanceof DirectorySignInRequiredError && e instanceof RealmError);
+      assert.equal(e.code, "directory_sign_in_required");
+      assert.deepEqual([e.tenantId, e.provider, e.domain], ["t1", provider, "globex.example"]);
+      return true;
+    });
   }
 });
 
@@ -150,7 +184,7 @@ test("SPEC18_refusal: the sign-in of a person's only organization throws the typ
   const { realm } = realmWith((url) =>
     url.pathname === "/auth/login"
       ? json(200, { refresh_token: "r", expires_in: 900, user: { id: "u1" }, tenants: [{ tenant_id: "t1", role: "member", directory_sign_in_required: true }] })
-      : json(403, { error: { code: "directory_sign_in_required", message: "m", tenant_id: "t1", provider: "microsoft", domain: "globex.example" } }));
+      : json(403, { error: { code: "directory_sign_in_required", message: "m", tenant_id: "t1", domain: "globex.example" } }));
   await assert.rejects(() => realm.auth.login({ method: "google", providerToken: "x" }), (e: unknown) => {
     assert.ok(e instanceof DirectorySignInRequiredError, String(e));
     assert.equal(e.tenantId, "t1");
@@ -196,17 +230,13 @@ test("SPEC18_refusal: typed also from a stored refresh outcome", async () => {
   assert.equal(seen.filter((x) => x.url.endsWith("/auth/token")).length, 1, "the second answer must come from the stored outcome");
 });
 
-test("SPEC18_calls: a state without items is an error, never \"the rule is off\"", async () => {
-  const { realm } = realmWith(() => json(200, { data: STATE }));
-  await assert.rejects(() => realm.tenants.signIn.directories("t1"), (e: unknown) => e instanceof RealmError && e.code === "server_error");
-});
-
 test("SPEC18_marks: the sign-in answer's marks and not_opened", async () => {
   const { realm } = realmWith(() => json(200, {
     refresh_token: "r", expires_in: 900, user: { id: "u1" },
     tenants: [
       { tenant_id: "t1", role: "member", directory_sign_in_required: true, directory: { provider: "microsoft", domain: "globex.example" } },
       { tenant_id: "t2", role: "member" },
+      { tenant_id: "t4", role: "member", directory_sign_in_required: true, directory: { domain: "globex.example" } },
     ],
     not_opened: [{ tenant_id: "t3", display_name: "Initech", code: "contact_admin_required" }],
   }));
@@ -214,5 +244,6 @@ test("SPEC18_marks: the sign-in answer's marks and not_opened", async () => {
   assert.equal(out.tenants[0]!.directorySignInRequired, true);
   assert.deepEqual(out.tenants[0]!.directory, { provider: "microsoft", domain: "globex.example" });
   assert.equal("directorySignInRequired" in out.tenants[1]!, false);
+  assert.deepEqual(out.tenants[2]!.directory, { domain: "globex.example" });
   assert.deepEqual(out.notOpened, [{ tenantId: "t3", displayName: "Initech", code: "contact_admin_required" }]);
 });

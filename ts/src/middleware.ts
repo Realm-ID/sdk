@@ -689,7 +689,7 @@ interface SessionEnvelope {
 }
 
 function finishSession(res: ConnectRes, cfg: Resolved, out: SessionEnvelope, orgSessionMode: string, extra: Record<string, unknown> = {}): void {
-  // SPEC §18.3: the marks and not_opened reach the browser in the wire's snake_case (SPEC §18).
+  // SPEC §18.4: the marks and not_opened reach the browser in the wire's snake_case (SPEC §18).
   const notOpened = (out.notOpened ?? []) as NotOpenedTenant[];
   if (notOpened.length > 0) extra = { ...extra, not_opened: notOpened.map(wireNotOpened) };
   const tenants = Array.isArray(out.tenants) ? (out.tenants as TenantRef[]).map(wireTenantMark) : out.tenants;

@@ -721,7 +721,7 @@ public class RealmFilter implements Filter {
                 Throwable cause = e instanceof LoginMintException ? e.getCause() : e;
                 if (cause instanceof RealmException re) {
                     relayRetryAfter(res, re);
-                    // The refusal's three fields ride beside a rotated token (SPEC 18.2).
+                    // The refusal's three fields ride beside a rotated token (SPEC 18.3).
                     if (extra != null && re instanceof dev.realmid.sdk.DirectorySignInRequiredException) {
                         re.getDetails().forEach(extra::putIfAbsent);
                     }
@@ -912,7 +912,7 @@ public class RealmFilter implements Filter {
         if (s.passkeyReenrolSuggested()) out.put("passkey_reenrol_suggested", true);
     }
 
-    /** SPEC 18.3: not_opened is handed on to the browser; nothing when nothing was refused. */
+    /** SPEC 18.4: not_opened is handed on to the browser; nothing when nothing was refused. */
     private static void notOpenedResponseField(Map<String, Object> out, Session s) {
         if (!s.notOpened().isEmpty()) out.put("not_opened", s.notOpened());
     }

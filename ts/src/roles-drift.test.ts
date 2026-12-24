@@ -65,13 +65,12 @@ const ISSUER_NON_ASSIGNABLE = ["owner", "platform_api", "platform_mgmt_api"];
 /** `realmrole.AssignableKinds` (ADR-071 `users.kind`), sorted. */
 const ISSUER_ASSIGNABLE_KINDS = ["human", "service"];
 
-/** `tenantdomain.IsValidMethod`'s five cases (ADR-094), sorted. */
+/** `tenantdomain.IsValidMethod`'s four cases (ADR-094), sorted. */
 const ISSUER_SSO_METHODS = [
   "dns_txt",
   "html_file",
   "meta_tag",
   "platform_approval",
-  "self_asserted",
 ];
 
 /** `tenantdomain.IsValidStatus`'s seven cases (ADR-094), sorted. */

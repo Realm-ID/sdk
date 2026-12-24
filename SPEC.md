@@ -3168,6 +3168,8 @@ stable `id` up front; the identifier is held as an unverified
   fails `RealmError(already_member)` (409).
 - `delete(tenantId, invitationId)` — revoke a pending invite.
 
+An address that can join by its domain answers `joins_by_domain` and `domain` (§18.5).
+
 ### 6.3 Users — `realm.tenants.users.*`
 
 User **creation** is invite-only — there is no `users.create` method.
@@ -8478,16 +8480,26 @@ helper, example or default may state a value for a link until it is answered. Th
 `https://api.realmid.dev` stays the default for the platform's OWN credential (§4.0.1) only.
 
 
-## 18. An organization names its directory (ADDED 2026-12-24, NOT BUILT in the issuer, UNRELEASED)
+## 18. An organization chooses, per domain, which company accounts open it (ADDED 2026-12-24, UNRELEASED)
 
-**No server has these routes yet.** A call today answers `404`. This section is the whole definition of what the
-SDKs send and read; once the issuer's OpenAPI document carries the routes, it wins where the two disagree.
+**No released server has these routes yet.** A call today answers `404`. This section is the whole definition
+of what the SDKs send and read; once the issuer's OpenAPI document carries a route, it wins where the two
+disagree. The issuer builds the four calls of §18.1 first; the calls of §18.2 have no server route yet.
 
-**What it is for.** An organization says that only accounts of its own Microsoft or Google directory open it. Its
-own people (an address in one of its domains) must then sign in that way; everybody else is unaffected. It can name
-exceptions. The platform can turn the rule off, never on.
+**What it is for.** Each domain that an organization has proven, or that the platform has approved for it, has
+one choice by the organization's owner:
 
-### 18.1 Calls: `realm.tenants.signIn.*`
+| `accounts` | Who may open the organization with an address at that domain |
+|---|---|
+| none (the field is absent) | no rule: nobody joins by this domain and nobody is bound by it |
+| `company` | any company account (Google or Microsoft) |
+| `google` | a company account at Google |
+| `microsoft` | a company account of the domain's Microsoft directory |
+
+A person with an address at a domain with a choice must sign in that way; everybody else is unaffected. The
+owner can name exceptions. The platform can take a choice away, never make one.
+
+### 18.1 The domains and their choices: `realm.tenants.signIn.*`
 
 go `realm.Tenants.SignIn`, ts `realm.tenants.signIn`, java `realm.tenants().signIn()`; the class is
 `TenantSignInClient`. web-admin inherits it as `admin.tenants.signIn`. Every call acts as a person
@@ -8495,71 +8507,82 @@ go `realm.Tenants.SignIn`, ts `realm.tenants.signIn`, java `realm.tenants().sign
 
 | Go | ts and java | Wire |
 |---|---|---|
-| `Directories(ctx, tenantID)` | `directories(tenantId)` | `GET /tenants/{id}/sign-in/directories` |
-| `AddDirectory(ctx, tenantID, SignInDirectoryRequest{Provider, DirectoryID, IncludeDomains})` | `addDirectory(tenantId, {provider, directoryId, includeDomains?})`; java `addDirectory(tenantId, provider, directoryId[, includeDomains])` | `POST`, body `{provider, directory_id, include_domains?}`; an empty list is left out |
-| `IncludeDomain(ctx, tenantID, directoryID, domain)` | `includeDomain(tenantId, directoryId, domain)` | `POST .../directories/{did}/domains`, body `{domain}` |
-| `RemoveDirectory(ctx, tenantID, directoryID)` | `removeDirectory(tenantId, directoryId)` | `DELETE .../directories/{did}`; the argument is the item's `id` |
-| `Exceptions(ctx, tenantID)` (pager) | `exceptions(tenantId)`; ts also takes `opts?` | `GET .../sign-in/exceptions` |
-| `AddException(ctx, tenantID, userID)` | `addException(tenantId, userId)` | `POST`, body `{user_id}` |
-| `RemoveException(ctx, tenantID, userID)` | `removeException(tenantId, userId)` | `DELETE .../exceptions/{uid}` |
-| `MembersToClear(ctx, tenantID)` (pager) | `membersToClear(tenantId)`; ts also takes `opts?` | `GET .../sign-in/directory-members?show=to_clear` |
-| `MembersWithOtherWays(ctx, tenantID)` (pager) | `membersWithOtherWays(tenantId)`; ts also takes `opts?` | `...?show=other_ways` |
-| `Member(ctx, tenantID, userID)` (nil when no item) | `member(tenantId, userId)` (undefined / empty) | `...?user_id=` |
-| `ClearOwnerLink(ctx, tenantID)` | `clearOwnerLink(tenantId)` | `POST .../sign-in/owner-link/clear`, no body |
+| `Domains(ctx, tenantID)` | `domains(tenantId)` | `GET /tenants/{id}/sign-in/domains` |
+| `Preview(ctx, tenantID, domain, accounts)` | `preview(tenantId, domain, accounts)` | `GET .../sign-in/domains/{domain}/preview?accounts=company\|google\|microsoft\|none` |
+| `SetDomain(ctx, tenantID, domain, SignInChoice{Accounts, DirectoryID})` | `setDomain(tenantId, domain, {accounts, directoryId?})`; java `setDomain(tenantId, domain, accounts[, directoryId])` | `PUT .../sign-in/domains/{domain}`, body `{accounts, directory_id?}`; an empty `directory_id` is left out |
+| `RemoveChoice(ctx, tenantID, domain)` | `removeChoice(tenantId, domain)` | `DELETE .../sign-in/domains/{domain}`, no body |
 
-- The directory calls, `includeDomain` among them, answer the **state object** below. Rows stay as the wire names them (snake_case in ts).
+`Domains`, `SetDomain` and `RemoveChoice` answer the **state object**. Rows stay as the wire names them
+(snake_case in ts).
 
 | Field | Present | Meaning |
 |---|---|---|
-| `items` | always | the active directory, at most one. Empty: the rule is off. An answer without it is an error |
-| `items[].id`, `provider`, `added_at` | always | `provider` is `microsoft` or `google` |
-| `items[].directory_id` | always | **the value the rule compares**: Microsoft's directory ID, or Google's `hd` |
-| `items[].domain` | always | the domain of the address it was named with. For Google it can differ from `directory_id`: show `directory_id` |
-| `items[].added_by` (`id`, `name?`) | organization's side | who turned it on |
-| `yours` (`provider?`, `directory_id?`, `domain?`, `can_add`, `reason?`) | organization's side | the caller's own session; `can_add`: whether adding would be accepted now, before the fresh code; `reason` only when it is false |
-| `accepted_domains` | always | further domains whose Google accounts are accepted beside `directory_id`; empty for Microsoft and while off |
-| `members` | organization's side | active people, each in exactly one of the six counts below; while off, counted for the caller's own directory |
-| `domains` (`domain`, `checked`, `included?`, `people_only_here`, `waiting?`) | organization's side | the organization's domains; `checked`: proven or approved; `people_only_here`: people whose only address is there |
-| `last_removed` (`at`, `side`) | off, and on before | `side` is `organization` or `platform` |
+| `available` | always | the choices that can be made here. Empty: not available yet. An answer without it is an error |
+| `domains` | always | the domains the organization holds, without claimed, rejected and removed ones. An answer without it is an error |
+| `domains[].domain`, `checked` | always | `checked`: proven or approved |
+| `domains[].accounts` | with a choice | `company`, `google` or `microsoft` |
+| `domains[].directory_id` | `microsoft` | the Microsoft directory ID that the server stored |
+| `domains[].since` | with a choice | when it was chosen |
+| `domains[].ended` (`at`, `side`, `from`) | without a choice, after one | `side` is `organization` or `platform`; `from` is the choice that ended |
+| `domains[].people`, `ready`, `with_password`, `to_clear`, `people_only_here` | organization's side | active people with an address in the domain; of them those with an account that meets the choice, those not ready with a password, those whose old sign-in must be cleared first; those whose only address is here |
+| `members` | organization's side | every active person in exactly one of `ready`, `other_account`, `not_known`, `outside_address`, `no_address`, `exceptions` |
+| `owner_notified` | only as `false` | the platform took a choice away and the owner got no email |
 
-| Count in `members` | Who |
-|---|---|
-| `exceptions` | has an exception |
-| `no_address` | has no address |
-| `outside_address` | has addresses, none in a covered domain |
-| `ready` | own person with a linked account of the directory |
-| `other_account` | own person whose linked accounts are all of another directory |
-| `not_known` | every other own person |
+**The preview** says what a choice would do, before the yes. `accounts=none` shows what taking the choice
+away, or removing the domain, would do.
+
+| Field | Present | Meaning |
+|---|---|---|
+| `domain`, `people`, `shut_out_elsewhere` | always | `shut_out_elsewhere`: active people without an address in this domain who are ready now and would not be. An answer without `domain` is an error |
+| `accounts`, `ready`, `with_password`, `to_clear` | not with `none` | as in the state |
+| `directory_id` | `microsoft` | the ID the server looked up; hand it to `SetDomain` |
+| `locks_you_out` | only as `true` | the caller's session would no longer open the organization |
+| `reason` | with `locks_you_out` | `locks_you_out` or `sign_in_again` |
+
 - `-1` in any count means "could not count" and is handed on unchanged: never read it as none.
-- While the rule is on each entry of `domains` carries `included` (absent while off, which is not `false`), and
-  a checked domain that is not included carries `waiting`: `{people, ready, with_password, to_clear,
-  locks_you_out?}`. Its four counts are `-1` when one could not be made: never read that as none.
-  `locks_you_out` is sent only when true.
-- A member listed by `membersWithOtherWays` has `why` `outside_address`, `not_included`, `unchecked_domain`,
-  `no_address` or `exception`; `domain` comes with `not_included` and `unchecked_domain`.
-- `members`, `domains`, `yours` and `items[].added_by` are absent for the platform's side: absent, not zero.
-- `owner_notified` is present only as `false`, when the platform turned the rule off and the owner got no email.
-- An exception's `other_ways` is `null` when it could not be read, and empty when there is no other way in.
-- `reason` on `yours` and on `directory_not_available` is text whose set may grow: `not_open_yet`,
-  `not_company_sign_in`, `private_account`, `sign_in_again`, `domain_not_held`, `domain_not_checked` (and
-  `already_named` on `yours`). Treat an unknown value as "not available".
+- A number that is absent is absent, not zero: the platform's side gets no numbers and no `members`.
+- **`directory_id` in `SetDomain`** is only compared with what the server looks up, never stored. When it
+  differs, the call answers `409 directory_not_available` with `directory_moved`.
+- **Fresh second factor.** `SetDomain` (except `company` for a domain without a choice), `RemoveChoice` and
+  the writes of §18.2 need a signed-in person and a fresh second factor: the first call answers `412
+  mfa_required` with `reason: fresh_required`; verify, take the new token, send the same request again (§3.2).
+  The SDK does not run that loop. A personal API key is refused.
 - **Every success answer is bare JSON, never inside `data`.** The SDKs do not unwrap one.
-- `clearOwnerLink` is the platform's way back when the organization's directory itself is new:
-  after the platform turned the rule off, it clears the owner's old link. It names nobody. It answers
-  `{status: "cleared", provider}` or `{status: "nothing_to_clear"}`, with `owner_notified` only as `false`.
-  The organization's side gets `403 forbidden`.
-- **Marks.** Adding and removing a directory or an exception, `includeDomain` and `clearOwnerLink` need a signed-in person and a fresh second factor:
-  the first call answers `412 mfa_required`; verify, take the new token, send the same request again
-  (§3.2). The SDK does not run that loop. A personal API key is refused.
-- Clearing an old provider link is the existing `tenants.users.delinkContact` (§16.1).
 
-### 18.2 The refusal
+### 18.2 Exceptions, names and the owner's old link (no server route yet)
 
-`403 directory_sign_in_required`, with `tenant_id`, `provider` and `domain`, is a typed error: go sentinel
-`ErrDirectorySignInRequired` and `AsDirectorySignInRequired(err)`, ts `DirectorySignInRequiredError`, java
-`DirectorySignInRequiredException`. In `@realm-id/web` it keeps its code on `RealmError.code` with the three
-fields in `details`. **The session is not ended and the call is not retried:** take the organization off the
-session and offer the others.
+| Go | ts and java | Wire |
+|---|---|---|
+| `Exceptions(ctx, tenantID)` (pager) | `exceptions(tenantId)`; ts also takes `opts?` | `GET .../sign-in/exceptions` |
+| `AddException(ctx, tenantID, userID)` | `addException(tenantId, userId)` | `POST`, body `{user_id}` |
+| `RemoveException(ctx, tenantID, userID)` | `removeException(tenantId, userId)` | `DELETE .../exceptions/{uid}` |
+| `MembersToClear(ctx, tenantID, domain)` (pager; `""`: all) | `membersToClear(tenantId[, domain])`; ts `membersToClear(tenantId, {domain?, ...opts})` | `GET .../sign-in/directory-members?show=to_clear[&domain=]` |
+| `MembersWithOtherWays(ctx, tenantID, domain)` (pager) | `membersWithOtherWays`, same forms | `...?show=other_ways[&domain=]` |
+| `MembersShutOut(ctx, tenantID, domain, accounts)` (pager) | `membersShutOut(tenantId, domain, accounts)`; ts also takes `opts?` | `...?show=shut_out&domain=&accounts=` |
+| `Member(ctx, tenantID, userID)` (nil when no item) | `member(tenantId, userId)` (undefined / empty) | `...?user_id=` |
+| `ClearOwnerLink(ctx, tenantID)` | `clearOwnerLink(tenantId)` | `POST .../sign-in/owner-link/clear`, no body |
+
+- An exception is `{user_id, name, added_at, added_by, other_ways}`. `other_ways` lists what would open the
+  organization for this person today; `null` when it could not be read, empty when there is no other way in.
+- A row of `to_clear` is `{user_id, name, contact_id, address, method, account}`, `account` `other` or
+  `not_known`. A row of `other_ways` is `{user_id, name, why, domain}`, `why` `exception`, `no_choice`
+  (`domain` names it), `outside_address` or `no_address`. A row of `shut_out` is `{user_id, name,
+  address}`. `Member` answers `{user_id, name, standing, covered}`.
+- `clearOwnerLink` is the platform's way back when the organization's directory itself is new: after the
+  platform took the choice away, it clears the owner's old link. It names nobody. It answers
+  `{status: "cleared", providers}` or `{status: "nothing_to_clear"}`, with `owner_notified` only as
+  `false`. The organization's side gets `403 forbidden`.
+- Clearing a member's old provider link is the existing `tenants.users.delinkContact` (§16.1).
+
+### 18.3 The refusal
+
+`403 directory_sign_in_required` is a typed error with `tenant_id`, `domain` and, only when the choice is
+`google` or `microsoft`, `provider`: go sentinel `ErrDirectorySignInRequired` and
+`AsDirectorySignInRequired(err)` (`Provider` `""` when absent), ts `DirectorySignInRequiredError` (`provider`
+`undefined`), java `DirectorySignInRequiredException` (`provider()` `null`). In `@realm-id/web` it keeps its
+code on `RealmError.code` with the fields in `details`. Without `provider` either a Google or a Microsoft
+company account of the domain will do. **The session is not ended and the call is not retried:** take the
+organization off the session and offer the others.
 
 - **At sign-in**, when the person's only (or the pinned) organization refuses the token, the sign-in call itself
   throws the refusal and carries the session: go `errors.As(err, &lme)` (`*LoginMintError`) beside
@@ -8567,24 +8590,29 @@ session and offer the others.
 - **Through an SDK middleware** such a sign-in answers `403` with no refresh token and no `not_opened`: the
   browser is not signed in. After a second factor on a request that carried an earlier refresh token, the
   middlewares do hand the rotated token back beside the refusal, so that the spent one is not presented again.
-- **No token is printed:** a log line or a serialisation of the typed error, or of the error that carries the
-  session, shows no access or refresh token.
+- **No token and no address is printed:** a log line or a serialisation of the typed error, or of the error
+  that carries the session, shows neither.
 - **Where the fields stand:** an SDK middleware puts `tenant_id`, `provider` and `domain` beside `error`; a
-  backend of your own may put them inside it. `@realm-id/web` reads both.
+  backend of your own may put them inside it. `@realm-id/web` reads both. An absent `provider` stays absent.
 - **A backend on an older SDK** sends `error.code: "forbidden"` with `server_code: "directory_sign_in_required"`;
   `@realm-id/web` reads that as this refusal, only on a `403`.
 
 Codes registered in go, ts and java: `directory_sign_in_required`, `directory_not_available` (409, `reason`),
-`directory_changed` (409), `directory_already_named` (409), `admin_organization` (403),
-`directory_not_found` (404), `directory_address_restricted` (403), `owner_link_not_clearable` (409, `reason`:
-`rule_is_on`, `not_turned_off_by_platform` or `changed`), `domain_not_includable` (409, `domain` and `reason`:
-`rule_is_off`, `domain_not_held` or `domain_not_checked`), `domain_required` (400).
+`directory_lookup_failed` (503), `invalid_accounts` (400), `sign_in_choice_set` (409), `admin_organization`
+(403), `invalid_show` (400), `request_changed` (409), `directory_address_restricted` (403),
+`owner_link_not_clearable` (409, `reason`: `rule_is_on`, `not_turned_off_by_platform` or `changed`) and
+`joins_by_domain` (409).
 
-### 18.3 Marks on the sign-in and `me` answers
+`reason` of `directory_not_available` is text whose set may grow: `not_open_yet`, `domain_not_held`,
+`domain_not_checked`, `directory_not_found`, `directory_moved`, `locks_you_out`, `sign_in_again`. Treat an
+unknown value as "not available".
+
+### 18.4 Marks on the sign-in and `me` answers
 
 - A tenant entry the session cannot open carries `directory_sign_in_required: true` and
-  `directory: {provider, domain}` (go `DirectorySignInRequired`, `Directory`; ts `directorySignInRequired`,
-  `directory`; java `directorySignInRequired()`, `directory()`). Absent means it is not refused for this reason.
+  `directory: {provider?, domain}` (go `DirectorySignInRequired`, `Directory`; ts `directorySignInRequired`,
+  `directory`; java `directorySignInRequired()`, `directory()`). `provider` is left out for any company
+  account. An absent mark means the organization is not refused for this reason.
 - The sign-in answer may carry `not_opened`: `{tenant_id, display_name, code, provider?, domain?}` (go
   `Session.NotOpened`, ts `notOpened`, java `notOpened()`). `code` is `directory_sign_in_required` or
   `contact_admin_required`, the latter without `provider` and `domain`. Absent means nothing was refused this way.
@@ -8598,9 +8626,27 @@ Codes registered in go, ts and java: `directory_sign_in_required`, `directory_no
   `displayName`.
 - **What a BFF sends the browser**, one spelling, snake_case: `directory_sign_in_required` and
   `directory` on each entry of `tenants[]` and `memberships[]`, and `not_opened[]` with `tenant_id`, at the top
-  level. `@realm-id/web` and `web-bff-realmid` read only that spelling; a field is absent when it does not apply.
+  level. `@realm-id/web` and `web-bff-realmid` read only that spelling; a field is absent when it does not apply,
+  never `false`, `null` or an empty list.
 
-### 18.4 Tests each SDK MUST carry (red first)
+### 18.5 The domain requests, and invitations
 
-SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the owner-link call, including a domain), SPEC18_refusal (typed, three fields,
-also after a replayed refresh outcome), SPEC18_marks (marks and `not_opened` decoded and relayed).
+- **A yes or no names the request it answers** (web-admin `ssoDomains`): `approve(grantId, {requestedAt?})` and
+  `reject(grantId, reason?, {requestedAt?})` send `requested_at` as the row showed it. When the request was
+  answered or renewed meanwhile: `409 request_changed`, nothing written. The answer carries `answered`:
+  `request`, `domain` or `nothing`, and `owner_notified` only as `false`.
+- A domain grant carries `proven_elsewhere: true` when it is suspended because another organization proved the
+  domain.
+- Removing a domain that has a choice answers `409 sign_in_choice_set` on the organization's side: take the
+  choice away first. The platform's removal or rejection takes the choice with it.
+- `self_asserted` is not a domain method.
+- **A role that waits.** For an address that can join by its domain, an invitation answers `joins_by_domain:
+  true` and `domain`, as do the items of the list (go `JoinsByDomain`, `Domain`; ts `joins_by_domain`,
+  `domain`; java `joinsByDomain()`, `domain()`). No mail is sent and `expires_at` is `0`, which means "no
+  date". Resending it answers `409 joins_by_domain`.
+
+### 18.6 Tests each SDK MUST carry (red first)
+
+SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the preview, the owner-link call),
+SPEC18_refusal (typed, with and without `provider`, also after a replayed refresh outcome), SPEC18_marks
+(marks and `not_opened` decoded and relayed, with and without `provider`).

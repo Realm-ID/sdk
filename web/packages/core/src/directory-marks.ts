@@ -1,4 +1,4 @@
-// SPEC §18.3: the marks of an organization that accepts only its own directory.
+// SPEC §18.4: the marks of an organization whose sign-in choice this session does not meet.
 import type { LoginResponse, NotOpenedTenant, TenantRef } from "./types.js";
 
 type Wire = Record<string, unknown>;
@@ -10,7 +10,7 @@ export function directoryFields(t: Wire): Pick<TenantRef, "directorySignInRequir
 }
 
 /**
- * Which organization is current: `preferred` unless it is refused (SPEC §18.3), else the first that
+ * Which organization is current: `preferred` unless it is refused (SPEC §18.4), else the first that
  * is not. `null` when every one is refused; their marks say why.
  */
 export function openTenant(tenants: TenantRef[], preferred: string | null | undefined): string | null {

@@ -267,7 +267,7 @@ public final class AuthClient {
         try {
             return mintProductRoles(session, tenantId, rolePermissions, origin, flow);
         } catch (dev.realmid.sdk.DirectorySignInRequiredException e) {
-            // SPEC 18.2: the refusal reaches the caller as itself, with the session on it.
+            // SPEC 18.3: the refusal reaches the caller as itself, with the session on it.
             throw new dev.realmid.sdk.DirectorySignInRequiredException(
                     e.getMessage(), e.getHttpStatus(), e.getDetails(), session);
         } catch (RuntimeException e) {

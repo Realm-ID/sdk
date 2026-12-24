@@ -2,47 +2,65 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { AdminTenantsClient } from "./tenants.js";
+import { SSODomainsClient } from "./sso-domains.js";
 import type { RequestOptions } from "@realm-id/sdk/internal";
 
-describe("admin.tenants.signIn (SPEC §18)", () => {
-  it("SPEC18_calls: is inherited from the bundled SDK and keeps -1", async () => {
-    const paths: string[] = [];
-    const http = {
-      async request<T>(opts: RequestOptions): Promise<T> {
-        paths.push(`${opts.method} ${opts.path}`);
-        return { items: [], accepted_domains: [], members: { ready: -1 } } as T;
-      },
-    };
-    const client = new AdminTenantsClient(http as never, "r-1");
-    const got = await client.signIn.directories("t1");
-    assert.equal(got.members?.ready, -1);
-    assert.deepEqual(paths, ["GET /tenants/t1/sign-in/directories"]);
-  });
+function recording(answer: (opts: RequestOptions) => unknown) {
+  const calls: unknown[] = [];
+  const http = {
+    async request<T>(opts: RequestOptions): Promise<T> {
+      calls.push([opts.method, opts.path, opts.body]);
+      return answer(opts) as T;
+    },
+  };
+  return { http: http as never, calls };
+}
 
-  it("SPEC18_calls: includes a checked domain", async () => {
-    const calls: unknown[] = [];
-    const http = {
-      async request<T>(opts: RequestOptions): Promise<T> {
-        calls.push([opts.method, opts.path, opts.body]);
-        return { items: [], accepted_domains: [], domains: [{ domain: "de.globex.example", checked: true, included: true, people_only_here: -1 }] } as T;
-      },
-    };
-    const client = new AdminTenantsClient(http as never, "r-1");
-    const got = await client.signIn.includeDomain("t1", "d1", "de.globex.example");
-    assert.equal(got.domains?.[0]?.included, true);
-    assert.deepEqual(calls, [["POST", "/tenants/t1/sign-in/directories/d1/domains", { domain: "de.globex.example" }]]);
+describe("admin.tenants.signIn (SPEC §18.1)", () => {
+  it("SPEC18_calls: the four calls are inherited from the bundled SDK and keep -1", async () => {
+    const { http, calls } = recording((o) =>
+      o.path.endsWith("/preview")
+        ? { domain: "globex.example", people: 1, shut_out_elsewhere: -1 }
+        : { available: ["company"], domains: [{ domain: "globex.example", checked: true, ready: -1 }] },
+    );
+    const s = new AdminTenantsClient(http, "r-1").signIn;
+    assert.equal((await s.domains("t1")).domains[0]?.ready, -1);
+    assert.equal((await s.preview("t1", "globex.example", "company")).shut_out_elsewhere, -1);
+    await s.setDomain("t1", "globex.example", { accounts: "company" });
+    await s.removeChoice("t1", "globex.example");
+    assert.deepEqual(calls, [
+      ["GET", "/tenants/t1/sign-in/domains", undefined],
+      ["GET", "/tenants/t1/sign-in/domains/globex.example/preview", undefined],
+      ["PUT", "/tenants/t1/sign-in/domains/globex.example", { accounts: "company" }],
+      ["DELETE", "/tenants/t1/sign-in/domains/globex.example", undefined],
+    ]);
   });
 
   it("SPEC18_calls: the platform clears the owner's old link", async () => {
-    const paths: string[] = [];
-    const http = {
-      async request<T>(opts: RequestOptions): Promise<T> {
-        paths.push(`${opts.method} ${opts.path}`);
-        return { status: "cleared", provider: "microsoft" } as T;
-      },
-    };
-    const client = new AdminTenantsClient(http as never, "r-1");
-    assert.equal((await client.signIn.clearOwnerLink("t1")).status, "cleared");
-    assert.deepEqual(paths, ["POST /tenants/t1/sign-in/owner-link/clear"]);
+    const { http, calls } = recording(() => ({ status: "cleared", providers: ["microsoft"] }));
+    const got = await new AdminTenantsClient(http, "r-1").signIn.clearOwnerLink("t1");
+    assert.deepEqual(got.providers, ["microsoft"]);
+    assert.deepEqual(calls, [["POST", "/tenants/t1/sign-in/owner-link/clear", undefined]]);
+  });
+});
+
+describe("admin.ssoDomains approve and reject (SPEC §18.5)", () => {
+  it("SPEC18_calls: a yes or no names the request and says what it did", async () => {
+    const { http, calls } = recording(() => ({ id: "g1", answered: "request" }));
+    const c = new SSODomainsClient(http, "p1");
+    const at = "2027-01-03T10:00:00Z";
+    const approved = await c.approve("g1", { requestedAt: at });
+    assert.equal(approved.answered, "request");
+    await c.reject("g1", "not yours", { requestedAt: at });
+    await c.reject("g1", undefined, { requestedAt: at });
+    await c.approve("g1");
+    await c.reject("g1");
+    assert.deepEqual(calls, [
+      ["POST", "/platforms/p1/sso-domains/g1/approve", { requested_at: at }],
+      ["POST", "/platforms/p1/sso-domains/g1/reject", { reason: "not yours", requested_at: at }],
+      ["POST", "/platforms/p1/sso-domains/g1/reject", { requested_at: at }],
+      ["POST", "/platforms/p1/sso-domains/g1/approve", undefined],
+      ["POST", "/platforms/p1/sso-domains/g1/reject", undefined],
+    ]);
   });
 });

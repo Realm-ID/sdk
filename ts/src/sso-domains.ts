@@ -31,15 +31,14 @@
  *
  * The three proof methods (`dns_txt`, `html_file`, `meta_tag`) are REAL
  * evidence the claimant controls the domain. `platform_approval` is the
- * platform owner attesting on the org's behalf, and `self_asserted` is the
- * org's own word — neither is proof, and neither sets `verified`.
+ * platform owner attesting on the org's behalf, which is not proof and does
+ * not set `verified`.
  */
 export const SSO_DOMAIN_METHODS = [
   "dns_txt",
   "html_file",
   "meta_tag",
   "platform_approval",
-  "self_asserted",
 ] as const;
 export type SSODomainMethod = (typeof SSO_DOMAIN_METHODS)[number];
 
@@ -76,7 +75,7 @@ export interface SSODomainGrant {
   method: SSODomainMethod;
   status: SSODomainStatus;
   /**
-   * TRUE only for REAL proof — never for an approval or a self-assertion.
+   * TRUE only for REAL proof — never for an approval.
    *
    * Render THIS, never an inference from `status`: an `active` grant may be
    * live on nothing more than the platform owner's word, and showing that as
@@ -90,6 +89,10 @@ export interface SSODomainGrant {
   last_checked_at?: string;
   /** Set while a proven grant's periodic re-check is failing; 7 days → `failed`. */
   check_failing_since?: string;
+  /** Suspended because another organization proved the domain. Never names it. */
+  proven_elsewhere?: boolean;
+  /** Sent only as `false`: a rejection or removal ended a sign-in choice and the owner got no email. */
+  owner_notified?: boolean;
   /** Re-claiming is refused until this passes (set on revoke). */
   cooldown_until?: string;
   created_at: string;
@@ -98,7 +101,7 @@ export interface SSODomainGrant {
 
 /**
  * What the claimant must publish to prove the domain. Present only for the
- * three proof methods; an approval or self-assertion has nothing to publish.
+ * three proof methods; an approval has nothing to publish.
  */
 export interface SSODomainInstructions {
   dns_record_name?: string;
@@ -124,4 +127,12 @@ export interface SSODomainClaimResult {
 export interface SSODomainVerifyResult {
   grant: SSODomainGrant;
   verified: boolean;
+}
+
+/**
+ * The answer of approve and reject: the grant, and what the call did. `request`: the domain was
+ * waiting; `domain`: a no took an active one away; `nothing`: nothing was written.
+ */
+export interface SSODomainAnswer extends SSODomainGrant {
+  answered: "request" | "domain" | "nothing";
 }

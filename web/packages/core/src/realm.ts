@@ -246,7 +246,7 @@ export class Realm {
     const tenantId = s.tenantId ? openTenant(tenants, s.tenantId) : null;
     if (!tenantId) {
       if (tenants.length === 0 || !tenants.every((t) => t.directorySignInRequired)) return;
-      // Every organization refused (SPEC §18.3): signed in, none current.
+      // Every organization refused (SPEC §18.4): signed in, none current.
       this.unboundBearer = s.accessToken;
       this.unboundExpiresAtMs = s.expiresAt * 1000;
       this.setState({ status: "authenticated", user: s.user, tenants, currentTenantId: null });
@@ -268,7 +268,7 @@ export class Realm {
   private persistSession(): void {
     const tid = this.tokens.getCurrentTenant();
     if (this.state.status !== "authenticated" || !this.state.user) return;
-    // With every organization refused the session is stored with no current one (SPEC §18.3).
+    // With every organization refused the session is stored with no current one (SPEC §18.4).
     const { tenants } = this.state;
     if (!tid && !(tenants.length > 0 && tenants.every((t) => t.directorySignInRequired))) return;
     const accessToken = (tid ? this.tokens.peek(tid) : this.unboundBearer) ?? "";
@@ -1191,7 +1191,7 @@ export class Realm {
         break;
       case "tenant_switched":
         if (msg.tenantId) {
-          // Never a marked organization (SPEC §18.3): take back the pointer the token manager moved.
+          // Never a marked organization (SPEC §18.4): take back the pointer the token manager moved.
           if (this.state.tenants.some((t) => t.id === msg.tenantId && t.directorySignInRequired)) {
             this.tokens.follow(this.state.currentTenantId);
             break;
@@ -1266,7 +1266,7 @@ function namesUser(user: UserSummary | undefined | null): boolean {
 }
 
 function directoryRefusal(tenant: TenantRef): RealmError {
-  return new RealmError("directory_sign_in_required", "this organization accepts only accounts of its own directory", 403, undefined, {
+  return new RealmError("directory_sign_in_required", "this organization accepts only company accounts for this address", 403, undefined, {
     tenant_id: tenant.id,
     ...tenant.directory,
   });

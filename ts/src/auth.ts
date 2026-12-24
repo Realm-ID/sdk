@@ -112,7 +112,7 @@ export interface TenantRef {
    * the SDK never computes it. `undefined` = false.
    */
   passkeySecondFactorOnly?: boolean;
-  /** SPEC §18.3: this session cannot open the org, which accepts only accounts of `directory`. `undefined` = false. */
+  /** SPEC §18.4: this session cannot open the org, which accepts only the company accounts `directory` names. `undefined` = false. */
   directorySignInRequired?: boolean;
   directory?: TenantDirectory;
 }
@@ -170,7 +170,7 @@ export interface LoginResponse {
   tenantChoiceRequired?: boolean;
   /** The memberships the D5 picker may choose between. */
   tenantChoices?: TenantChoice[];
-  /** SPEC §18.3: organizations this sign-in was refused by. `undefined` when nothing was. */
+  /** SPEC §18.4: organizations this sign-in was refused by. `undefined` when nothing was. */
   notOpened?: NotOpenedTenant[];
   /**
    * SPEC §4.3a — `true` on a successful recovery-code redeem (`redeemRecoveryCode`):
@@ -845,7 +845,7 @@ export class AuthClient {
     try {
       await this.mintProductRoles(session, tenantId, rolePermissions, flow);
     } catch (err) {
-      // SPEC §18.2: the refusal reaches the caller as itself, with the session on it.
+      // SPEC §18.3: the refusal reaches the caller as itself, with the session on it.
       if (err instanceof DirectorySignInRequiredError) {
         err.session = session;
         throw err;

@@ -67,3 +67,25 @@ test("SPEC18_refusal: a refused switch keeps its code and fields and keeps the s
   assert.equal(realm.getState().currentTenantId, "t2");
   realm.close();
 });
+
+test("SPEC18_marks: a mark for any company account has no provider, and none is made up", async () => {
+  const body = {
+    ...LOGIN,
+    tenants: [{ id: "t2", role: "member" }, { id: "t1", role: "member", directory_sign_in_required: true, directory: { domain: "globex.example" } }],
+    not_opened: [{ tenant_id: "t3", code: "directory_sign_in_required", domain: "initech.example" }],
+  };
+  const realm = createRealm({ baseUrl: "https://bff.test", fetch: mockFetch((u) => (u.endsWith("/login") ? { status: 200, body } : { status: 401 })) });
+  await realm.ready();
+  const out = await realm.login({ method: "google", providerToken: "x" });
+  const directory: { provider?: string; domain: string } | undefined = realm.getState().tenants[1]!.directory;
+  assert.deepEqual(directory, { domain: "globex.example" });
+  assert.deepEqual(out.notOpened, [{ tenantId: "t3", code: "directory_sign_in_required", domain: "initech.example" }]);
+  await assert.rejects(() => realm.switchTenant("t1"), (e: unknown) => {
+    assert.ok(e instanceof RealmError);
+    assert.equal(e.code, "directory_sign_in_required");
+    assert.equal("provider" in (e.details ?? {}), false);
+    assert.equal(e.details?.domain, "globex.example");
+    return true;
+  });
+  realm.close();
+});

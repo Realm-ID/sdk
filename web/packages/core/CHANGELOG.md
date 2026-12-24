@@ -14,11 +14,11 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
-## Unreleased — an organization names its directory (SPEC §18)
+## Unreleased — a sign-in choice per domain (SPEC §18)
 
 Needs an issuer with these routes; none is released yet.
 
-**Added.** `TenantRef.directorySignInRequired` / `directory` and `LoginResponse.notOpened`, read from the snake_case names a BFF sends.
+**Added.** `TenantRef.directorySignInRequired` / `directory` and `LoginResponse.notOpened`, read from the snake_case names a BFF sends. `directory.provider` is absent for any company account of the domain.
 
 **Changed.** A 403 `directory_sign_in_required` keeps its own code instead of `forbidden`; the session is kept.
 
@@ -26,7 +26,7 @@ Needs an issuer with these routes; none is released yet.
 
 **Changed (every app).** A `200` from `GET /me` is signed in only when it carries a user object with a value in `id`, `email` or `displayName`; `{}`, an HTML page, an error body and `user: null` are now signed out. An answer with such a user and no `tenants` is signed in with no organization, so `realm.fetch` has none to use a token for and throws `unauthorized`; before, it read as signed out.
 
-A marked organization is never made the current one. A switch endpoint is not asked for one, so after the rule is turned off call `restore()` to read the marks again. A tenant entry built by the step-up and picker paths carries the two directory fields and nothing else new.
+A marked organization is never made the current one. A switch endpoint is not asked for one, so after a choice changes call `restore()` to read the marks again. A tenant entry built by the step-up and picker paths carries the two directory fields and nothing else new.
 
 ## 0.16.1 — a tab that follows another tab's organization switch stays signed in (2026-12-24)
 

@@ -72,12 +72,13 @@ export interface TenantRef {
   displayName?: string;
   /** Per-tenant MFA policy hint surfaced by some BFFs. Optional; partners ignore if unused. */
   mfaRequired?: boolean;
-  /** SPEC §18.3: this session cannot open the org, which accepts only accounts of `directory`. */
+  /** SPEC §18.4: this session cannot open the org, which accepts only the company accounts `directory` names. */
   directorySignInRequired?: boolean;
-  directory?: { provider: string; domain: string };
+  /** `provider` is absent for any company account of `domain`. */
+  directory?: { provider?: string; domain: string };
 }
 
-/** An organization a sign-in did not open (SPEC §18.3). */
+/** An organization a sign-in did not open (SPEC §18.4). */
 export interface NotOpenedTenant {
   tenantId: string;
   displayName?: string;
@@ -102,7 +103,7 @@ export interface LoginResponse {
   user?: UserSummary;
   tenants?: TenantRef[];
   defaultTenantId?: string;
-  /** SPEC §18.3: organizations this sign-in was refused by; absent when nothing was. */
+  /** SPEC §18.4: organizations this sign-in was refused by; absent when nothing was. */
   notOpened?: NotOpenedTenant[];
   /** Issuer's re-enrol signal (SPEC §16.13); absent means "not said", never `false`. */
   passkeyReenrolSuggested?: boolean;

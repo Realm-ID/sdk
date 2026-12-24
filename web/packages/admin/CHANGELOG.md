@@ -1,8 +1,8 @@
 # @realm-id/web-admin — changelog
 
-## Unreleased — an organization names its directory (SPEC §18)
+## Unreleased — a sign-in choice per domain (SPEC §18)
 
-**Added.** `admin.tenants.signIn` (inherited from the bundled `@realm-id/sdk`), including `includeDomain` and `clearOwnerLink`, with its types and `DirectorySignInRequiredError`. Needs an issuer with these routes; none is released yet.
+**Added.** `admin.tenants.signIn` (inherited from the bundled `@realm-id/sdk`: `domains`, `preview`, `setDomain`, `removeChoice`, exceptions, lists of names, `clearOwnerLink`) with its types and `DirectorySignInRequiredError`. `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; `SSODomainAnswer`, `proven_elsewhere`, `owner_notified`. Needs an issuer with these routes; none is released yet.
 
 ## 0.32.0 — `me.search`; permission words re-exported; bundles `@realm-id/sdk` 0.71.0 (2026-12-21)
 

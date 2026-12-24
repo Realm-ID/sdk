@@ -10,33 +10,10 @@ import (
 // ctxpkg-typed signature; see sdk/CLAUDE.md "Go SDK + GoFr hook quirk".
 var _ = ctxpkg.Background
 
-// SignInDirectory is the directory an organization named (SPEC §18).
-type SignInDirectory struct {
-	ID       string `json:"id"`
-	Provider string `json:"provider"`
-	// DirectoryID is the value the rule compares: Microsoft's directory ID, or Google's `hd`.
-	DirectoryID string `json:"directory_id"`
-	Domain      string `json:"domain"`
-	AddedAt     string `json:"added_at,omitempty"`
-	// AddedBy is nil for the platform's side.
-	AddedBy *SignInActor `json:"added_by,omitempty"`
-}
-
 // SignInActor names who did something; Name is empty when there is none.
 type SignInActor struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
-}
-
-// SignInOwnDirectory is what the caller's own session says about its directory.
-type SignInOwnDirectory struct {
-	Provider    string `json:"provider,omitempty"`
-	DirectoryID string `json:"directory_id,omitempty"`
-	Domain      string `json:"domain,omitempty"`
-	// CanAdd says whether AddDirectory would be accepted now, before the fresh code.
-	CanAdd bool `json:"can_add"`
-	// Reason is set only when CanAdd is false. The set of values may grow.
-	Reason string `json:"reason,omitempty"`
 }
 
 // SignInMemberCounts are the active people, each in exactly one bucket. -1 means "could not
@@ -50,57 +27,73 @@ type SignInMemberCounts struct {
 	Exceptions     int `json:"exceptions"`
 }
 
-// SignInDomainCount is one of the organization's domains; PeopleOnlyHere is -1 when unknown.
-type SignInDomainCount struct {
-	Domain  string `json:"domain"`
-	Checked bool   `json:"checked"`
-	// Included says whether the domain is covered by the rule; nil while the rule is off.
-	Included       *bool `json:"included,omitempty"`
-	PeopleOnlyHere int   `json:"people_only_here"`
-	// Waiting is what IncludeDomain would do: only while the rule is on, for a domain that is
-	// checked and not included.
-	Waiting *SignInDomainWaiting `json:"waiting,omitempty"`
+// SignInDomain is one domain the organization holds, with its choice (SPEC §18.1).
+type SignInDomain struct {
+	Domain string `json:"domain"`
+	// Checked: proven or approved.
+	Checked bool `json:"checked"`
+	// Accounts is "company", "google" or "microsoft"; empty without a choice, when nobody joins
+	// by the domain and nobody is bound by it.
+	Accounts string `json:"accounts,omitempty"`
+	// DirectoryID is set only for "microsoft".
+	DirectoryID string `json:"directory_id,omitempty"`
+	Since       string `json:"since,omitempty"`
+	// Ended says which choice ended, only for a domain without one.
+	Ended *SignInEnded `json:"ended,omitempty"`
+	// The five numbers are nil for the platform's side. -1 means "could not count", never "none".
+	People         *int `json:"people,omitempty"`
+	Ready          *int `json:"ready,omitempty"`
+	WithPassword   *int `json:"with_password,omitempty"`
+	ToClear        *int `json:"to_clear,omitempty"`
+	PeopleOnlyHere *int `json:"people_only_here,omitempty"`
 }
 
-// SignInDomainWaiting counts the people a domain would bring under the rule. -1 means "could not
-// count", never "none".
-type SignInDomainWaiting struct {
-	People       int `json:"people"`
-	Ready        int `json:"ready"`
-	WithPassword int `json:"with_password"`
-	ToClear      int `json:"to_clear"`
-	// LocksYouOut: the caller is one of People and this session would no longer get in.
-	LocksYouOut bool `json:"locks_you_out,omitempty"`
-}
-
-// SignInRemoval says when the rule was last turned off and from which side
-// ("organization" or "platform").
-type SignInRemoval struct {
+// SignInEnded says when a choice ended, from which side ("organization" or "platform") and which
+// choice it was.
+type SignInEnded struct {
 	At   string `json:"at"`
 	Side string `json:"side"`
+	From string `json:"from"`
 }
 
-// SignInDirectories is the state the three directory routes answer (SPEC §18). Empty Items
-// means the rule is off. Yours, Members and Domains are nil for the platform's side.
-type SignInDirectories struct {
-	Items           []SignInDirectory   `json:"items"`
-	Yours           *SignInOwnDirectory `json:"yours,omitempty"`
-	AcceptedDomains []string            `json:"accepted_domains"`
-	Members         *SignInMemberCounts `json:"members,omitempty"`
-	Domains         []SignInDomainCount `json:"domains,omitempty"`
-	LastRemoved     *SignInRemoval      `json:"last_removed,omitempty"`
-	// OwnerNotified is sent only as false: the platform turned the rule off and the owner
-	// got no email.
+// SignInDomains is the state of an organization (SPEC §18.1). Members is nil for the platform's
+// side.
+type SignInDomains struct {
+	// Available are the choices that can be made here; empty means not available yet.
+	Available []string            `json:"available"`
+	Domains   []SignInDomain      `json:"domains"`
+	Members   *SignInMemberCounts `json:"members,omitempty"`
+	// OwnerNotified is sent only as false: the platform took a choice away and the owner got no
+	// email.
 	OwnerNotified *bool `json:"owner_notified,omitempty"`
 }
 
-// SignInDirectoryRequest is the body of AddDirectory, copied from SignInDirectories.Yours.
-type SignInDirectoryRequest struct {
-	Provider    string `json:"provider"`
-	DirectoryID string `json:"directory_id"`
-	// IncludeDomains are the further checked domains the page showed. The directory's own domain
-	// is always included.
-	IncludeDomains []string `json:"include_domains,omitempty"`
+// SignInPreview is what a choice would do (SPEC §18.1). -1 means "could not count", never "none".
+// Accounts, Ready, WithPassword and ToClear are absent for "none".
+type SignInPreview struct {
+	Domain   string `json:"domain"`
+	Accounts string `json:"accounts,omitempty"`
+	// DirectoryID is what the server looked up; hand it to SetDomain.
+	DirectoryID  string `json:"directory_id,omitempty"`
+	People       int    `json:"people"`
+	Ready        *int   `json:"ready,omitempty"`
+	WithPassword *int   `json:"with_password,omitempty"`
+	ToClear      *int   `json:"to_clear,omitempty"`
+	// ShutOutElsewhere counts people without an address in this domain who are ready now and
+	// would not be.
+	ShutOutElsewhere int `json:"shut_out_elsewhere"`
+	// LocksYouOut: the caller's session would no longer open the organization; Reason is then
+	// "locks_you_out" or "sign_in_again".
+	LocksYouOut bool   `json:"locks_you_out,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+}
+
+// SignInChoice is the body of SetDomain.
+type SignInChoice struct {
+	// Accounts is "company", "google" or "microsoft".
+	Accounts string `json:"accounts"`
+	// DirectoryID, for "microsoft", is the ID the preview showed. The server only compares it.
+	DirectoryID string `json:"directory_id,omitempty"`
 }
 
 // SignInException is a member who may always come in another way.
@@ -119,8 +112,8 @@ type SignInRemovedException struct {
 	Status string `json:"status"`
 }
 
-// SignInMemberToClear is an own person whose old link of the named provider may need clearing
-// with Tenants.Users.DelinkContact. Account is "other" or "not_known".
+// SignInMemberToClear is a person whose old link may need clearing with
+// Tenants.Users.DelinkContact. Account is "other" or "not_known".
 type SignInMemberToClear struct {
 	UserID    string `json:"user_id"`
 	Name      string `json:"name,omitempty"`
@@ -130,13 +123,20 @@ type SignInMemberToClear struct {
 	Account   string `json:"account"`
 }
 
-// SignInMemberOtherWay is a person who can sign in another way. Why is "outside_address",
-// "not_included", "unchecked_domain" (Domain is set for these two), "no_address" or "exception".
+// SignInMemberOtherWay is a person who can sign in another way. Why is "exception", "no_choice"
+// (Domain is set), "outside_address" or "no_address".
 type SignInMemberOtherWay struct {
 	UserID string `json:"user_id"`
 	Name   string `json:"name,omitempty"`
 	Why    string `json:"why"`
 	Domain string `json:"domain,omitempty"`
+}
+
+// SignInMemberShutOut is a person a choice would shut out elsewhere (SignInPreview.ShutOutElsewhere).
+type SignInMemberShutOut struct {
+	UserID  string `json:"user_id"`
+	Name    string `json:"name,omitempty"`
+	Address string `json:"address"`
 }
 
 // SignInMemberStanding is where one person stands. Standing is one of the six bucket names of
@@ -149,27 +149,32 @@ type SignInMemberStanding struct {
 }
 
 // SignInOwnerLinkCleared is the answer of ClearOwnerLink. Status is "cleared" or
-// "nothing_to_clear"; Provider is set only when cleared.
+// "nothing_to_clear"; Providers is set only when cleared.
 type SignInOwnerLinkCleared struct {
-	Status   string `json:"status"`
-	Provider string `json:"provider,omitempty"`
+	Status    string   `json:"status"`
+	Providers []string `json:"providers,omitempty"`
 	// OwnerNotified is sent only as false: the owner got no email.
 	OwnerNotified *bool `json:"owner_notified,omitempty"`
 }
 
-// TenantSignInClient is realm.Tenants.SignIn: which directory opens an organization (SPEC §18).
-// No server has these routes yet: a call answers not_found until an issuer that has them is released.
+// TenantSignInClient is realm.Tenants.SignIn: which company accounts open an organization, per
+// domain (SPEC §18). No released server has these routes yet: a call answers not_found.
 // Every call acts as a person: put the token on ctx with WithUserToken.
 //
-// AddDirectory, IncludeDomain, RemoveDirectory, AddException, RemoveException and ClearOwnerLink
-// need a signed-in person and a fresh second factor: the first call answers `412 mfa_required` (see RealmError.MFAChallenge);
-// verify, take the new token and send the same request again.
+// SetDomain (except "company" for a domain without a choice), RemoveChoice, AddException,
+// RemoveException and ClearOwnerLink need a signed-in person and a fresh second factor: the first
+// call answers `412 mfa_required` (see RealmError.MFAChallenge); verify, take the new token and
+// send the same request again.
 type TenantSignInClient struct {
 	realm *Realm
 }
 
 func signInPath(tenantID, rest string) string {
 	return "/tenants/" + url.PathEscape(tenantID) + "/sign-in/" + rest
+}
+
+func signInDomainPath(tenantID, domain string) string {
+	return signInPath(tenantID, "domains/"+url.PathEscape(domain))
 }
 
 // one sends a call whose answer is one object. It is bare JSON, never under {"data": ...}.
@@ -181,41 +186,49 @@ func (c *TenantSignInClient) one(ctx ctxpkg.Context, method, path string, body, 
 	return c.realm.http.do(ctx, requestOptions{Method: method, Path: path, Bearer: tok, Body: body}, out)
 }
 
-func (c *TenantSignInClient) state(ctx ctxpkg.Context, method, path string, body any) (*SignInDirectories, error) {
-	var out SignInDirectories
+func (c *TenantSignInClient) state(ctx ctxpkg.Context, method, path string, body any) (*SignInDomains, error) {
+	var out SignInDomains
 	if err := c.one(ctx, method, path, body, &out); err != nil {
 		return nil, err
 	}
-	// A state without items is a broken answer, never "the rule is off".
-	if out.Items == nil {
-		return nil, &RealmError{Code: ErrCodeServerError, Message: "sign-in directory answer without items"}
+	// An answer without its lists is broken, never "nothing is chosen".
+	if out.Available == nil || out.Domains == nil {
+		return nil, &RealmError{Code: ErrCodeServerError, Message: "sign-in domains answer without its lists"}
 	}
 	return &out, nil
 }
 
-// Directories reads the organization's state.
-func (c *TenantSignInClient) Directories(ctx ctxpkg.Context, tenantID string) (*SignInDirectories, error) {
-	return c.state(ctx, "GET", signInPath(tenantID, "directories"), nil)
+// Domains reads the organization's domains, their choices and the numbers.
+func (c *TenantSignInClient) Domains(ctx ctxpkg.Context, tenantID string) (*SignInDomains, error) {
+	return c.state(ctx, "GET", signInPath(tenantID, "domains"), nil)
 }
 
-// AddDirectory turns the rule on with the directory of the caller's own session.
-func (c *TenantSignInClient) AddDirectory(ctx ctxpkg.Context, tenantID string, req SignInDirectoryRequest) (*SignInDirectories, error) {
-	return c.state(ctx, "POST", signInPath(tenantID, "directories"), req)
+// Preview says what a choice would do, before the yes. accounts is "company", "google",
+// "microsoft" or "none" (the choice taken away, or the domain removed). Nothing is written.
+func (c *TenantSignInClient) Preview(ctx ctxpkg.Context, tenantID, domain, accounts string) (*SignInPreview, error) {
+	var out SignInPreview
+	path := signInDomainPath(tenantID, domain) + "/preview?accounts=" + url.QueryEscape(accounts)
+	if err := c.one(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	if out.Domain == "" {
+		return nil, &RealmError{Code: ErrCodeServerError, Message: "sign-in preview answer without a domain"}
+	}
+	return &out, nil
 }
 
-// IncludeDomain brings one checked domain under the rule that is on (SPEC §18). directoryID is
-// SignInDirectory.ID. `409 domain_not_includable` carries `domain` and `reason` in
-// RealmError.Details.
-func (c *TenantSignInClient) IncludeDomain(ctx ctxpkg.Context, tenantID, directoryID, domain string) (*SignInDirectories, error) {
-	return c.state(ctx, "POST", signInPath(tenantID, "directories/"+url.PathEscape(directoryID)+"/domains"), map[string]string{"domain": domain})
+// SetDomain makes or changes the choice of a domain.
+func (c *TenantSignInClient) SetDomain(ctx ctxpkg.Context, tenantID, domain string, choice SignInChoice) (*SignInDomains, error) {
+	return c.state(ctx, "PUT", signInDomainPath(tenantID, domain), choice)
 }
 
-// RemoveDirectory turns the rule off. directoryID is SignInDirectory.ID.
-func (c *TenantSignInClient) RemoveDirectory(ctx ctxpkg.Context, tenantID, directoryID string) (*SignInDirectories, error) {
-	return c.state(ctx, "DELETE", signInPath(tenantID, "directories/"+url.PathEscape(directoryID)), nil)
+// RemoveChoice takes the choice of a domain away. The domain itself stays.
+func (c *TenantSignInClient) RemoveChoice(ctx ctxpkg.Context, tenantID, domain string) (*SignInDomains, error) {
+	return c.state(ctx, "DELETE", signInDomainPath(tenantID, domain), nil)
 }
 
-// ClearOwnerLink is the platform's way back for an owner whose directory itself is new (SPEC §18): it clears the owner's old link after the platform turned the rule off. It names nobody.
+// ClearOwnerLink is the platform's way back for an owner whose directory itself is new (SPEC
+// §18.2): it clears the owner's old link after the platform took the choice away. It names nobody.
 // The organization's side gets `403 forbidden`; `409 owner_link_not_clearable` carries a `reason`
 // in RealmError.Details.
 func (c *TenantSignInClient) ClearOwnerLink(ctx ctxpkg.Context, tenantID string) (*SignInOwnerLinkCleared, error) {
@@ -249,14 +262,28 @@ func (c *TenantSignInClient) RemoveException(ctx ctxpkg.Context, tenantID, userI
 	return &out, nil
 }
 
-// MembersToClear paginates own people whose old sign-in may need clearing.
-func (c *TenantSignInClient) MembersToClear(ctx ctxpkg.Context, tenantID string) *Paginated[SignInMemberToClear] {
-	return signInPager[SignInMemberToClear](c.realm, signInPath(tenantID, "directory-members?show=to_clear"))
+// MembersToClear paginates the people whose old sign-in may need clearing; domain "" means all.
+func (c *TenantSignInClient) MembersToClear(ctx ctxpkg.Context, tenantID, domain string) *Paginated[SignInMemberToClear] {
+	return signInPager[SignInMemberToClear](c.realm, signInMembersPath(tenantID, "to_clear", domain))
 }
 
-// MembersWithOtherWays paginates the people who can sign in another way.
-func (c *TenantSignInClient) MembersWithOtherWays(ctx ctxpkg.Context, tenantID string) *Paginated[SignInMemberOtherWay] {
-	return signInPager[SignInMemberOtherWay](c.realm, signInPath(tenantID, "directory-members?show=other_ways"))
+// MembersWithOtherWays paginates the people who can sign in another way; domain "" means all.
+func (c *TenantSignInClient) MembersWithOtherWays(ctx ctxpkg.Context, tenantID, domain string) *Paginated[SignInMemberOtherWay] {
+	return signInPager[SignInMemberOtherWay](c.realm, signInMembersPath(tenantID, "other_ways", domain))
+}
+
+// MembersShutOut paginates the people behind SignInPreview.ShutOutElsewhere: domain and accounts
+// are those of the preview.
+func (c *TenantSignInClient) MembersShutOut(ctx ctxpkg.Context, tenantID, domain, accounts string) *Paginated[SignInMemberShutOut] {
+	return signInPager[SignInMemberShutOut](c.realm, signInMembersPath(tenantID, "shut_out", domain)+"&accounts="+url.QueryEscape(accounts))
+}
+
+func signInMembersPath(tenantID, show, domain string) string {
+	path := signInPath(tenantID, "directory-members?show="+show)
+	if domain != "" {
+		path += "&domain=" + url.QueryEscape(domain)
+	}
+	return path
 }
 
 // Member says where one person stands; nil, nil when the answer holds no item.
@@ -275,14 +302,14 @@ func signInPager[T any](r *Realm, path string) *Paginated[T] {
 	})
 }
 
-// TenantDirectory names the directory a marked organization accepts. Domain is Google's `hd`,
-// or for Microsoft the domain the directory was named with.
+// TenantDirectory names the company accounts a marked organization accepts. Provider is "google"
+// or "microsoft", and empty for any company account of Domain.
 type TenantDirectory struct {
-	Provider string `json:"provider"`
+	Provider string `json:"provider,omitempty"`
 	Domain   string `json:"domain"`
 }
 
-// NotOpenedTenant is an organization a sign-in did not open (SPEC §18.3). Code is
+// NotOpenedTenant is an organization a sign-in did not open (SPEC §18.4). Code is
 // "directory_sign_in_required" or "contact_admin_required"; the latter carries no Provider or
 // Domain.
 type NotOpenedTenant struct {
@@ -300,11 +327,12 @@ func notOpenedResponseField(resp map[string]any, s *Session) {
 	}
 }
 
-// ErrDirectorySignInRequired is the sentinel for `403 directory_sign_in_required` (SPEC §18.2).
+// ErrDirectorySignInRequired is the sentinel for `403 directory_sign_in_required` (SPEC §18.3).
 // The session is not ended: take the organization off it and offer the others.
-var ErrDirectorySignInRequired = errors.New("realmid: this organization accepts only accounts of its own directory")
+var ErrDirectorySignInRequired = errors.New("realmid: this organization accepts only company accounts for this address")
 
-// DirectorySignInRefusal is the three fields of `directory_sign_in_required`.
+// DirectorySignInRefusal is the fields of `directory_sign_in_required`. Provider is empty when a
+// Google or a Microsoft company account of Domain will both do.
 type DirectorySignInRefusal struct {
 	TenantID string
 	Provider string

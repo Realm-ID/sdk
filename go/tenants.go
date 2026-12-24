@@ -103,6 +103,10 @@ type Invitation struct {
 	Role       string `json:"role,omitempty"`
 	Status     string `json:"status,omitempty"`
 	ExpiresAt  int64  `json:"expires_at,omitempty"`
+	// JoinsByDomain: no mail was sent and the person gets the role at the first sign-in with a
+	// company account of Domain (SPEC §18.5). ExpiresAt is then 0: no date.
+	JoinsByDomain bool   `json:"joins_by_domain,omitempty"`
+	Domain        string `json:"domain,omitempty"`
 }
 
 // InvitationCreate is the create payload for /tenants/{id}/invitations.

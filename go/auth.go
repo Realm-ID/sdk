@@ -151,8 +151,8 @@ type TenantRef struct {
 	// PasskeySecondFactorOnly: this org is domain-SSO, so a passkey is only a second factor here
 	// (SPEC §16.12). The issuer decides; the SDK never computes it. Absent = false.
 	PasskeySecondFactorOnly bool `json:"passkey_second_factor_only,omitempty"`
-	// DirectorySignInRequired: this session cannot open the org, which accepts only accounts
-	// of Directory (SPEC §18.3). Absent = not refused for this reason.
+	// DirectorySignInRequired: this session cannot open the org, which accepts only the company
+	// accounts Directory names (SPEC §18.4). Absent = not refused for this reason.
 	DirectorySignInRequired bool             `json:"directory_sign_in_required,omitempty"`
 	Directory               *TenantDirectory `json:"directory,omitempty"`
 }
@@ -209,7 +209,7 @@ type Session struct {
 	PasskeyReenrolSuggested bool        `json:"passkey_reenrol_suggested,omitempty"`
 	User                    UserSummary `json:"user"`
 	Tenants                 []TenantRef `json:"tenants"`
-	// NotOpened lists organizations this sign-in was refused by (SPEC §18.3).
+	// NotOpened lists organizations this sign-in was refused by (SPEC §18.4).
 	NotOpened []NotOpenedTenant `json:"not_opened,omitempty"`
 	// TenantChoiceRequired (ADR-092 D5, the picker) reports that the caller
 	// holds more than one ACTIVE membership in a realm that requires

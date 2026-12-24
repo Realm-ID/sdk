@@ -112,6 +112,10 @@ as `code`. HTTP status is in brackets.
 | `reset_throttled` | [429] Too many reset links were sent for this member in the last hour. | Wait before sending another. |
 | `store_unavailable` | [503] The issuer could not count the realm's sign-in methods, so it changed nothing (fail closed). | Retry shortly; nothing was written. |
 | `internal_key_unavailable` | [503] The issuer's internal signing key (used for the MFA challenge and session revoke) is unavailable; it never falls back to a realm key. | Retry shortly. |
+| `ambiguous_tenant` | [400] A sign-in sent both `tenant_id` and `tenant_code`. Not a registered SDK code (`details.server_code`). | Send one of the two. |
+| `tenant_code_password_only` | [400] `tenant_code` on anything but a password sign-in at `/auth/login`. Not a registered SDK code (`details.server_code`). | Send `tenant_id`, or nothing. |
+| `one_time_password_expired` | [403] The one-time password an administrator issued has expired. Not a registered SDK code (`details.server_code`). | Ask an administrator for a new one. |
+| `sign_in_again` | [403] This sign-in does not confirm an email or phone of the person in the organization it acts on. Not a registered SDK code (`details.server_code`). | Sign in again with a provider account that confirms the address, or with a code, then repeat. |
 
 ## One-time-code (OTP) codes (`/auth/otp/*`)
 
@@ -212,6 +216,7 @@ Claiming, verifying and binding domains for organizations, platforms and realm o
 | `grant_not_found` | [404] No domain grant with that id or domain. | Re-list the grants. |
 | `invalid_status` | [400] A `status` filter value is not a known status (grants: use the documented statuses; users: `active`, `suspended`, `invited` or `deactivated`). | Fix the filter. |
 | `not_a_proof_method` | [400] Verifying a grant whose evidence is not a proof method; there is nothing to verify. | Do not call verify for it. |
+| `dns_record_not_found` | [400] Verifying a domain: the TXT record is not there yet. Not a registered SDK code (`details.server_code`). | Publish the record; DNS changes can take a while. Verify again. |
 
 ## Membership, invitation and ownership codes
 
@@ -266,6 +271,8 @@ Organization admins reviewing contact changes, delinking a contact and handing a
 | `verification_not_pending` | [409] The verification was already resolved. | Nothing to do. |
 | `verification_slot_taken` | [409] Approving would take a verification slot that is already used (the message says why). | Resolve the existing verification first. |
 | `identifier_collision` | [409] Accepting a review, or setting a username, would reuse a value already in use in this organization. | Choose a different value. |
+| `preseed_needs_sign_in` | [409] Approving an imported login that only the person's own sign-in can approve. Not a registered SDK code (`details.server_code`). | Let the person sign in. |
+| `verification_predates_sign_in_choice` | [409] Approving an account that started waiting before the organization chose how its people sign in (not released). Not a registered SDK code (`details.server_code`). | Reject it and let the person sign in again. |
 
 ## Credential, realm-config, MFA and paging codes
 
@@ -361,6 +368,13 @@ HTTP status is in brackets.
 | `owner_unknown_provider` | [400] `provider` is not one of google, microsoft, apple, facebook, firebase. | Use one of those. |
 | `cross_tenant_owner_id` | [400] `owner.user_id` already exists in another organization. | Use a fresh id. |
 | `owner_already_set` | [400] Re-sending an existing organization with a different owner; reconcile never re-seats ownership. | Use the ownership-transfer route. |
+| `invalid_tenant_code` | [400] The company code is not 1 to 63 characters of `a-z`, `0-9`, `-`, `_` and `.`, starting and ending with a letter or digit. Also from `PUT /tenants/{id}/code`. These company-code and contact rows are not registered SDK codes (`details.server_code`). | Send a valid code. |
+| `tenant_code_taken` | [409] The company code is already used on this platform. The body may carry `suggestion`. | Send another code. |
+| `tenant_code_immutable` | [409] The organization already has a company code. | Keep it; it cannot be changed. |
+| `tenant_code_immutable_on_reconcile` | [409] Re-sending an existing organization with a different `tenant_code`. | Set it once with `PUT /tenants/{id}/code`. |
+| `contact_failed` | [400] The owner's identifier could not be stored (creating a platform); a bulk import reports it per row. | Retry; if it repeats, contact support. |
+| `contact_not_accepted` | [400] An email or phone was sent to the route that adds a member with only a username. | Send an invitation for an email or phone. |
+| `owner_contact_unproven` | [409] Creating a platform needs an email or phone that the person proved. | Add and confirm one (sign in with a provider or a code), then create the platform. |
 
 ## Custom claims, product roles and sign-in source codes
 
@@ -698,22 +712,35 @@ Codes from the passkey (WebAuthn) routes, from the delink and address-edit reaso
 | `delink_method_required` | [400] A delink with `reason: not_this_person` named no `method`. Nothing was revoked. | Send the `method` to cut. |
 | `delink_method_not_linkable` | [400] A delink with `reason: not_this_person` named `password` or `otp`, which are not linked identities. Nothing was changed. | Name a linked method, such as `google`. |
 
-## Organization directory codes (`/tenants/{id}/sign-in/*`, SPEC §18) — NOT RELEASED
+## Audit event codes
 
-No server has these routes yet. HTTP status is in brackets.
+The audit event and daily-count reads. HTTP status is in brackets. None is a registered SDK code (`details.server_code`).
 
 | Code | When | What to do |
 | --- | --- | --- |
-| `directory_sign_in_required` | [403] The organization accepts only accounts of its own directory, and this session or account is not one. `details` has `tenant_id`, `provider`, `domain`. | Keep the session. Tell the person which provider and domain to sign in with, or offer the other organizations. Do not retry with the same session. |
-| `directory_not_available` | [409] The rule cannot be turned on. `details.reason`: `not_open_yet`, `not_company_sign_in`, `private_account`, `sign_in_again`, `domain_not_held` or `domain_not_checked`. | `not_open_yet`: offer no button. `not_company_sign_in` / `private_account`: sign in with the work account at Microsoft or Google. `sign_in_again`: sign out and in again. `domain_not_held`: add the domain first. `domain_not_checked`: prove the domain or ask the platform to approve it. Treat an unknown reason as not available. |
-| `directory_changed` | [409] The directory sent is not the one of the caller's session. | "You are now signed in with another account. Look at the page again." |
-| `directory_already_named` | [409] Another directory is already set. | Show the one that is set. |
-| `admin_organization` | [403] A platform's own admin organization cannot have the rule. | Show no card. |
-| `directory_not_found` | [404] No such directory on this organization. | "This is no longer set." Read the state again. |
-| `directory_address_restricted` | [403] The new address would bring an outside member under the rule, and the caller may not name exceptions. | Only the organization's owner can do it; the platform turns the rule off first. |
-| `owner_link_not_clearable` | [409] `details.reason`: `rule_is_on`, `not_turned_off_by_platform` or `changed`. | `rule_is_on`: turn the rule off first. `not_turned_off_by_platform`: possible only after the platform turned it off. `changed`: look at the page again. |
-| `domain_not_includable` | [409] `details.domain`, `details.reason`: `rule_is_off`, `domain_not_held` or `domain_not_checked`. | `rule_is_off`: the rule is off, read the state again. `domain_not_held`: the domain is no longer the organization's. `domain_not_checked`: prove it or ask the platform to approve it. |
-| `domain_required` | [400] The call to include a domain had no domain. | A fault of the client. |
+| `invalid_group` | [400] `group` is not `sign_in`. | Send `sign_in`, or nothing. |
+| `invalid_filter` | [400] Both `group` and `kind` were sent. | Send one of the two. |
+| `kind_not_available` | [400] `kind` names a kind this caller cannot read, or none. | Ask for a kind that is available to you. |
+| `invalid_time` | [400] A time filter is not in unix seconds. | Send unix seconds. |
+| `invalid_range` | [400] `from` and `to` are not UTC days (`YYYY-MM-DD`), or the range is too old or longer than 92 days. | Fix the range. |
+
+## Sign-in choice codes (`/tenants/{id}/sign-in/*`, SPEC §18) — NOT RELEASED
+
+No released server has these routes yet. HTTP status is in brackets.
+
+| Code | When | What to do |
+| --- | --- | --- |
+| `directory_sign_in_required` | [403] The person's address is at a domain with a sign-in choice and this session or account does not meet it. `details` has `tenant_id`, `domain` and, only when the choice is Google or Microsoft, `provider`. | Keep the session. Tell the person which company account to sign in with ("your Microsoft account of globex.com"; without `provider`, a Google or Microsoft account of it), or offer the other organizations. Do not retry with the same session. |
+| `directory_not_available` | [409] The choice cannot be made, previewed or taken away. `details.reason`: `not_open_yet`, `domain_not_held`, `domain_not_checked`, `directory_not_found`, `directory_moved`, `locks_you_out` or `sign_in_again`. | `not_open_yet`: offer no button. `domain_not_held`: it is not one of the organization's domains. `domain_not_checked`: prove it or ask the platform to approve it. `directory_not_found`: Microsoft knows none; choose Google or any company account. `directory_moved`: read the preview again. `locks_you_out`: sign in with a company account that will still open the organization, or name yourself as an exception. `sign_in_again`: sign out and in with the company account. Treat an unknown reason as not available. |
+| `directory_lookup_failed` | [503] Microsoft could not be asked for the domain's directory. | "We could not ask Microsoft. Try again." |
+| `invalid_accounts` | [400] `accounts` is not a value the call takes. | A fault of the client. |
+| `sign_in_choice_set` | [409] The organization removed a domain that still has a choice. | Take the choice away first. |
+| `admin_organization` | [403] A platform's own admin organization can choose only "any company account". | Offer what `available` lists. |
+| `invalid_show` | [400] The list of names was asked for with a wrong `show`, or with both or neither of `show` and `user_id`. | A fault of the client. |
+| `request_changed` | [409] A yes or no to a domain request that was answered or renewed meanwhile. | Read the list again. |
+| `directory_address_restricted` | [403] The new address would put a person under company accounts only, and the caller may not name exceptions. | Only the organization's owner can do it; the platform takes the choice away first. |
+| `owner_link_not_clearable` | [409] `details.reason`: `rule_is_on`, `not_turned_off_by_platform` or `changed`. | `rule_is_on`: take the choice away first. `not_turned_off_by_platform`: possible only after the platform took it away. `changed`: look at the page again. |
+| `joins_by_domain` | [409] Resending an invitation to somebody who joins by their domain. | No invitation is needed: the person signs in with the company account. |
 
 ## Management / generic codes
 

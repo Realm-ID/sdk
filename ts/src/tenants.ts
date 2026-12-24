@@ -140,6 +140,12 @@ export interface Invitation {
   role?: string;
   status?: string;
   expires_at?: number;
+  /**
+   * No mail was sent: the person gets the role at the first sign-in with a company account of
+   * `domain` (SPEC §18.5). `expires_at` is then `0`: no date.
+   */
+  joins_by_domain?: boolean;
+  domain?: string;
   [k: string]: unknown;
 }
 
