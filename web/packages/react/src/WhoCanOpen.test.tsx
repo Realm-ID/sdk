@@ -844,3 +844,53 @@ test("saved: the card says so and takes the focus that the button had", async ()
   assert.equal(m.container.querySelector('[role="status"]')?.textContent, "Saved.");
   assert.equal(document.activeElement, m.container.querySelector("h2"));
 });
+
+// ---- behind Firebase, and removing one's own exception ----
+
+const FIREBASE = "Acme signs people in through Firebase. There we cannot tell a company account from a private Google account that somebody has linked to their Firebase account. Such an account opens Globex, also after the person has left your company's Google. Removing the person from Globex stops it.";
+const STRICTER = "Only Google and Only Microsoft are stricter: they accept no sign-in through Firebase.";
+const times = (text: string, part: string) => text.split(part).length - 1;
+const companyDe = () => ({ ...de(), accounts: "company" });
+
+test("firebase: the sentence stands under each domain with any company account, and at no other choice", async () => {
+  const m = await show(fake({ domains: async () => state({ firebase_sign_in: true, domains: [com(), companyDe(), fr()] }) }).signIn);
+  const lines = all(m, ".realmid-signin__domain").map((e) => e.textContent ?? "");
+  assert.deepEqual(lines.map((l) => l.includes(FIREBASE)), [false, true, false]);
+  assert.ok(lines[1]!.includes(STRICTER));
+  assert.equal(times(m.text(), FIREBASE), 1);
+});
+
+test("firebase: in the dialog under Any company account only", async () => {
+  const m = await show(fake({ domains: async () => state({ firebase_sign_in: true }) }).signIn);
+  lacks(m, FIREBASE);
+  await click(btn(m, "Choose for globex.de"));
+  const radios = dialog(m)!.querySelector("fieldset")!;
+  const [company, google] = Array.from(radios.querySelectorAll("label"));
+  assert.equal(times(dtext(m), FIREBASE), 1);
+  assert.equal(times(dtext(m), STRICTER), 1);
+  // after "Any company account", before the next choice
+  assert.ok(company!.compareDocumentPosition(radios.querySelector(".realmid-signin__warning")!) & 4);
+  assert.ok(google!.compareDocumentPosition(radios.querySelector(".realmid-signin__warning")!) & 2);
+});
+
+test("firebase: with no stricter choice there is no word about one", async () => {
+  const m = await show(fake({ domains: async () => state({ available: ["company"], firebase_sign_in: true, domains: [companyDe()] }) }).signIn);
+  has(m, FIREBASE);
+  lacks(m, STRICTER);
+});
+
+test("firebase: without the field there is no sentence", async () => {
+  const m = await show(fake({ domains: async () => state({ domains: [com(), companyDe()] }) }).signIn);
+  lacks(m, "Firebase");
+  await click(btn(m, "Change for globex.de"));
+  assert.ok(!dtext(m).includes("Firebase"));
+});
+
+test("remove an exception that is one's own and would shut one out: the text says so, not to add one", async () => {
+  const removeException = async () => { throw fail("directory_not_available", 409, { reason: "locks_you_out" }); };
+  const m = await show(fake({ removeException }).signIn);
+  await click(btn(m, "Remove the exception of Priya Shah"));
+  await click(confirmButton(m));
+  assert.ok(dtext(m).includes("Without this exception the account you are signed in with would no longer open Globex. Sign in with a company account that will, then remove it."), dtext(m));
+  assert.ok(!dtext(m).includes("name yourself"));
+});

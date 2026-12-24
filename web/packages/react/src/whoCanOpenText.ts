@@ -53,6 +53,18 @@ export const reasonOf = (e: unknown): string => {
   return typeof r === "string" ? r : "";
 };
 
+/** Shown where "any company account" meets a platform that signs people in through Firebase. */
+export function firebaseText(n: Names, available: WhoCanOpenAccounts[]): string {
+  const said = `${n.platform} signs people in through Firebase. There we cannot tell a company account from a private Google account that somebody has linked to their Firebase account. Such an account opens ${n.org}, also after the person has left your company's Google. Removing the person from ${n.org} stops it.`;
+  return available.some((a) => a !== "company")
+    ? `${said} Only Google and Only Microsoft are stricter: they accept no sign-in through Firebase.`
+    : said;
+}
+
+/** Ending one's own exception was refused: "name yourself as an exception" would not fit here. */
+export const OWN_EXCEPTION_NEEDED = (n: Names) =>
+  `Without this exception the account you are signed in with would no longer open ${n.org}. Sign in with a company account that will, then remove it.`;
+
 export function lockoutText(reason: string, n: Names): string {
   return reason === "sign_in_again"
     ? "Sign out and in again with your company account, then come back to this page."

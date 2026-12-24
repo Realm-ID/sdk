@@ -56,6 +56,11 @@ export interface SignInDomain {
 export interface SignInDomains {
   /** The choices that can be made here; empty: not available yet. */
   available: SignInAccounts[];
+  /**
+   * Firebase is switched on for people of this organization; sent only as `true`. There
+   * `company` cannot tell a company account from a private Google account linked to a Firebase account.
+   */
+  firebase_sign_in?: boolean;
   domains: SignInDomain[];
   members?: SignInMemberCounts;
   /** Sent only as `false`: the platform took a choice away and the owner got no email. */

@@ -8522,6 +8522,7 @@ go `realm.Tenants.SignIn`, ts `realm.tenants.signIn`, java `realm.tenants().sign
 | Field | Present | Meaning |
 |---|---|---|
 | `available` | always | the choices that can be made here. Empty: not available yet. An answer without it is an error |
+| `firebase_sign_in` | only as `true` | Firebase is switched on for people of this organization. There `company` cannot tell a company account from a private Google account that somebody linked to their Firebase account; `google` and `microsoft` accept no sign-in through Firebase (go `FirebaseSignIn`, java `firebaseSignIn()`: `false` when absent) |
 | `domains` | always | the domains the organization holds, without claimed, rejected and removed ones. An answer without it is an error |
 | `domains[].domain`, `checked` | always | `checked`: proven or approved |
 | `domains[].accounts` | with a choice | `company`, `google` or `microsoft` |
@@ -8646,6 +8647,11 @@ the request was renewed meanwhile) and sends no `answered`; no server sends `joi
   `request`, `domain` or `nothing`, and `owner_notified` only as `false`.
 - A domain grant carries `proven_elsewhere: true` when it is suspended because another organization proved the
   domain.
+- **An own proof beside a platform approval.** `claim(tenantId, domain, "dns_txt")` on a domain that is active by
+  `platform_approval` answers `{grant, instructions}`; the grant is unchanged, and the approval holds while the
+  record is not there (`verify` answers `verified: false`). Once it is found, the grant has `method: "dns_txt"`,
+  `verified: true`, `verified_at` and the earlier `approved_at`, and no other organization's DNS proof takes the
+  domain. With `html_file` or `meta_tag` the claim answers the grant without instructions, as before.
 - Removing a domain that has a choice answers `409 sign_in_choice_set` on the organization's side: take the
   choice away first. The platform's removal or rejection takes the choice with it.
 - `self_asserted` is not a domain method of an issuer with this section. Released issuers still accept and
@@ -8698,6 +8704,11 @@ the server decides, and the card shows what it answered.
   "Choose"), a checked domain without a choice (stays on top until it has one), a domain another organization
   has proven, a choice the platform took away, saving, and every refusal of §18.
 - **`-1` is never shown as a number:** the card says it could not count, and offers no button to confirm.
+- **Behind Firebase** (`firebase_sign_in`, organization's side): under "Any company account" in the dialog, and
+  under each domain that has it, the card says that a private Google account linked to a Firebase account passes
+  there. When `available` has a stricter choice, it says that Google only and Microsoft only do not.
+- **Removing one's own exception** can be refused with `locks_you_out`: the card then says to sign in with a
+  company account and remove it after that, not to add an exception.
 - **Other ways in:** the preview has no number for after a choice, so the dialog takes it from the list of
   `membersWithOtherWays`, without those who have nothing chosen at the domain being chosen, and names them
   before the yes. When that list cannot be read it says the number is today's. The card names those at a

@@ -47,6 +47,11 @@ test("SPEC18_calls: the four calls, their paths and bodies, -1 kept, absent numb
   const got = await s.domains("t 1");
   assert.deepEqual(got.domains[0], STATE.domains[0]);
   assert.deepEqual(got.members, STATE.members);
+  assert.equal(got.firebase_sign_in, undefined);
+  answer = () => json(200, { ...STATE, firebase_sign_in: true });
+  assert.equal((await s.domains("t 1")).firebase_sign_in, true);
+  answer = () => json(200, STATE);
+  seen.length -= 1;
   assert.equal(got.domains[0]!.ready, -1);
   assert.equal(got.domains[0]!.accounts, "microsoft");
   assert.equal("accounts" in got.domains[1]!, false);

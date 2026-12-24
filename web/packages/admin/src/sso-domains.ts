@@ -80,6 +80,9 @@ export class SSODomainsClient {
    * applies its own default (`dns_txt`) rather than the client guessing one.
    * The result carries the {@link SSODomainClaimResult.instructions} the
    * claimant must publish — present only for the three PROOF methods.
+   *
+   * On a domain that is active by platform approval, `dns_txt` answers `instructions` too: the
+   * organization adds its own proof, and the approval holds meanwhile (SPEC §18.5, not released).
    */
   async claim(
     tenantId: string,

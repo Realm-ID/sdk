@@ -73,9 +73,12 @@ type SignInEnded struct {
 // side.
 type SignInDomains struct {
 	// Available are the choices that can be made here; empty means not available yet.
-	Available []string            `json:"available"`
-	Domains   []SignInDomain      `json:"domains"`
-	Members   *SignInMemberCounts `json:"members,omitempty"`
+	Available []string `json:"available"`
+	// FirebaseSignIn: Firebase is switched on for people of this organization. There "company"
+	// cannot tell a company account from a private Google account linked to a Firebase account.
+	FirebaseSignIn bool                `json:"firebase_sign_in,omitempty"`
+	Domains        []SignInDomain      `json:"domains"`
+	Members        *SignInMemberCounts `json:"members,omitempty"`
 	// OwnerNotified is sent only as false: the platform took a choice away and the owner got no
 	// email.
 	OwnerNotified *bool `json:"owner_notified,omitempty"`

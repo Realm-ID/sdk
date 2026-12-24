@@ -32,6 +32,8 @@ export interface WhoCanOpenState {
     exceptions: number;
   };
   owner_notified?: boolean;
+  /** Firebase is switched on for people of this organization; sent only as `true`. */
+  firebase_sign_in?: boolean;
 }
 
 export interface WhoCanOpenPreview {

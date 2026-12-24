@@ -1,6 +1,6 @@
 {
   "name": "@realm-id/web-google",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "private": true,
   "description": "Google Identity Services adapter for @realm-id/web \u2014 direct GIS popup/redirect (no Firebase).",
   "type": "module",

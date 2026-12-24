@@ -4,12 +4,12 @@
  * client it is given and keeps no rule of its own: the server decides.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, Fragment, type ReactNode } from "react";
 import { useRealm } from "./index.js";
 import { Button, Dialog, PagedList, useAll, useDomId, useFreshCode, type Loaded } from "./whoCanOpenParts.js";
 import {
   COUNT_FAILED, OWNER_ONLY, WAYS, choiceLabel, codeOf, counted, day, have, lockoutText, people, providerWord,
-  reasonOf, refusalText, type Names,
+  reasonOf, refusalText, firebaseText, OWN_EXCEPTION_NEEDED, type Names,
 } from "./whoCanOpenText.js";
 import type {
   WhoCanOpenAccounts, WhoCanOpenClient, WhoCanOpenDomain, WhoCanOpenException, WhoCanOpenOtherWay, WhoCanOpenPreview,
@@ -219,6 +219,9 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
           </>
         ) : <p>{failedCount}</p>
       )}
+      {organization && d.accounts === "company" && state.firebase_sign_in && (
+        <p className="realmid-signin__warning">{firebaseText(names, state.available)}</p>
+      )}
       {notes(d)}
     </li>
   );
@@ -336,7 +339,7 @@ const provenText = (domain: string, n: Names) =>
   `Another organization has proven ${domain} by DNS. Nobody new can join ${n.org} through it. Members go on as before. If it is yours, contact ${n.platform}.`;
 
 /** One write at a time, with the fresh code; a refusal is told inside the dialog. */
-function useWrite(names: Names, domain: string, approvalAllowed = false, enrollHref?: string) {
+function useWrite(names: Names, domain: string, approvalAllowed = false, enrollHref?: string, lockedOut?: string) {
   const fresh = useFreshCode();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -359,7 +362,9 @@ function useWrite(names: Names, domain: string, approvalAllowed = false, enrollH
   }
   const message = failure ? (
     <div role="alert">
-      <p className="realmid-signin__error">{refusalText(failure, domain, names, approvalAllowed)}</p>
+      <p className="realmid-signin__error">
+        {lockedOut && reasonOf(failure) === "locks_you_out" ? lockedOut : refusalText(failure, domain, names, approvalAllowed)}
+      </p>
       {codeOf(failure) === "mfa_registration_required" && enrollHref && (
         <a className="realmid-signin__button" href={enrollHref}>Set up a second factor</a>
       )}
@@ -584,9 +589,12 @@ function Choose(props: OrganizationProps & {
       <fieldset className="realmid-signin__choices" disabled={w.saving}>
         <legend className="realmid-signin__sr">Accounts</legend>
         {state.available.map((a) => (
-          <label key={a}>
-            <input type="radio" name={radio} value={a} checked={accounts === a} onChange={() => pick(a)} /> {choiceLabel(a)}
-          </label>
+          <Fragment key={a}>
+            <label>
+              <input type="radio" name={radio} value={a} checked={accounts === a} onChange={() => pick(a)} /> {choiceLabel(a)}
+            </label>
+            {a === "company" && state.firebase_sign_in && <p className="realmid-signin__warning">{firebaseText(names, state.available)}</p>}
+          </Fragment>
         ))}
       </fieldset>
       {body}
@@ -833,7 +841,7 @@ function AddException({ signIn, tenantId, search, names, enrollHref, onClose, on
 function RemoveException({ signIn, tenantId, row, names, enrollHref, onClose, onDone }: {
   signIn: WhoCanOpenClient; tenantId: string; row: WhoCanOpenException; names: Names; enrollHref?: string; onClose: () => void; onDone: () => void;
 }) {
-  const w = useWrite(names, "", false, enrollHref);
+  const w = useWrite(names, "", false, enrollHref, OWN_EXCEPTION_NEEDED(names));
   const who = row.name ?? row.user_id;
   return (
     <Dialog title={`Remove the exception of ${who}?`} onClose={onClose}>

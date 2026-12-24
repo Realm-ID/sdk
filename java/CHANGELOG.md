@@ -7,6 +7,7 @@ items affecting every SDK at once.
 ## Unreleased (0.68.0): customer workload links and sign-in (SPEC §17; ADR-057 amendment 2026-12-23)
 
 - Added: a sign-in choice per domain (SPEC §18; needs an issuer with these routes; none is released yet): `tenants().signIn()` (`domains`, `preview`, `setDomain`, `removeChoice`, exceptions, lists of names, `clearOwnerLink`), `DirectorySignInRequiredException` (`provider()` may be `null`) and the other §18.3 codes, marks and `notOpened()`. `Session`, `Session.TenantRef` and `Invitation` (`joinsByDomain`, `domain`) gain components; the earlier constructors still work.
+- Added: `SignInDomains.firebaseSignIn()` (SPEC §18.1); the record has one more component.
 - Added: `auth().workloadLogin`, `tenants().federationBindings().list` / `revoke`, `target` on the federation binding records (`FederationBinding` and `FederationBindingCreate` gain a last component), `updateUserRole(..., confirmLinks)`.
 - Added: `BINDING_REFUSED`, `BINDING_OWNER_ONLY`, `BINDING_MANAGERS_ONLY` and `SERVICE_ACCOUNT_HAS_LINKS`.
 - Changed, on EVERY call whose platform-token mint is refused: a registered code the issuer states now arrives on `getCode()`. Before, a suspended platform read as `BAD_REQUEST` (410) and a suspended account or organization as `UNAUTHORIZED` (403); they now read `REALM_SUSPENDED`, `USER_SUSPENDED`, `TENANT_DISABLED`, and a 429 reads `RATE_LIMITED`. An unregistered code still arrives as `details.server_code` with the code chosen from the status.

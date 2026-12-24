@@ -17,6 +17,8 @@ records cross-cutting items affecting every SDK at once.
 
 Needs an issuer with the routes of SPEC §18; none is released yet.
 
+- Added: where the state says `firebase_sign_in`, the card says under "Any company account" what that choice cannot tell apart there.
+- Changed: a refused removal of one's own exception no longer advises to name oneself as an exception.
 - Added: `<WhoCanOpen/>`: per domain, which company accounts open the organization, with the preview before a yes, the fresh second-factor code, exceptions, the lists of names and "Clear old sign-in"; `side="platform"` shows the choices and can only take one away. Optional stylesheet `@realm-id/web-react/who-can-open.css`.
 - Changed: the `@realm-id/web` peer range accepts 0.17.
 

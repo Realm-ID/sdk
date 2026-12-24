@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-234 entries total — 179 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+235 entries total — 180 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-25 — Firebase sentence in the sign-in card; own exception refusal; GET /me without a user stays signed out](#2026-12-25--firebase-sentence-in-the-sign-in-card-own-exception-refusal-get-me-without-a-user-stays-signed-out)
 - [2026-12-25 — Who can open: cancel really cancels, and the numbers before a yes are the ones after it (RCA)](#2026-12-25--who-can-open-cancel-really-cancels-and-the-numbers-before-a-yes-are-the-ones-after-it-rca)
 - [2026-12-24 — Who can open an organization: the React card (SPEC §18.7) and the web versions](#2026-12-24--who-can-open-an-organization-the-react-card-spec-187-and-the-web-versions)
 - [2026-12-24 — A sign-in choice per domain: SDK calls (SPEC §18)](#2026-12-24--a-sign-in-choice-per-domain-sdk-calls-spec-18)
@@ -246,6 +247,14 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-25 — Firebase sentence in the sign-in card; own exception refusal; GET /me without a user stays signed out
+
+**What and why.** SPEC §18.1, §18.5, §18.7. `signIn.domains` answers `firebase_sign_in` when Firebase is switched on for people of the organization, and the card says that "any company account" cannot tell a company account from a private Google account linked to a Firebase account. The choice is still offered there. The card shows the sentence on the organization's side only: it speaks of "your company's Google", and the platform's side has no dialog to choose in. A refused removal of one's own exception (`locks_you_out`) has its own text, because "name yourself as an exception" contradicts the press it answers. web-firebase and web-google go to 0.6.7: their peer range accepts web 0.17, so their published 0.6.6 cannot be republished.
+
+A claim on a domain that is active by platform approval needs no code: `claim` already passes `instructions` through. Only SPEC and a doc comment changed.
+
+**Not changed (`@realm-id/web`).** A console test failed with web 0.17.0 and passed with 0.16.1: its `GET /me` double answered `{user, tenants}`, while `realmidBffPreset` reads the BFF's flat `{user_id, email, ...}`, so the adapted user had no field at all. 0.16.1 kept such an answer as signed in; 0.17.0 treats it as signed out, as SPEC §18.4 states. With the flat shape the test passes unchanged (7 of 7), so the SDK stays as it is.
 
 ## 2026-12-25 — Who can open: cancel really cancels, and the numbers before a yes are the ones after it (RCA)
 

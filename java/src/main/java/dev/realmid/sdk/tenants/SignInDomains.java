@@ -9,14 +9,17 @@ import java.util.List;
  * The state of an organization (SPEC 18.1). {@code available} are the choices that can be made
  * here; empty means not available yet. {@code members} is null for the platform's side.
  * {@code ownerNotified} is sent only as false: the platform took a choice away and the owner got no
- * email.
+ * email. {@code firebaseSignIn}: Firebase is switched on for people of this organization; there
+ * {@code company} cannot tell a company account from a private Google account linked to a Firebase
+ * account.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record SignInDomains(
         List<String> available,
         List<Domain> domains,
         Members members,
-        @JsonProperty("owner_notified") Boolean ownerNotified) {
+        @JsonProperty("owner_notified") Boolean ownerNotified,
+        @JsonProperty("firebase_sign_in") boolean firebaseSignIn) {
 
     /**
      * One domain the organization holds. {@code accounts} is {@code company}, {@code google} or

@@ -1,6 +1,6 @@
 {
   "name": "@realm-id/web-firebase",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "private": true,
   "description": "Firebase Auth provider adapter for @realm-id/web \u2014 popup + redirect kickoff for Google/email/phone.",
   "type": "module",

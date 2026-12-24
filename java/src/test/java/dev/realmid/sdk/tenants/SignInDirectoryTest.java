@@ -125,6 +125,15 @@ class SignInDirectoryTest {
     }
 
     @Test
+    void firebaseSignInIsReadAndIsFalseWhenLeftOut() {
+        record("GET /tenants/t1/sign-in/domains");
+        answer = "{\"available\":[\"company\"],\"firebase_sign_in\":true,\"domains\":[]}";
+        assertEquals(true, realm.tenants().signIn().domains("t1").firebaseSignIn());
+        answer = "{\"available\":[\"company\"],\"domains\":[]}";
+        assertEquals(false, realm.tenants().signIn().domains("t1").firebaseSignIn());
+    }
+
+    @Test
     void aCountThatDidNotComeIsUnknownNeverZero() {
         record("GET /tenants/t1/sign-in/domains", "GET /tenants/t1/sign-in/domains/globex.example/preview");
         answer = "{\"available\":[],\"domains\":[],\"members\":{\"ready\":2,\"exceptions\":null}}";
