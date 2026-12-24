@@ -8698,6 +8698,11 @@ the server decides, and the card shows what it answered.
   "Choose"), a checked domain without a choice (stays on top until it has one), a domain another organization
   has proven, a choice the platform took away, saving, and every refusal of §18.
 - **`-1` is never shown as a number:** the card says it could not count, and offers no button to confirm.
+- **Other ways in:** the preview has no number for after a choice, so the dialog takes it from the list of
+  `membersWithOtherWays`, without those who have nothing chosen at the domain being chosen, and names them
+  before the yes. When that list cannot be read it says the number is today's. The card names those at a
+  domain with nothing chosen apart from those outside the domains.
+- **Cancel** ends a write that still waits for its fresh code: nothing is sent afterwards.
 - **Fresh second factor:** on `412 mfa_required` the card asks for the authenticator code, verifies it through
   the realm and sends the same request once more. A passkey is asked only when the realm has a
   `stepUpPrompt`; without one, an account that has no code is told that the page cannot ask for it.

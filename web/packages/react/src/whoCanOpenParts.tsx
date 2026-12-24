@@ -37,14 +37,28 @@ export function Button(props: {
 
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), a[href]";
 
+const isRadio = (e: Element | null): e is HTMLInputElement => !!e && (e as HTMLInputElement).type === "radio";
+
+/** What Tab stops at, as a browser does it: nothing in a locked group, one stop per radio group. */
+function tabStops(root: HTMLElement): HTMLElement[] {
+  const all = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((e) => !e.closest("fieldset[disabled]"));
+  return all.filter((e) => {
+    if (!isRadio(e)) return true;
+    const group = all.filter((o): o is HTMLInputElement => isRadio(o) && o.name === e.name);
+    return e === (group.find((o) => o.checked) ?? group[0]);
+  });
+}
+
 /** A modal dialog: named by its title, takes the focus, keeps Tab inside, closes on Escape, gives the focus back. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const id = useDomId("realmid-signin-title");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
+    const card = ref.current?.closest("section");
     ref.current?.focus();
-    return () => { if (opener?.isConnected) opener.focus(); };
+    // A write may have taken the opener away; the card's heading is where the person then is.
+    return () => { (opener?.isConnected ? opener : card?.querySelector<HTMLElement>("h2"))?.focus(); };
   }, []);
   // What had the focus may be gone after a render; keys must still reach the dialog.
   useEffect(() => {
@@ -53,7 +67,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") { e.stopPropagation(); onClose(); return; }
     if (e.key !== "Tab") return;
-    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    const items = ref.current ? tabStops(ref.current) : [];
     const edge = e.shiftKey ? items[0] : items[items.length - 1];
     if (document.activeElement === edge || document.activeElement === ref.current) {
       e.preventDefault();
@@ -175,9 +189,16 @@ export function useFreshCode() {
   const { realm } = useRealm();
   const [pending, setPending] = useState<Pending | null>(null);
   const [code, setCode] = useState("");
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong] = useState<"code" | "other" | null>(null);
   const [verifying, setVerifying] = useState(false);
   const challengeReason = useRef("");
+  // Closing what asked for the code cancels the write: nothing is sent again after that.
+  const gone = useRef(false);
+  const open = useRef<Pending["answer"] | null>(null);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; open.current?.(false); };
+  }, []);
 
   async function run<T>(write: () => Promise<T>): Promise<{ value: T } | undefined> {
     try {
@@ -187,9 +208,11 @@ export function useFreshCode() {
       const token = details["mfa_challenge_token"];
       if (codeOf(e) !== "mfa_required" || typeof token !== "string" || !token) throw e;
       const methods = Array.isArray(details["methods"]) ? (details["methods"] as string[]) : ["totp"];
+      if (gone.current) return undefined;
       const verified = await new Promise<boolean>((answer) => {
+        open.current = answer;
         setCode("");
-        setWrong(false);
+        setWrong(null);
         setPending({ token, methods, answer });
         challengeReason.current = reasonOf(e);
       });
@@ -202,15 +225,15 @@ export function useFreshCode() {
     e.preventDefault();
     if (!pending || verifying || !code.trim()) return;
     setVerifying(true);
-    setWrong(false);
+    setWrong(null);
     try {
       await realm.device.completeStepUp(
         { kind: "verify", challengeToken: pending.token, methods: pending.methods, reason: challengeReason.current, maxAgeSeconds: 0 },
         code.trim(),
       );
       pending.answer(true);
-    } catch {
-      setWrong(true);
+    } catch (e) {
+      setWrong(codeOf(e) === "mfa_failed" ? "code" : "other");
     } finally {
       setVerifying(false);
     }
@@ -224,7 +247,11 @@ export function useFreshCode() {
             Enter the code from your authenticator app{" "}
             <input type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
           </label>
-          {wrong && <p className="realmid-signin__error" role="alert">That code didn't work. Try again.</p>}
+          {wrong && (
+            <p className="realmid-signin__error" role="alert">
+              {wrong === "code" ? "That code didn't work. Try again." : "Something went wrong. Try again."}
+            </p>
+          )}
           <Button type="submit" primary disabled={verifying || !code.trim()}>Confirm code</Button>
         </>
       ) : (

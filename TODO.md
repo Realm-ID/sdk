@@ -1,5 +1,8 @@
 # TODO — sdk/ (go · ts · java · web)
 
+- [ ] `<WhoCanOpen/>` (`web/packages/react/src/WhoCanOpen.tsx`) does not show the sentence for platforms that sign people in through Firebase (`firebase_sign_in` is not in its state type).
+- [ ] `<WhoCanOpen/>` offers no list of the people at a domain before the first choice, because the list routes return none for it then; the preview also has no number of who can sign in another way after a choice.
+
 > **Open and actionable only.** Work that is decided-but-not-now lives in
 > [`BACKLOG.md`](BACKLOG.md); anything needing an ADR or an owner ruling lives
 > in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md); closed and retired records live

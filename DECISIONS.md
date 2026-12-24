@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-233 entries total — 178 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+234 entries total — 179 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-25 — Who can open: cancel really cancels, and the numbers before a yes are the ones after it (RCA)](#2026-12-25--who-can-open-cancel-really-cancels-and-the-numbers-before-a-yes-are-the-ones-after-it-rca)
 - [2026-12-24 — Who can open an organization: the React card (SPEC §18.7) and the web versions](#2026-12-24--who-can-open-an-organization-the-react-card-spec-187-and-the-web-versions)
 - [2026-12-24 — A sign-in choice per domain: SDK calls (SPEC §18)](#2026-12-24--a-sign-in-choice-per-domain-sdk-calls-spec-18)
 - [2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)](#2026-12-24--an-organization-names-its-directory-sdk-calls-strict-bare-answers-snakecase-marks-firebase-app-per-project-rca)
@@ -245,6 +246,20 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-25 — Who can open: cancel really cancels, and the numbers before a yes are the ones after it (RCA)
+
+**Symptom.** In the card `<WhoCanOpen/>`: a cancelled "Clear old sign-in" left its code prompt behind, and the code typed for the next person cleared the first one. A write cancelled while its code was checked was still sent. The dialog "Choose" counted the people the choice binds among those who "can still sign in another way". After a refusal on saving, the buttons did not follow. Smaller faults of focus, Tab, the second-factor link and error sentences.
+
+**Root cause.** The write state and the code prompt belonged to a whole list instead of one confirmation, and closing did not settle the prompt. The member counts of the state describe today, and were shown as the result of a choice. The preview was asked again for one refusal only.
+
+**Why it wasn't caught.** No test cancelled and then went on, the test numbers did not add up the way a server's do, and several states had no test that could fail.
+
+**Fix.** The confirmation is a component of its own per person; unmounting cancels. The number after a choice comes from the list of other ways in, and the card names those with nothing chosen. Both dialogs ask the preview again on every refusal of the choice.
+
+**Prevention.** A test for each, and the older states were checked by breaking the code and seeing a test fail.
+
+**Not covered.** Run in jsdom only, against fake clients.
 
 ## 2026-12-24 — Who can open an organization: the React card (SPEC §18.7) and the web versions
 

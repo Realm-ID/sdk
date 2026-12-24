@@ -24,7 +24,7 @@ const fr = () => ({ domain: "globex.fr", checked: false, people: 3, ready: 0, wi
 const state = (over: Record<string, unknown> = {}) => ({
   available: ["company", "google", "microsoft"],
   domains: [com(), de(), fr()],
-  members: { ready: 9, other_account: 3, not_known: 2, outside_address: 4, no_address: 1, exceptions: 1 },
+  members: { ready: 9, other_account: 3, not_known: 2, outside_address: 22, no_address: 1, exceptions: 1 },
   ...over,
 });
 const preview = (over: Record<string, unknown> = {}) => ({
@@ -41,6 +41,18 @@ const paged = (rows: () => any[] | Promise<any[]>) => ({
   async *[Symbol.asyncIterator]() { yield* await rows(); },
 });
 
+/** Who stands behind the six numbers above: 15 at globex.de, 3 at globex.fr, 4 elsewhere, 1 without, 1 exception. */
+const ways = () => {
+  const rows = (n: number, why: string, domain?: string) =>
+    Array.from({ length: n }, (_, i) => ({ user_id: `${why}-${domain ?? ""}-${i}`, name: `Way ${why} ${domain ?? ""} ${i}`, why, ...(domain ? { domain } : {}) }));
+  return [
+    { user_id: "u-priya", name: "Priya Shah", why: "exception" },
+    ...rows(15, "no_choice", "globex.de"), ...rows(3, "no_choice", "globex.fr"),
+    ...rows(4, "outside_address"), ...rows(1, "no_address"),
+  ];
+};
+const otherWays = (_t: string, o: { domain?: string } = {}) => ways().filter((r: any) => !o.domain || r.domain === o.domain);
+
 function fake(over: Record<string, any> = {}) {
   const calls: any[][] = [];
   const base: Record<string, any> = {
@@ -50,7 +62,7 @@ function fake(over: Record<string, any> = {}) {
     removeChoice: async () => state(),
     exceptions: () => [{ user_id: "u-priya", name: "Priya Shah", other_ways: ["password"] }],
     membersToClear: () => [],
-    membersWithOtherWays: () => [],
+    membersWithOtherWays: otherWays,
     membersShutOut: () => [],
     addException: async () => ({ user_id: "u-omar", name: "Omar", other_ways: [] }),
     removeException: async () => ({ status: "removed" }),
@@ -155,8 +167,8 @@ test("the lines: choice, counts, another way, a domain not proven", async () => 
   has(m, "directory 7f3c-dir");
   has(m, "15 people · 10 ready · 3 still have a password");
   has(m, "1 old sign-in must be cleared");
-  has(m, "6 people can sign in another way:");
-  has(m, "4 with an address outside your domains, 1 without an address, 1 exception.");
+  has(m, "24 people can sign in another way:");
+  has(m, "18 with an address at a domain with nothing chosen, 4 with an address outside your domains, 1 without an address, 1 exception.");
   has(m, "Not proven or approved yet");
   assert.equal(btn(m, "Prove it: globex.fr")?.getAttribute("href"), "/domains");
   has(m, "Joining by domain is on");
@@ -196,7 +208,10 @@ test("choose: only what is available; no button until the preview answers; names
   const f = fake({
     domains: async () => state({ available: ["company", "google"] }),
     preview: () => new Promise((r) => { answer = r; }),
-    membersWithOtherWays: () => [{ user_id: "u-hans", name: "Hans", why: "no_choice", domain: "globex.de" }],
+    membersWithOtherWays: (_t: string, o: { domain?: string } = {}) => [
+      { user_id: "u-hans", name: "Hans", why: "no_choice", domain: "globex.de" },
+      ...(o.domain ? [] : [{ user_id: "u-sam", name: "Sam", why: "outside_address" }]),
+    ],
   });
   const m = await show(f.signIn);
   await click(btn(m, "Choose for globex.de"));
@@ -212,11 +227,11 @@ test("choose: only what is available; no button until the preview answers; names
   has(m, "Their passwords, codes and passkeys stop opening Globex within 15 minutes.");
   has(m, "From now on people with such an address can join Globex by themselves.");
   has(m, "2 old sign-ins must be cleared afterwards.");
-  assert.match(dtext(m), /6 people can still sign in another way/);
+  assert.match(dtext(m), /1 person can still sign in another way/);
   assert.match(dtext(m), /1 exception/);
   has(m, "Does your company use more than one domain at Google?");
   await click(btn(m, "Show the people at globex.de"));
-  assert.deepEqual(f.named("membersWithOtherWays")[0]?.[2], { domain: "globex.de" });
+  assert.ok(f.named("membersWithOtherWays").some((c) => c[2]?.domain === "globex.de"));
   has(m, "Hans");
   await click(confirmButton(m));
   assert.deepEqual(f.named("setDomain")[0]?.slice(1), ["t1", "globex.de", { accounts: "google", directoryId: undefined }]);
@@ -553,3 +568,279 @@ test("dialog: named, takes the focus, Escape closes it and the focus goes back",
 });
 
 const CSS_ID = (id: string | null) => (id ?? "none").replace(/:/g, "\\:");
+
+// ---- what the dialog says about other ways in ----
+
+test("choose: who can still sign in another way is counted for after the choice, and named", async () => {
+  const m = await show(fake().signIn);
+  await choose(m);
+  has(m, "9 people can still sign in another way. 1 exception.");
+  await click(btn(m, "Show who can still sign in another way"));
+  has(m, "1–");
+  has(m, "of 9");
+  await type(dialog(m)!.querySelector('input[type="search"]'), "priya");
+  has(m, "Priya Shah: exception");
+});
+
+test("change: the names of who can still sign in another way are offered too", async () => {
+  const m = await show(fake({ preview: async () => preview({ domain: "globex.com", accounts: "company" }) }).signIn);
+  await click(btn(m, "Change for globex.com"));
+  await pick(m, "company");
+  has(m, "24 people can still sign in another way.");
+  assert.ok(btn(m, "Show who can still sign in another way"));
+});
+
+test("choose: without the list the number is said to be today's", async () => {
+  const m = await show(fake({ membersWithOtherWays: () => { throw fail("server_error", 500); } }).signIn);
+  await choose(m);
+  has(m, "Today 24 people can sign in another way. People at globex.de may be among them.");
+  has(m, "22 with no address at a domain that has a choice, 1 without an address, 1 exception.");
+  lacks(m, "can still sign in another way");
+  assert.ok(confirmButton(m));
+});
+
+test("first choice: the other domains are named beside the number, and no list of the domain is offered", async () => {
+  const f = fake({
+    domains: async () => state({ domains: [de(), { ...de(), domain: "globex.com" }] }),
+    membersWithOtherWays: () => [],
+  });
+  const m = await show(f.signIn);
+  await choose(m);
+  has(m, "0 people can still sign in another way, besides the people at your other domains.");
+  assert.equal(btn(m, "Show the people at globex.de"), null);
+});
+
+test("choose: two picks whose answers arrive in the other order keep the later one", async () => {
+  const answers: Record<string, (p: unknown) => void> = {};
+  const m = await show(fake({ preview: (_t: string, _d: string, a: string) => new Promise((r) => { answers[a] = r; }) }).signIn);
+  await click(btn(m, "Choose for globex.de"));
+  await pick(m, "google");
+  await pick(m, "microsoft");
+  await act(async () => { answers.microsoft!(preview({ accounts: "microsoft", ready: 7 })); });
+  await act(async () => { answers.google!(preview({ ready: 3 })); });
+  await settle();
+  has(m, "Only Microsoft accounts of your company.");
+  has(m, "7 are ready");
+});
+
+test("choose: any one count that failed means no button", async () => {
+  const counts = ["people", "ready", "with_password", "to_clear", "shut_out_elsewhere"].map((k) => ({ preview: { [k]: -1 } }));
+  const members = ["outside_address", "no_address", "exceptions"].map((k) => ({ members: { ...state().members, [k]: -1 } }));
+  for (const c of [...counts, ...members] as any[]) {
+    const m = await show(fake({
+      preview: async () => preview(c.preview),
+      domains: async () => state(c.members ? { members: c.members } : {}),
+    }).signIn);
+    await choose(m);
+    assert.ok(dtext(m).includes("We could not count the people this concerns."), JSON.stringify(c));
+    assert.equal(confirmButton(m), null, JSON.stringify(c));
+    await m.unmount(); open.splice(0);
+  }
+});
+
+test("choose: an exception is not warned about being locked out", async () => {
+  const m = await show(fake().signIn);
+  await choose(m);
+  lacks(m, "locked out too");
+  const n = await show(fake({ exceptions: () => [] , domains: async () => state() }).signIn, {}, realmDouble());
+  await click(btn(n, "Choose for globex.de"));
+  await pick(n, "google");
+  lacks(n, "locked out too"); // priya@globex.com has no address at globex.de
+});
+
+test("choose: an address there and no exception: warned; with an exception: not", async () => {
+  const at = () => {
+    const rd = realmDouble();
+    const st = { ...rd.realm.getState(), user: { id: "u-priya", email: "priya@globex.de" } };
+    rd.realm.getState = () => st;
+    return rd;
+  };
+  const m = await show(fake({ exceptions: () => [] }).signIn, {}, at());
+  await choose(m);
+  has(m, "If Google cannot be reached, you are locked out too.");
+  await m.unmount(); open.splice(0);
+  const e = await show(fake().signIn, {}, at());
+  await choose(e);
+  lacks(e, "locked out too");
+});
+
+test("saving: the choices are locked", async () => {
+  const m = await show(fake({ setDomain: () => new Promise(() => {}) }).signIn);
+  await choose(m);
+  await click(confirmButton(m));
+  assert.equal(dialog(m)!.querySelector("fieldset")?.disabled, true);
+});
+
+test("choose: a refused save is gone when another choice is picked", async () => {
+  const m = await show(fake({ setDomain: async () => { throw fail("server_error", 500); } }).signIn);
+  await choose(m);
+  await click(confirmButton(m));
+  has(m, "Something went wrong. Try again.");
+  await pick(m, "company");
+  lacks(m, "Something went wrong.");
+});
+
+test("choose: proven by another organization: nobody is promised that people can join", async () => {
+  const m = await show(fake().signIn, { provenElsewhere: ["globex.de"] });
+  await choose(m);
+  assert.ok(!dtext(m).includes("From now on people with such an address can join"));
+  assert.ok(dtext(m).includes("Nobody new can join Globex through it."));
+});
+
+test("choose: a lock-out on saving asks again, and the button follows", async () => {
+  let locked = false;
+  const f = fake({
+    preview: async () => preview(locked ? { locks_you_out: true, reason: "locks_you_out" } : {}),
+    setDomain: async () => { locked = true; throw fail("directory_not_available", 409, { reason: "locks_you_out" }); },
+  });
+  const m = await show(f.signIn);
+  await choose(m);
+  await click(confirmButton(m));
+  assert.equal(confirmButton(m), null);
+  assert.ok(btn(m, "Add me as an exception"));
+  assert.equal(dtext(m).split("would no longer open Globex").length, 2, "said once");
+});
+
+test("take away: a lock-out on the delete asks again, and the button follows", async () => {
+  let locked = false;
+  const f = fake({
+    preview: async () => ({ domain: "globex.com", people: 15, shut_out_elsewhere: 0, ...(locked ? { locks_you_out: true, reason: "locks_you_out" } : {}) }),
+    removeChoice: async () => { locked = true; throw fail("directory_not_available", 409, { reason: "locks_you_out" }); },
+  });
+  const m = await show(f.signIn);
+  await click(btn(m, "Take away from globex.com"));
+  await click(confirmButton(m));
+  assert.equal(confirmButton(m), null);
+  assert.ok(btn(m, "Add me as an exception"));
+  assert.equal(dtext(m).split("would no longer open Globex").length, 2, "said once");
+});
+
+test("take away: no button before the preview answered, nor when it says locks you out", async () => {
+  const w = await show(fake({ preview: () => new Promise(() => {}) }).signIn);
+  await click(btn(w, "Take away from globex.com"));
+  assert.ok(dialog(w));
+  assert.equal(confirmButton(w), null);
+  await w.unmount(); open.splice(0);
+  const m = await show(fake({ preview: async () => ({ domain: "globex.com", people: 15, shut_out_elsewhere: 0, locks_you_out: true, reason: "locks_you_out" }) }).signIn);
+  await click(btn(m, "Take away from globex.com"));
+  assert.equal(confirmButton(m), null);
+});
+
+test("fresh code: the dialog is cancelled while the code is checked: nothing is sent again", async () => {
+  let release!: () => void;
+  const rd = realmDouble();
+  rd.realm.device.completeStepUp = () => new Promise<void>((r) => { release = r; });
+  const f = fake({ setDomain: async () => { throw needCode(); } });
+  const m = await show(f.signIn, {}, rd);
+  await choose(m);
+  await click(confirmButton(m));
+  await type(m.container.querySelector('input[autocomplete="one-time-code"]'), "123456");
+  await click(btn(m, "Confirm code"));
+  await click(btn(m, "Cancel"));
+  await act(async () => { release(); });
+  await settle();
+  assert.equal(f.named("setDomain").length, 1);
+});
+
+test("fresh code: a check that did not get through is not a wrong code", async () => {
+  const rd = realmDouble();
+  rd.realm.device.completeStepUp = async () => { throw fail("network_error", 0); };
+  const m = await show(fake({ setDomain: async () => { throw needCode(); } }).signIn, {}, rd);
+  await choose(m);
+  await click(confirmButton(m));
+  await type(m.container.querySelector('input[autocomplete="one-time-code"]'), "123456");
+  await click(btn(m, "Confirm code"));
+  has(m, "Something went wrong. Try again.");
+  lacks(m, "That code didn't work.");
+});
+
+test("clear old sign-in: cancelled for one person, the next one starts clean", async () => {
+  const cleared: any[] = [];
+  const f = fake({ membersToClear: () => [
+    { user_id: "u-dana", name: "Dana", contact_id: "c1", address: "dana@globex.com", method: "google", account: "other" },
+    { user_id: "u-omar", name: "Omar", contact_id: "c3", address: "omar@globex.com", method: "google", account: "other" },
+  ] });
+  const m = await show(f.signIn, { users: { delinkContact: async (...a: unknown[]) => { cleared.push(a[1]); if (cleared.length === 1) throw needCode(); return {}; } } });
+  await click(btn(m, "Show old sign-ins at globex.com"));
+  await click(btn(m, "Clear old sign-in of Dana"));
+  await click(confirmButton(m));
+  has(m, "Enter the code from your authenticator app");
+  await click(btn(m, "Cancel"));
+  await click(btn(m, "Clear old sign-in of Omar"));
+  has(m, "Clear Omar's old Google sign-in?");
+  assert.equal(m.container.querySelector('input[autocomplete="one-time-code"]'), null);
+  assert.equal(confirmButton(m)?.disabled, false);
+  assert.deepEqual(cleared, ["u-dana"]);
+});
+
+test("exceptions: the list is read again after one is added; a second factor link is offered", async () => {
+  const rows: any[] = [];
+  const f = fake({ exceptions: () => rows, addException: async () => { rows.push({ user_id: "u-omar", name: "Omar", other_ways: ["password"] }); return {}; } });
+  const m = await show(f.signIn, { searchPeople: async () => [{ id: "u-omar", name: "Omar" }] });
+  await click(btn(m, "Add an exception"));
+  await type(dialog(m)!.querySelector('input[type="search"]'), "om");
+  await click(btn(m, "Add Omar"));
+  has(m, "Omar (password)");
+});
+
+test("exceptions: without a second factor both writes link to where it is set up", async () => {
+  const no = async () => { throw fail("mfa_registration_required", 412); };
+  const m = await show(fake({ addException: no, removeException: no }).signIn, { enrollHref: "/mfa", searchPeople: async () => [{ id: "u-omar", name: "Omar" }] });
+  await click(btn(m, "Add an exception"));
+  await type(dialog(m)!.querySelector('input[type="search"]'), "om");
+  await click(btn(m, "Add Omar"));
+  assert.equal(btn(m, "Set up a second factor")?.getAttribute("href"), "/mfa");
+  await click(btn(m, "Cancel"));
+  await click(btn(m, "Remove the exception of Priya Shah"));
+  await click(confirmButton(m));
+  assert.equal(btn(m, "Set up a second factor")?.getAttribute("href"), "/mfa");
+});
+
+test("owner's sign-in: nothing to clear, and each refusal of its own", async () => {
+  const gone = { domain: "globex.com", checked: true, ended: { at: "2027-01-05T09:00:00Z", side: "platform", from: "microsoft" } };
+  for (const [clear, says] of [
+    [async () => ({ status: "nothing_to_clear" }), "Priya Shah has no old Microsoft sign-in at Globex's domains."],
+    [async () => { throw fail("owner_link_not_clearable", 409, { reason: "rule_is_on" }); }, "Take the sign-in choice away first."],
+  ] as const) {
+    const m = await show(fake({ domains: async () => ({ available: ["company"], domains: [gone] }), clearOwnerLink: clear }).signIn, { side: "platform", ownerName: "Priya Shah" });
+    await click(btn(m, "Clear the owner's old sign-in"));
+    await click(confirmButton(m));
+    has(m, says);
+    await m.unmount(); open.splice(0);
+  }
+});
+
+const key = async (k: string, shiftKey = false) => {
+  const e = new (globalThis as any).window.KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true });
+  await act(async () => { document.activeElement!.dispatchEvent(e); });
+  return e.defaultPrevented as boolean;
+};
+const focus = async (e: HTMLElement) => { await act(async () => e.focus()); };
+
+test("dialog: Tab stays inside, also past a radio group and a locked one", async () => {
+  const m = await show(fake({ setDomain: async () => { throw needCode(); } }).signIn);
+  await choose(m);
+  const buttons = () => Array.from(dialog(m)!.querySelectorAll<HTMLElement>("button:not([disabled])"));
+  await focus(buttons().at(-1)!);
+  assert.ok(await key("Tab"), "Tab on the last is held");
+  assert.equal((document.activeElement as HTMLInputElement).value, "google", "a radio group is one stop, the checked one");
+  assert.ok(await key("Tab", true), "Shift+Tab on the checked radio is held");
+  assert.equal(document.activeElement, buttons().at(-1));
+  await click(confirmButton(m));
+  await focus(buttons().at(-1)!);
+  assert.ok(await key("Tab"));
+  assert.ok(document.activeElement !== buttons().at(-1), "not stopped at Cancel");
+  assert.ok(!(document.activeElement as HTMLElement).closest("fieldset"));
+});
+
+test("saved: the card says so and takes the focus that the button had", async () => {
+  const chosen = state({ domains: [com(), { ...de(), accounts: "google" }, fr()] });
+  const m = await show(fake({ setDomain: async () => chosen }).signIn);
+  const opener = btn(m, "Choose for globex.de")!;
+  await focus(opener);
+  await click(opener);
+  await pick(m, "google");
+  await click(confirmButton(m));
+  assert.equal(m.container.querySelector('[role="status"]')?.textContent, "Saved.");
+  assert.equal(document.activeElement, m.container.querySelector("h2"));
+});

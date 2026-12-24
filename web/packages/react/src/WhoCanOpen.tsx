@@ -12,7 +12,7 @@ import {
   reasonOf, refusalText, type Names,
 } from "./whoCanOpenText.js";
 import type {
-  WhoCanOpenAccounts, WhoCanOpenClient, WhoCanOpenDomain, WhoCanOpenException, WhoCanOpenPreview,
+  WhoCanOpenAccounts, WhoCanOpenClient, WhoCanOpenDomain, WhoCanOpenException, WhoCanOpenOtherWay, WhoCanOpenPreview,
   WhoCanOpenState, WhoCanOpenUsers,
 } from "./whoCanOpenClient.js";
 
@@ -97,9 +97,18 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
     `${tenantId}:${load.kind === "ok"}`,
   );
 
+  // The six numbers count a person at a domain with nothing chosen as "outside"; only the list says which.
+  const loaded = load.kind === "ok" ? load.state : undefined;
+  const splitOutside = organization && !!loaded?.members && loaded.members.outside_address > 0
+    && loaded.domains.some((d) => !d.accounts);
+  const elsewhere = useAll<WhoCanOpenOtherWay>(
+    allowed && splitOutside ? () => signIn.membersWithOtherWays(tenantId) : null,
+    `${tenantId}:${JSON.stringify([loaded?.members, loaded?.domains.map((d) => d.accounts)])}`,
+  );
+
   const card = (body: ReactNode) => (
     <section className="realmid-signin" aria-labelledby={headingId}>
-      <h2 id={headingId} className="realmid-signin__title">Who can open {org}</h2>
+      <h2 id={headingId} className="realmid-signin__title" tabIndex={-1}>Who can open {org}</h2>
       {body}
     </section>
   );
@@ -126,13 +135,14 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
   const state = load.state;
   const choosable = organization && state.available.length > 0;
   const close = () => setOpen(null);
+  const show = (next: Open) => { setNotice(""); setOpen(next); };
   /** After a write: show the state the server answered with, or read it again. */
   const done = (next?: WhoCanOpenState) => {
     close();
+    setNotice(next?.owner_notified === false ? `We could not email ${org}'s owner. Tell them yourself.` : "Saved.");
     if (!next) { void reload(true); exceptions.reload(); return; }
     ++latest.current;
     setLoad({ kind: "ok", state: next });
-    setNotice(next.owner_notified === false ? `We could not email ${org}'s owner. Tell them yourself.` : "");
   };
 
   const provenElsewhere = props.side === "platform" ? [] : (props.provenElsewhere ?? []);
@@ -146,14 +156,12 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
     <>
       {d.ended?.side === "platform" && <p className="realmid-signin__muted">{platform} took this away on {day(d.ended.at)}.</p>}
       {provenElsewhere.includes(d.domain) && (
-        <p className="realmid-signin__error">
-          Another organization has proven {d.domain} by DNS. Nobody new can join {org} through it. Members go on as before. If it is yours, contact {platform}.
-        </p>
+        <p className="realmid-signin__error">{provenText(d.domain, names)}</p>
       )}
     </>
   );
   const takeAway = (d: WhoCanOpenDomain) => (
-    <Button label={`Take away from ${d.domain}`} onClick={() => setOpen({ kind: "takeAway", domain: d.domain })}>Take away</Button>
+    <Button label={`Take away from ${d.domain}`} onClick={() => show({ kind: "takeAway", domain: d.domain })}>Take away</Button>
   );
 
   // A domain without a choice stands above the others, each time, until a choice is made.
@@ -162,6 +170,12 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
   const m = state.members;
   const anotherWay = m ? m.outside_address + m.no_address + m.exceptions : 0;
   const gone = state.domains.find((d) => d.ended?.side === "platform");
+  const noChoice = elsewhere.rows?.filter((r) => r.why === "no_choice").length;
+  const outsideText = !m ? ""
+    : !splitOutside ? `${m.outside_address} with an address outside your domains`
+    : noChoice === undefined ? `${m.outside_address} with no address at a domain that has a choice`
+    : noChoice === 0 ? `${m.outside_address} with an address outside your domains`
+    : `${noChoice} with an address at a domain with nothing chosen, ${Math.max(0, m.outside_address - noChoice)} with an address outside your domains`;
 
   const line = (d: WhoCanOpenDomain) => (
     <li key={d.domain} className="realmid-signin__domain">
@@ -172,7 +186,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
           <a className="realmid-signin__button" href={domainsHref} aria-label={`Prove it: ${d.domain}`}>Prove it</a>
         )}
         {d.accounts && choosable && (
-          <Button label={`Change for ${d.domain}`} onClick={() => setOpen({ kind: "choose", domain: d.domain })}>Change</Button>
+          <Button label={`Change for ${d.domain}`} onClick={() => show({ kind: "choose", domain: d.domain })}>Change</Button>
         )}
         {d.accounts && takeAway(d)}
       </div>
@@ -199,7 +213,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
             {d.to_clear! > 0 && (
               <p>
                 {d.to_clear === 1 ? "1 old sign-in" : `${d.to_clear} old sign-ins`} must be cleared{" "}
-                <Button label={`Show old sign-ins at ${d.domain}`} onClick={() => setOpen({ kind: "toClear", domain: d.domain })}>Show</Button>
+                <Button label={`Show old sign-ins at ${d.domain}`} onClick={() => show({ kind: "toClear", domain: d.domain })}>Show</Button>
               </p>
             )}
           </>
@@ -233,7 +247,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
             {d.domain} waits for you. Nobody can join through it yet.{" "}
             {counted(d.people) ? `${people(d.people!)} ${have(d.people!)} an address there.` : failedCount}
           </p>
-          <Button primary label={`Choose for ${d.domain}`} onClick={() => setOpen({ kind: "choose", domain: d.domain })}>Choose</Button>
+          <Button primary label={`Choose for ${d.domain}`} onClick={() => show({ kind: "choose", domain: d.domain })}>Choose</Button>
           {notes(d)}
         </div>
       ))}
@@ -245,10 +259,10 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
           <div>
             <p>
               {people(anotherWay)} can sign in another way:{" "}
-              <Button label="Show who can sign in another way" onClick={() => setOpen({ kind: "otherWays" })}>Show</Button>
+              <Button label="Show who can sign in another way" onClick={() => show({ kind: "otherWays" })}>Show</Button>
             </p>
             <p className="realmid-signin__muted">
-              {m.outside_address} with an address outside your domains, {m.no_address} without an address, {m.exceptions === 1 ? "1 exception" : `${m.exceptions} exceptions`}.
+              {outsideText}, {m.no_address} without an address, {m.exceptions === 1 ? "1 exception" : `${m.exceptions} exceptions`}.
             </p>
           </div>
         ) : <p>{failedCount}</p>
@@ -259,7 +273,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
           <div className="realmid-signin__domain-head">
             <strong>Exceptions</strong>
             {props.searchPeople && (
-              <Button label="Add an exception" onClick={() => setOpen({ kind: "addException" })}>Add</Button>
+              <Button label="Add an exception" onClick={() => show({ kind: "addException" })}>Add</Button>
             )}
           </div>
           <PagedList
@@ -278,7 +292,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
                       : r.other_ways.length === 0 ? `${name} has no other way in yet. Set a password first.`
                       : `${name} (${r.other_ways.map((w) => WAYS[w] ?? w).join(", ")})`}
                   </span>
-                  <Button label={`Remove the exception of ${name}`} onClick={() => setOpen({ kind: "removeException", row: r })}>Remove</Button>
+                  <Button label={`Remove the exception of ${name}`} onClick={() => show({ kind: "removeException", row: r })}>Remove</Button>
                 </>
               );
             }}
@@ -289,7 +303,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
       {!organization && gone && (
         <p>
           Is {org}'s directory new, and can its owner not get in?{" "}
-          <Button onClick={() => setOpen({ kind: "ownerLink", from: gone.ended!.from })}>Clear the owner's old sign-in</Button>
+          <Button onClick={() => show({ kind: "ownerLink", from: gone.ended!.from })}>Clear the owner's old sign-in</Button>
         </p>
       )}
 
@@ -304,10 +318,10 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
       )}
       {open?.kind === "otherWays" && <OtherWays signIn={signIn} tenantId={tenantId} onClose={close} />}
       {open?.kind === "addException" && props.side !== "platform" && props.searchPeople && (
-        <AddException signIn={signIn} tenantId={tenantId} search={props.searchPeople} names={names} onClose={close} onDone={() => done()} />
+        <AddException signIn={signIn} tenantId={tenantId} search={props.searchPeople} names={names} enrollHref={props.enrollHref} onClose={close} onDone={() => done()} />
       )}
       {open?.kind === "removeException" && (
-        <RemoveException signIn={signIn} tenantId={tenantId} row={open.row} names={names} onClose={close} onDone={() => done()} />
+        <RemoveException signIn={signIn} tenantId={tenantId} row={open.row} names={names} enrollHref={props.enrollHref} onClose={close} onDone={() => done()} />
       )}
       {open?.kind === "ownerLink" && props.side === "platform" && (
         <OwnerLink signIn={signIn} tenantId={tenantId} from={open.from} owner={props.ownerName} names={names} enrollHref={props.enrollHref} onClose={close} />
@@ -317,6 +331,9 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
 }
 
 /* -------------------------------------------------- writes */
+
+const provenText = (domain: string, n: Names) =>
+  `Another organization has proven ${domain} by DNS. Nobody new can join ${n.org} through it. Members go on as before. If it is yours, contact ${n.platform}.`;
 
 /** One write at a time, with the fresh code; a refusal is told inside the dialog. */
 function useWrite(names: Names, domain: string, approvalAllowed = false, enrollHref?: string) {
@@ -348,7 +365,8 @@ function useWrite(names: Names, domain: string, approvalAllowed = false, enrollH
       )}
     </div>
   ) : null;
-  return { write, saving, message, prompt: fresh.prompt, failure };
+  const clear = () => setFailure(null);
+  return { write, saving, message, prompt: fresh.prompt, failure, clear };
 }
 
 const actions = (...children: ReactNode[]) => <div className="realmid-signin__actions">{children}</div>;
@@ -407,6 +425,13 @@ function usePreview(signIn: WhoCanOpenClient, tenantId: string, domain: string) 
   return { asked, ask };
 }
 
+/** The new preview already says what refused the save. */
+function saidByPreview(asked: Asked, failure: unknown): boolean {
+  const reason = reasonOf(failure);
+  if (asked.kind === "failed") return !!reason && reasonOf(asked.error) === reason;
+  return asked.kind === "ok" && !!asked.preview.locks_you_out && (reason === "locks_you_out" || reason === "sign_in_again");
+}
+
 function Choose(props: OrganizationProps & {
   state: WhoCanOpenState; domain: string; names: Names; exceptions: Loaded<WhoCanOpenException>;
   onClose: () => void; onDone: (next: WhoCanOpenState) => void; onChanged: () => void;
@@ -417,18 +442,22 @@ function Choose(props: OrganizationProps & {
   const me = props.currentUserId ?? user?.id;
   const [accounts, setAccounts] = useState<WhoCanOpenAccounts | null>(null);
   const [showPeople, setShowPeople] = useState(false);
+  const [showWays, setShowWays] = useState(false);
   const { asked, ask } = usePreview(signIn, tenantId, domain);
   const radio = useDomId("realmid-signin-choice");
   const w = useWrite(names, domain, props.approvalAllowed, props.enrollHref);
   const current = state.domains.find((d) => d.domain === domain);
-  const list = useAll(showPeople ? () => signIn.membersWithOtherWays(tenantId, { domain }) : null, `${domain}:${showPeople}`);
-  const pick = (a: WhoCanOpenAccounts) => { setAccounts(a); void ask(a); };
+  // Who can come in another way today, everywhere and at this domain: the difference is who can afterwards.
+  const ways = useAll<WhoCanOpenOtherWay>(() => signIn.membersWithOtherWays(tenantId), domain);
+  const here = useAll<WhoCanOpenOtherWay>(() => signIn.membersWithOtherWays(tenantId, { domain }), domain);
+  const firstChoice = state.domains.every((d) => !d.accounts);
+  const pick = (a: WhoCanOpenAccounts) => { w.clear(); setAccounts(a); void ask(a); };
   const again = () => { if (accounts) void ask(accounts); };
 
   const addMe = me ? (
     <Button
       disabled={w.saving}
-      onClick={() => void w.write(() => signIn.addException(tenantId, me), () => { props.onChanged(); again(); })}
+      onClick={() => void w.write(() => signIn.addException(tenantId, me), () => { props.onChanged(); ways.reload(); here.reload(); again(); })}
     >
       Add me as an exception
     </Button>
@@ -465,15 +494,22 @@ function Choose(props: OrganizationProps & {
       const myAddressHere = user?.email?.toLowerCase().endsWith(`@${domain}`);
       const excepted = props.exceptions.rows?.some((r) => r.user_id === me);
       const own = ownDomainText(user?.email, domain, state);
+      // The people here with nothing chosen are the ones this choice binds.
+      const bound = new Set(here.rows?.filter((r) => r.why === "no_choice").map((r) => r.user_id));
+      const after = ways.rows && here.rows ? ways.rows.filter((r) => !bound.has(r.user_id)) : undefined;
+      const today = m.outside_address + m.no_address + m.exceptions;
+      const listFailed = ways.failed || here.failed;
+      // Before the first choice the server lists nobody for having nothing chosen.
+      const andOthers = firstChoice && state.domains.some((d) => d.domain !== domain && d.checked && d.people! > 0);
       body = (
         <>
           <p>{accounts === "company" ? "Any Google or Microsoft company account." : `Only ${word} accounts of your company.`}</p>
           <p>
             {people(p.people)} {have(p.people)} an address there: {p.ready} {p.ready === 1 ? "is" : "are"} ready, {p.with_password} {p.with_password === 1 ? "uses" : "use"} a password.{" "}
-            {!current?.accounts && <Button label={`Show the people at ${domain}`} onClick={() => setShowPeople(true)}>Show</Button>}
+            {!current?.accounts && !firstChoice && <Button label={`Show the people at ${domain}`} onClick={() => setShowPeople(true)}>Show</Button>}
           </p>
           {showPeople && (
-            <PagedList list={list} name={`people at ${domain}`} textOf={(r) => r.name ?? r.user_id} keyOf={(r) => r.user_id}
+            <PagedList list={here} name={`people at ${domain}`} textOf={(r) => r.name ?? r.user_id} keyOf={(r) => r.user_id}
               empty="Nobody." failure="We could not load this list." row={(r) => <span>{r.name ?? r.user_id}</span>} />
           )}
           {nobodyReady && (
@@ -482,12 +518,30 @@ function Choose(props: OrganizationProps & {
             </p>
           )}
           <p>Their passwords, codes and passkeys stop opening {names.org} within {props.accessTokenMinutes ?? 15} minutes.</p>
-          <p>{joiningByDomain ? `From now on people with such an address can join ${names.org} by themselves.` : `Joining by domain is off for ${names.org}.`}</p>
-          <p>Their other organizations do not change. API keys go on.</p>
           <p>
-            {people(m.outside_address + m.no_address + m.exceptions)} can still sign in another way.{" "}
-            {m.exceptions === 1 ? "1 exception." : `${m.exceptions} exceptions.`}
+            {props.provenElsewhere?.includes(domain) ? provenText(domain, names)
+              : joiningByDomain ? `From now on people with such an address can join ${names.org} by themselves.`
+              : `Joining by domain is off for ${names.org}.`}
           </p>
+          <p>Their other organizations do not change. API keys go on.</p>
+          {listFailed ? (
+            <p>
+              Today {people(today)} can sign in another way. People at {domain} may be among them.{" "}
+              <Button onClick={() => { ways.reload(); here.reload(); }}>Try again</Button>
+            </p>
+          ) : !after ? (
+            <p className="realmid-signin__muted" aria-busy="true">Counting who can still sign in another way…</p>
+          ) : (
+            <p>
+              {people(after.length)} can still sign in another way{andOthers ? ", besides the people at your other domains" : ""}.{" "}
+              {m.exceptions === 1 ? "1 exception." : `${m.exceptions} exceptions.`}{" "}
+              <Button label="Show who can still sign in another way" onClick={() => setShowWays(true)}>Show</Button>
+            </p>
+          )}
+          {showWays && after && (
+            <PagedList list={{ ...ways, rows: after }} name="people with another way in" textOf={(r) => `${r.name ?? ""} ${r.domain ?? ""}`}
+              keyOf={(r) => r.user_id} empty="Nobody." failure="We could not load this list." row={wayRow} />
+          )}
           {p.to_clear! > 0 && <p>{p.to_clear === 1 ? "1 old sign-in" : `${p.to_clear} old sign-ins`} must be cleared afterwards.</p>}
           {myAddressHere && !excepted && (
             <p className="realmid-signin__warning">
@@ -505,7 +559,7 @@ function Choose(props: OrganizationProps & {
           )}
         </>
       );
-      if (!p.locks_you_out) {
+      if (!p.locks_you_out && (after || listFailed)) {
         confirm = (
           <Button
             primary
@@ -514,7 +568,8 @@ function Choose(props: OrganizationProps & {
             onClick={() => void w.write(
               () => signIn.setDomain(tenantId, domain, { accounts, directoryId: p.directory_id }),
               props.onDone,
-              (e) => { if (reasonOf(e) === "directory_moved") again(); },
+              // Something changed since the preview: ask again, so that the buttons follow.
+              (e) => { if (codeOf(e) === "directory_not_available") again(); },
             )}
           >
             {nobodyReady ? `Shut out ${people(p.people)} until they use such an account` : "Yes, choose this"}
@@ -535,7 +590,7 @@ function Choose(props: OrganizationProps & {
         ))}
       </fieldset>
       {body}
-      {w.message}
+      {saidByPreview(asked, w.failure) ? null : w.message}
       {w.prompt}
       {actions(<span key="c">{confirm}</span>, <Button key="x" onClick={props.onClose}>Cancel</Button>)}
     </Dialog>
@@ -602,11 +657,15 @@ function TakeAway(props: WhoCanOpenProps & {
           )}
         </>
       )}
-      {w.message}
+      {saidByPreview(asked, w.failure) ? null : w.message}
       {w.prompt}
       {actions(
         ready ? (
-          <Button key="c" primary confirm disabled={w.saving} onClick={() => void w.write(() => signIn.removeChoice(tenantId, domain), props.onDone)}>
+          <Button key="c" primary confirm disabled={w.saving} onClick={() => void w.write(
+            () => signIn.removeChoice(tenantId, domain),
+            props.onDone,
+            (e) => { if (!platform && codeOf(e) === "directory_not_available") void ask("none"); },
+          )}>
             Take away
           </Button>
         ) : null,
@@ -616,38 +675,63 @@ function TakeAway(props: WhoCanOpenProps & {
   );
 }
 
+const providerName = (m: string) => (m === "google" ? "Google" : m === "microsoft" ? "Microsoft" : m);
+
+interface Clearing {
+  userId: string;
+  contactId: string;
+  method: string;
+  who: string;
+}
+
+/** The yes for one person, with a write and a code of its own: leaving it cancels both. */
+function ConfirmClear({ tenantId, domain, names, users, target, enrollHref, onBack, onCleared }: {
+  tenantId: string; domain: string; names: Names; users?: WhoCanOpenUsers; target: Clearing;
+  enrollHref?: string; onBack: () => void; onCleared: () => void;
+}) {
+  const w = useWrite(names, domain, false, enrollHref);
+  const { who, method } = target;
+  return (
+    <>
+      <p>
+        Clear {who}'s old {providerName(method)} sign-in? {who} is signed out of all organizations at {names.platform}. The old account can never be used for this address again. Every other sign-in on this address ends too and must be made again. Passkeys and a password made since then are deleted. <strong>All their personal API keys for {names.org} end.</strong> Then they sign in with their work account.
+      </p>
+      {w.message}
+      {w.prompt}
+      {actions(
+        <Button
+          key="c"
+          primary
+          confirm
+          disabled={w.saving}
+          onClick={() => void w.write(
+            () => users!.delinkContact(tenantId, target.userId, target.contactId, { reason: "not_this_person", method }),
+            onCleared,
+          )}
+        >
+          Clear old sign-in
+        </Button>,
+        <Button key="x" onClick={onBack}>Cancel</Button>,
+      )}
+    </>
+  );
+}
+
 function ToClear(props: OrganizationProps & { domain: string; names: Names; onClose: () => void; onCleared: () => void }) {
-  const { signIn, tenantId, domain, names, users } = props;
-  const [asking, setAsking] = useState<{ userId: string; contactId: string; method: string; who: string } | null>(null);
+  const { signIn, tenantId, domain, users } = props;
+  const [asking, setAsking] = useState<Clearing | null>(null);
   const list = useAll(() => signIn.membersToClear(tenantId, { domain }), domain);
-  const w = useWrite(names, domain, false, props.enrollHref);
-  const word = (m: string) => (m === "google" ? "Google" : m === "microsoft" ? "Microsoft" : m);
 
   return (
     <Dialog title={`Old sign-ins at ${domain}`} onClose={props.onClose}>
       {asking ? (
-        <>
-          <p>
-            Clear {asking.who}'s old {word(asking.method)} sign-in? {asking.who} is signed out of all organizations at {names.platform}. The old account can never be used for this address again. Every other sign-in on this address ends too and must be made again. Passkeys and a password made since then are deleted. <strong>All their personal API keys for {names.org} end.</strong> Then they sign in with their work account.
-          </p>
-          {w.message}
-          {w.prompt}
-          {actions(
-            <Button
-              key="c"
-              primary
-              confirm
-              disabled={w.saving}
-              onClick={() => void w.write(
-                () => users!.delinkContact(tenantId, asking.userId, asking.contactId, { reason: "not_this_person", method: asking.method }),
-                () => { setAsking(null); list.reload(); props.onCleared(); },
-              )}
-            >
-              Clear old sign-in
-            </Button>,
-            <Button key="x" onClick={() => setAsking(null)}>Cancel</Button>,
-          )}
-        </>
+        <ConfirmClear
+          key={`${asking.userId}:${asking.contactId}:${asking.method}`}
+          {...props}
+          target={asking}
+          onBack={() => setAsking(null)}
+          onCleared={() => { setAsking(null); list.reload(); props.onCleared(); }}
+        />
       ) : (
         <>
           <PagedList
@@ -661,7 +745,7 @@ function ToClear(props: OrganizationProps & { domain: string; names: Names; onCl
               const who = r.name ?? r.address;
               return (
                 <>
-                  <span>{who}, {r.address}, old {word(r.method)} sign-in</span>
+                  <span>{who}, {r.address}, old {providerName(r.method)} sign-in</span>
                   {r.account === "not_known" ? (
                     <span className="realmid-signin__muted">We do not know yet. Wait until they have signed in once.</span>
                   ) : users && (
@@ -680,9 +764,11 @@ function ToClear(props: OrganizationProps & { domain: string; names: Names; onCl
   );
 }
 
+const WHY = { exception: "exception", no_choice: "nothing chosen for", outside_address: "address outside your domains", no_address: "without an address" };
+const wayRow = (r: WhoCanOpenOtherWay) => <span>{r.name ?? r.user_id}: {WHY[r.why] ?? r.why}{r.why === "no_choice" ? ` ${r.domain}` : ""}</span>;
+
 function OtherWays({ signIn, tenantId, onClose }: { signIn: WhoCanOpenClient; tenantId: string; onClose: () => void }) {
   const list = useAll(() => signIn.membersWithOtherWays(tenantId), tenantId);
-  const why = { exception: "exception", no_choice: "nothing chosen for", outside_address: "address outside your domains", no_address: "without an address" };
   return (
     <Dialog title="Who can sign in another way" onClose={onClose}>
       <PagedList
@@ -692,21 +778,21 @@ function OtherWays({ signIn, tenantId, onClose }: { signIn: WhoCanOpenClient; te
         keyOf={(r) => r.user_id}
         empty="Nobody."
         failure="We could not load this list."
-        row={(r) => <span>{r.name ?? r.user_id}: {why[r.why] ?? r.why}{r.why === "no_choice" ? ` ${r.domain}` : ""}</span>}
+        row={wayRow}
       />
       {actions(<Button key="x" onClick={onClose}>Close</Button>)}
     </Dialog>
   );
 }
 
-function AddException({ signIn, tenantId, search, names, onClose, onDone }: {
-  signIn: WhoCanOpenClient; tenantId: string; names: Names; onClose: () => void; onDone: () => void;
+function AddException({ signIn, tenantId, search, names, enrollHref, onClose, onDone }: {
+  signIn: WhoCanOpenClient; tenantId: string; names: Names; enrollHref?: string; onClose: () => void; onDone: () => void;
   search: (query: string) => Promise<Array<{ id: string; name?: string; email?: string }>>;
 }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Array<{ id: string; name?: string; email?: string }> | "failed" | null>(null);
   const latest = useRef(0);
-  const w = useWrite(names, "", false);
+  const w = useWrite(names, "", false, enrollHref);
   const ask = async (q: string) => {
     setQuery(q);
     const mine = ++latest.current;
@@ -744,10 +830,10 @@ function AddException({ signIn, tenantId, search, names, onClose, onDone }: {
   );
 }
 
-function RemoveException({ signIn, tenantId, row, names, onClose, onDone }: {
-  signIn: WhoCanOpenClient; tenantId: string; row: WhoCanOpenException; names: Names; onClose: () => void; onDone: () => void;
+function RemoveException({ signIn, tenantId, row, names, enrollHref, onClose, onDone }: {
+  signIn: WhoCanOpenClient; tenantId: string; row: WhoCanOpenException; names: Names; enrollHref?: string; onClose: () => void; onDone: () => void;
 }) {
-  const w = useWrite(names, "", false);
+  const w = useWrite(names, "", false, enrollHref);
   const who = row.name ?? row.user_id;
   return (
     <Dialog title={`Remove the exception of ${who}?`} onClose={onClose}>
