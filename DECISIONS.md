@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-232 entries total — 177 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+233 entries total — 178 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-24 — Who can open an organization: the React card (SPEC §18.7) and the web versions](#2026-12-24--who-can-open-an-organization-the-react-card-spec-187-and-the-web-versions)
 - [2026-12-24 — A sign-in choice per domain: SDK calls (SPEC §18)](#2026-12-24--a-sign-in-choice-per-domain-sdk-calls-spec-18)
 - [2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)](#2026-12-24--an-organization-names-its-directory-sdk-calls-strict-bare-answers-snakecase-marks-firebase-app-per-project-rca)
 - [2026-12-24 — web 0.16.1: the one session bearer follows the tenant across tabs](#2026-12-24--web-0161-the-one-session-bearer-follows-the-tenant-across-tabs)
@@ -244,6 +245,16 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-24 — Who can open an organization: the React card (SPEC §18.7) and the web versions
+
+**What and why.** SPEC §18.7. `<WhoCanOpen/>` in `@realm-id/web-react` is the card in which an organization chooses, per domain, which company accounts open it, so that a platform can put it into its own product. The four web packages that changed since their published versions are raised (web 0.17.0, web-admin 0.33.0, web-bff-realmid 0.11.0, web-react 0.8.0), unpublished.
+
+**How.** The card takes the client as a prop, typed by shape (`whoCanOpenClient.ts`), so web-react gains no dependency on the admin SDK. The fresh code goes through `realm.device.completeStepUp`, the one public call of `@realm-id/web` that verifies a challenge and adopts the new session. Lists are read whole and searched in the page, because the list routes take no search text.
+
+**Not covered.** No route lists who of a chosen domain is not ready, so the line with the counts has no "Show". A passkey as the fresh code needs the realm's `stepUpPrompt`.
+
+**Checked.** Component tests in jsdom against fake clients; no run against a server, since none has these routes, and no run in a real browser.
 
 ## 2026-12-24 — A sign-in choice per domain: SDK calls (SPEC §18)
 

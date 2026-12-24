@@ -1,0 +1,153 @@
+/*
+ * Optional default styling for <WhoCanOpen/>. Everything is read from the package's custom properties,
+ * and every rule is scoped to the component's own classes.
+ */
+.realmid-signin {
+  font-family: var(--realmid-font, system-ui, sans-serif);
+  color: var(--realmid-text, #1a1a1a);
+  background: var(--realmid-surface, #ffffff);
+  border: 1px solid var(--realmid-border, #d9d9d9);
+  border-radius: var(--realmid-radius, 8px);
+  padding: calc(var(--realmid-gap, 12px) * 2);
+}
+
+.realmid-signin__title,
+.realmid-signin__dialog-title {
+  margin: 0 0 var(--realmid-gap, 12px);
+  font-size: 1.25rem;
+}
+
+.realmid-signin__muted { color: var(--realmid-muted, #666666); }
+
+.realmid-signin__error { color: var(--realmid-danger, #b91c1c); }
+
+.realmid-signin__waiting,
+.realmid-signin__warning {
+  border-left: 3px solid var(--realmid-danger, #b91c1c);
+  padding-left: var(--realmid-gap, 12px);
+  margin: 0 0 var(--realmid-gap, 12px);
+}
+
+.realmid-signin__domains,
+.realmid-signin__list {
+  list-style: none;
+  margin: 0 0 var(--realmid-gap, 12px);
+  padding: 0;
+}
+
+.realmid-signin__domain {
+  border-top: 1px solid var(--realmid-border, #d9d9d9);
+  padding: var(--realmid-gap, 12px) 0;
+}
+
+.realmid-signin__domain-head,
+.realmid-signin__row,
+.realmid-signin__pager,
+.realmid-signin__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--realmid-gap, 12px);
+}
+
+.realmid-signin__row {
+  justify-content: space-between;
+  min-height: 36px;
+}
+
+.realmid-signin__actions { margin-top: var(--realmid-gap, 12px); }
+
+.realmid-signin__overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--realmid-gap, 12px);
+  z-index: 1000;
+}
+
+.realmid-signin__overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--realmid-text, #1a1a1a);
+  opacity: 0.5;
+}
+
+.realmid-signin__dialog {
+  position: relative;
+  background: var(--realmid-surface, #ffffff);
+  color: var(--realmid-text, #1a1a1a);
+  border-radius: var(--realmid-radius, 8px);
+  padding: calc(var(--realmid-gap, 12px) * 2);
+  width: 36rem;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.realmid-signin__choices {
+  border: 0;
+  margin: 0 0 var(--realmid-gap, 12px);
+  padding: 0;
+}
+
+.realmid-signin .realmid-signin__choices label {
+  display: block;
+  padding: 2px 0;
+}
+
+.realmid-signin__search,
+.realmid-signin .realmid-signin__code input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--realmid-border, #d9d9d9);
+  border-radius: var(--realmid-radius, 8px);
+}
+
+.realmid-signin__button {
+  font: inherit;
+  padding: 4px 12px;
+  border-radius: var(--realmid-radius, 8px);
+  border: 1px solid var(--realmid-border, #d9d9d9);
+  background: var(--realmid-surface, #ffffff);
+  color: var(--realmid-text, #1a1a1a);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.realmid-signin__button--primary {
+  background: var(--realmid-accent, #2563eb);
+  border-color: var(--realmid-accent, #2563eb);
+  color: var(--realmid-accent-contrast, #ffffff);
+}
+
+.realmid-signin__button:disabled {
+  color: var(--realmid-muted, #666666);
+  cursor: default;
+}
+
+.realmid-signin__button:focus-visible,
+.realmid-signin__search:focus-visible,
+.realmid-signin .realmid-signin__code input:focus-visible {
+  outline: 2px solid var(--realmid-accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.realmid-signin__skeleton span:not(.realmid-signin__sr) {
+  display: block;
+  height: 1em;
+  margin: 0 0 var(--realmid-gap, 12px);
+  background: var(--realmid-border, #d9d9d9);
+  border-radius: var(--realmid-radius, 8px);
+}
+
+.realmid-signin__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

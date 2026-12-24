@@ -13,6 +13,13 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## Unreleased (0.8.0) — `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7)
+
+Needs an issuer with the routes of SPEC §18; none is released yet.
+
+- Added: `<WhoCanOpen/>`: per domain, which company accounts open the organization, with the preview before a yes, the fresh second-factor code, exceptions, the lists of names and "Clear old sign-in"; `side="platform"` shows the choices and can only take one away. Optional stylesheet `@realm-id/web-react/who-can-open.css`.
+- Changed: the `@realm-id/web` peer range accepts 0.17.
+
 ## 0.7.4 — `<DeviceApproval/>` names the account and no longer dead-ends (2026-12-13)
 
 - Added: `selfLabel` prop. "Signs in as" and "Connected as" show it (e.g. the account's email) instead of the

@@ -1,0 +1,101 @@
+/** The words of `<WhoCanOpen/>` that depend on a number, a provider or a refusal. */
+
+import type { WhoCanOpenAccounts } from "./whoCanOpenClient.js";
+
+export interface Names {
+  org: string;
+  platform: string;
+}
+
+export const COUNT_FAILED = "We could not count the people this concerns.";
+export const OWNER_ONLY = "Only the owner of this organization can see and change this.";
+
+export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+export const have = (n: number) => (n === 1 ? "has" : "have");
+
+/** `-1` means "could not count"; a number that did not come is unknown too. Neither is ever "none". */
+export const counted = (...n: Array<number | undefined>) => n.every((v) => typeof v === "number" && v >= 0);
+
+export const providerWord = (a: string | undefined) =>
+  a === "google" ? "Google" : a === "microsoft" ? "Microsoft" : "company";
+
+export const choiceLabel = (a: WhoCanOpenAccounts) =>
+  a === "company" ? "Any Google or Microsoft company account" : `Only ${providerWord(a)} accounts of your company`;
+
+export const WAYS: Record<string, string> = {
+  password: "password",
+  email_code: "code by email",
+  phone_code: "code by phone",
+  google: "Google",
+  microsoft: "Microsoft",
+};
+
+export function day(iso: string | undefined): string {
+  const d = new Date(iso ?? "");
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+interface Failure {
+  code?: string;
+  details?: Record<string, unknown>;
+}
+
+/** The server's own code, also where the client filed it under `details.server_code`. */
+export function codeOf(e: unknown): string {
+  const f = (e ?? {}) as Failure;
+  const server = f.details?.["server_code"];
+  return typeof server === "string" ? server : (f.code ?? "");
+}
+
+export const reasonOf = (e: unknown): string => {
+  const r = (e as Failure | undefined)?.details?.["reason"];
+  return typeof r === "string" ? r : "";
+};
+
+export function lockoutText(reason: string, n: Names): string {
+  return reason === "sign_in_again"
+    ? "Sign out and in again with your company account, then come back to this page."
+    : `The account you are signed in with would no longer open ${n.org}. Sign in with a company account that will, or name yourself as an exception.`;
+}
+
+/** What to tell the person when a call was refused. */
+export function refusalText(e: unknown, domain: string, n: Names, approvalAllowed: boolean): string {
+  const reason = reasonOf(e);
+  switch (codeOf(e)) {
+    case "forbidden":
+      return OWNER_ONLY;
+    case "directory_lookup_failed":
+      return "We could not ask Microsoft.";
+    case "admin_organization":
+      return "This organization can only choose any company account.";
+    case "user_not_found":
+      return "This person is no longer a member.";
+    case "mfa_registration_required":
+      return "Set up a second factor first, then try again.";
+    case "owner_link_not_clearable":
+      if (reason === "rule_is_on") return "Take the sign-in choice away first.";
+      if (reason === "not_turned_off_by_platform") return `This is only possible after ${n.platform} has taken the choice away.`;
+      return "Something changed meanwhile. Look at the page again.";
+    case "directory_not_available":
+      switch (reason) {
+        case "not_open_yet":
+          return "Company accounts only is not available yet.";
+        case "domain_not_held":
+          return `${domain} is not one of your domains.`;
+        case "domain_not_checked":
+          return `Prove ${domain}${approvalAllowed ? ` or ask ${n.platform} to approve it` : ""} first.`;
+        case "directory_not_found":
+          return `Microsoft knows no directory for ${domain}. Choose Google or any company account.`;
+        case "directory_moved":
+          return `Microsoft now names another directory for ${domain}. Look at the numbers again.`;
+        case "locks_you_out":
+        case "sign_in_again":
+          return lockoutText(reason, n);
+        default:
+          return "This choice is not available.";
+      }
+    default:
+      return "Something went wrong. Try again.";
+  }
+}

@@ -1,6 +1,8 @@
 # @realm-id/web-admin — changelog
 
-## Unreleased — a sign-in choice per domain (SPEC §18)
+## Unreleased (0.33.0) — a sign-in choice per domain (SPEC §18)
+
+**Changed.** The `@realm-id/web` peer range accepts 0.17.
 
 **Added.** `admin.tenants.signIn` (inherited from the bundled `@realm-id/sdk`: `domains`, `preview`, `setDomain`, `removeChoice`, exceptions, lists of names, `clearOwnerLink`) with its types and `DirectorySignInRequiredError`. `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; `SSODomainAnswer`, `proven_elsewhere`, `owner_notified`. Needs an issuer with these routes; none is released yet.
 

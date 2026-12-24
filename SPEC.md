@@ -8660,3 +8660,50 @@ the request was renewed meanwhile) and sends no `answered`; no server sends `joi
 SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the preview, the owner-link call),
 SPEC18_refusal (typed, with and without `provider`, also after a replayed refresh outcome), SPEC18_marks
 (marks and `not_opened` decoded and relayed, with and without `provider`).
+
+### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.0, unreleased)
+
+The card "Who can open <organization>", built on the calls of §18.1 and §18.2. It keeps no rule of its own:
+the server decides, and the card shows what it answered.
+
+```tsx
+<RealmProvider realm={realm}>
+  <WhoCanOpen
+    signIn={admin.tenants.signIn}
+    users={admin.tenants.users}
+    tenantId={orgId}
+    organizationName="Globex"
+    platformName="Acme"
+    joiningByDomain={true}
+    domainsHref="/domains"
+    searchPeople={findMembers}
+  />
+</RealmProvider>
+```
+
+| Prop | Meaning |
+|---|---|
+| `signIn`, `tenantId`, `organizationName`, `platformName` | required |
+| `side` | `"platform"`: the choices and "Take away" only; no names, no numbers, no "Choose". With `ownerName`, and "Clear the owner's old sign-in" after the platform took a choice away |
+| `canManage` | `false`: one sentence, and nothing is called |
+| `joiningByDomain`, `domainsHref` | required on the organization's side |
+| `provenElsewhere` | the domains marked `proven_elsewhere` |
+| `approvalAllowed`, `accessTokenMinutes` (default 15) | used in two sentences |
+| `users` | `delinkContact`; without it there is no "Clear old sign-in" |
+| `searchPeople` | finds members; without it no exception can be added from the card |
+| `currentUserId` | the person's user ID in this organization; default: the realm's current user |
+| `enrollHref` | where a second factor is set up |
+
+- **States:** loading, error with "Try again", no right, no domain, not available yet (`available` empty: no
+  "Choose"), a checked domain without a choice (stays on top until it has one), a domain another organization
+  has proven, a choice the platform took away, saving, and every refusal of §18.
+- **`-1` is never shown as a number:** the card says it could not count, and offers no button to confirm.
+- **Fresh second factor:** on `412 mfa_required` the card asks for the authenticator code, verifies it through
+  the realm and sends the same request once more. A passkey is asked only when the realm has a
+  `stepUpPrompt`; without one, an account that has no code is told that the page cannot ask for it.
+- **Lists:** 4 to 10 rows as the window allows, "1–10 of 120", Previous and Next, and a search over every row.
+- **Keyboard and screen reader:** dialogs are named, take the focus, keep Tab inside, close on Escape and give
+  the focus back; errors are announced.
+- **Styling:** optional `@realm-id/web-react/who-can-open.css`, driven by the same custom properties as
+  `device-approval.css`; classes start with `realmid-signin`.
+

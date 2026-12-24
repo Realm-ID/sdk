@@ -132,5 +132,19 @@ export function usePasskeyAutofill(
   }, [realm]);
 }
 
+export { WhoCanOpen } from "./WhoCanOpen.js";
+export type { WhoCanOpenProps } from "./WhoCanOpen.js";
+export type {
+  WhoCanOpenAccounts,
+  WhoCanOpenClient,
+  WhoCanOpenDomain,
+  WhoCanOpenException,
+  WhoCanOpenOtherWay,
+  WhoCanOpenPreview,
+  WhoCanOpenShutOut,
+  WhoCanOpenState,
+  WhoCanOpenToClear,
+  WhoCanOpenUsers,
+} from "./whoCanOpenClient.js";
 export { DeviceApproval } from "./DeviceApproval.js";
 export type { DeviceApprovalClassNames, DeviceApprovalOutcome, DeviceApprovalProps } from "./DeviceApproval.js";

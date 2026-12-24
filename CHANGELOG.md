@@ -10,6 +10,8 @@ that affect every SDK at once are recorded under a shared heading.
 - Added: `directory_sign_in_required` as a typed error, with `provider` absent when any company account of the domain will do; the codes `directory_not_available`, `directory_lookup_failed`, `invalid_accounts`, `sign_in_choice_set`, `admin_organization`, `invalid_show`, `request_changed`, `directory_address_restricted`, `owner_link_not_clearable`, `joins_by_domain`.
 - Added: sign-in answers carry a mark on an organization the session cannot open, and `not_opened`; the middlewares and `web-bff-realmid` pass them on in snake_case.
 - Added: an invitation answers `joins_by_domain` and `domain` for a role that waits.
+- Added (web-react): `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7), with the optional stylesheet `@realm-id/web-react/who-can-open.css`.
+- Versions, none published: web `0.17.0`, web-admin `0.33.0`, web-bff-realmid `0.11.0`, web-react `0.8.0`; the peer ranges accept web 0.17.
 - Added (web-admin): `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; a grant may carry `proven_elsewhere` and `owner_notified`.
 - **Removed (ts, web-admin):** `self_asserted` leaves `SSO_DOMAIN_METHODS`; released issuers still accept and send it.
 - **Release order:** publish these versions only after the issuer that has SPEC §18 is released.

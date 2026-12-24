@@ -14,7 +14,7 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
-## Unreleased — a sign-in choice per domain (SPEC §18)
+## Unreleased (0.17.0) — a sign-in choice per domain (SPEC §18)
 
 Needs an issuer with these routes; none is released yet.
 
