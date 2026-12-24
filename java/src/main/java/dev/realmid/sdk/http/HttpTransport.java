@@ -141,7 +141,7 @@ public final class HttpTransport {
         // Authorization: the realm's platform token, always (R60). A user's token is never the bearer.
         String bearer = null;
         if (!r.skipPlatformToken && tokens != null) {
-            bearer = bearerOverride != null ? bearerOverride : tokens.getToken();
+            bearer = bearerOverride != null ? bearerOverride : platformToken(r);
         }
         if (bearer != null) headers.put("authorization", "Bearer " + bearer);
         // The transport-scoped user token is ADDITIVE — the platform token stays
@@ -216,6 +216,20 @@ public final class HttpTransport {
             }
         }
         return resp;
+    }
+
+    private String platformToken(Request r) {
+        try {
+            return tokens.getToken();
+        } catch (RealmException e) {
+            if (!r.tagPlatformTokenFailure || e.getCode() != ErrorCode.UNAUTHORIZED
+                    || e.getDetails().containsKey("server_code")) {
+                throw e;
+            }
+            Map<String, Object> details = new LinkedHashMap<>(e.getDetails());
+            details.put("server_code", "platform_token_unavailable");
+            throw new RealmException(e.getCode(), e.getMessage(), e.getHttpStatus(), details, e);
+        }
     }
 
     /**
@@ -455,6 +469,8 @@ public final class HttpTransport {
         if (code == ErrorCode.DEVICE_APPROVAL_NOT_ALLOWED) {
             return new dev.realmid.sdk.DeviceApprovalNotAllowedException(message, status, details);
         }
+        RealmException dir = RealmException.directoryTyped(code, message, status, details);
+        if (dir != null) return dir;
         RealmException pk = RealmException.passkeyTyped(code, message, status, details);
         if (pk != null) return pk;
         return new RealmException(code, message, status, details, null, retryAfter);
@@ -517,6 +533,8 @@ public final class HttpTransport {
         public boolean skipPlatformToken;
         /** Send exactly once: no EOF retry. For a call that is not safe to replay (ADR-111 consume). */
         public boolean noRetry;
+        /** Marks a failed platform-token mint apart from a refusal of this call (SPEC 17.4 rule 7). */
+        public boolean tagPlatformTokenFailure;
 
         public Request method(String m) { this.method = m; return this; }
         public Request path(String p) { this.path = p; return this; }
@@ -530,6 +548,12 @@ public final class HttpTransport {
         public Request headers(Map<String, String> h) { this.headers = h; return this; }
         public Request skipPlatformToken(boolean v) { this.skipPlatformToken = v; return this; }
         public Request noRetry() { this.noRetry = true; return this; }
+        /**
+         * For a call whose body carries someone else's credential (SPEC 17.4 rule 7): a platform-token
+         * mint that fails {@code unauthorized} with no {@code server_code} gets
+         * {@code platform_token_unavailable}.
+         */
+        public Request tagPlatformTokenFailure() { this.tagPlatformTokenFailure = true; return this; }
 
         public static Request of(String method, String path) {
             Request r = new Request();

@@ -18,6 +18,8 @@ public final class TenantsClient {
     private final UsersClient users;
     private final DriftReviewsClient driftReviews;
     private final ContactVerificationsClient contactVerifications;
+    private final TenantFederationBindingsClient federationBindings;
+    private final TenantSignInClient signIn;
 
     public TenantsClient(HttpTransport http, String realmId) {
         this.http = http;
@@ -26,12 +28,19 @@ public final class TenantsClient {
         this.users = new UsersClient(http);
         this.driftReviews = new DriftReviewsClient(http);
         this.contactVerifications = new ContactVerificationsClient(http);
+        this.federationBindings = new TenantFederationBindingsClient(http);
+        this.signIn = new TenantSignInClient(http);
     }
 
     public InvitationsClient invitations() { return invitations; }
     public UsersClient users() { return users; }
     public DriftReviewsClient driftReviews() { return driftReviews; }
     public ContactVerificationsClient contactVerifications() { return contactVerifications; }
+    /** An organization's own workload links (SPEC 17.2). No released server has workload links yet. */
+    public TenantFederationBindingsClient federationBindings() { return federationBindings; }
+
+    /** Which directory opens an organization (SPEC 18). */
+    public TenantSignInClient signIn() { return signIn; }
 
     public Paginated<Tenant> list() {
         return Paginated.of(opts -> {
@@ -141,10 +150,24 @@ public final class TenantsClient {
      * {@code RealmException(last_owner)}.
      */
     public UpdateUserRoleResult updateUserRole(String tenantId, String userId, String role) {
+        return updateUserRole(tenantId, userId, role, false);
+    }
+
+    /**
+     * As {@link #updateUserRole(String, String, String)}, with SPEC 17.5's {@code confirm_links}. Giving
+     * a role that confers authority to a service account with active links is
+     * {@code 409 service_account_has_links}, with the number in {@code details.active_links}; {@code true}
+     * sends {@code ?confirm_links=true} and writes the role. Pass {@code true} only after a person has
+     * seen the number.
+     * No released server has workload links yet.
+     */
+    public UpdateUserRoleResult updateUserRole(String tenantId, String userId, String role, boolean confirmLinks) {
         Map<String, Object> b = new LinkedHashMap<>();
         b.put("role", role);
-        JsonNode raw = http.request(HttpTransport.Request.of(
-                "PATCH", "/tenants/" + enc(tenantId) + "/users/" + enc(userId) + "/role").body(b));
+        HttpTransport.Request req = HttpTransport.Request.of(
+                "PATCH", "/tenants/" + enc(tenantId) + "/users/" + enc(userId) + "/role").body(b);
+        if (confirmLinks) req.query(Map.of("confirm_links", "true"));
+        JsonNode raw = http.request(req);
         return http.mapper().convertValue(raw, UpdateUserRoleResult.class);
     }
 

@@ -220,6 +220,13 @@ Used on SDK init to restore session state.
 
 **Response 401** — anonymous; SDK sets `status = "anonymous"`.
 
+**Organizations that accept only their own directory** (SDK `SPEC.md` §18; no server has this yet). Each entry
+of `tenants[]`, here and on every sign-in answer, carries `directory_sign_in_required: true` and
+`directory: {"provider", "domain"}` when the session cannot open it, and a sign-in answer may carry
+`not_opened: [{"tenant_id", "display_name", "code", "provider", "domain"}]`. These keep their snake_case
+names beside the camelCase ones; a response adapter that rebuilds the entries must copy them. The SDK never
+makes a marked organization the current one.
+
 ### Device approval — `POST /device/inspect`, `/device/approve`, `/device/deny`, `/device/signout` (BUILT, UNRELEASED; `@realm-id/web` 0.13.0)
 
 The browser half of device login (issuer ADR-122; SDK `SPEC.md` §15). All four need a signed-in
@@ -294,8 +301,19 @@ createRealm({
         },
         tenants: ((b.tenants as any[]) ?? []).map((t) => ({
           id: t.id, role: t.role, displayName: t.display_name,
+          ...(t.directory_sign_in_required
+            ? { directorySignInRequired: true, directory: t.directory }
+            : {}),
         })),
-        defaultTenantId: (b.tenants as any[])?.[0]?.id,
+        ...(b.not_opened
+          ? {
+              notOpened: (b.not_opened as any[]).map((n) => ({
+                tenantId: n.tenant_id, displayName: n.display_name, code: n.code,
+                provider: n.provider, domain: n.domain,
+              })),
+            }
+          : {}),
+        defaultTenantId: (b.tenants as any[])?.find((t) => !t.directory_sign_in_required)?.id,
       };
     },
   },

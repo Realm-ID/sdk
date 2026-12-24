@@ -21,7 +21,7 @@
  * surface so every existing call site (`http.ts`, `origins.ts`, ...)
  * keeps working.
  */
-import { RealmError } from "./errors.js";
+import { RealmError, isKnownCode } from "./errors.js";
 import type { ErrorCode } from "./errors.js";
 import type { Logger } from "./logger.js";
 import { redactCredential } from "./logger.js";
@@ -283,13 +283,14 @@ export class PlatformTokenManager {
       try { parsed = JSON.parse(text); } catch { parsed = text; }
     }
     if (!resp.ok) {
-      let code: ErrorCode = resp.status === 401 || resp.status === 403
-        ? "unauthorized"
-        : (resp.status >= 500 ? "server_error" : "bad_request");
-      // The one stated code this path reads: a replayed workload assertion (SPEC §4.0.1).
-      if (resp.status === 409 && statedCodeOf(parsed) === "assertion_replayed") {
-        code = "assertion_replayed";
-      }
+      // §3.3: a registered code lands on `code` (`realm_suspended`, `assertion_replayed`); the status
+      // decides only when the issuer states none, or one the taxonomy does not name.
+      const stated = statedCodeOf(parsed);
+      const code: ErrorCode = isKnownCode(stated)
+        ? stated
+        : resp.status === 401 || resp.status === 403
+          ? "unauthorized"
+          : (resp.status >= 500 ? "server_error" : "bad_request");
       let message = `auth call to ${url} failed with HTTP ${resp.status}`;
       if (parsed && typeof parsed === "object") {
         const env = (parsed as Record<string, unknown>)["error"];
@@ -299,7 +300,9 @@ export class PlatformTokenManager {
         }
       }
       this.opts.logger.error("realmid: auth call failed", { status: resp.status });
-      throw new RealmError({ code, message, httpStatus: resp.status });
+      // §3.3: a stated code the taxonomy does not name (`invalid_credentials`) is kept, not dropped.
+      const details = stated && !isKnownCode(stated) ? { server_code: stated } : undefined;
+      throw new RealmError({ code, message, httpStatus: resp.status, details });
     }
     if (!parsed || typeof parsed !== "object") {
       throw new RealmError({

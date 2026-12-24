@@ -3,6 +3,20 @@
 **Current as of 2026-10-17 — go `0.68.0` · ts `0.56.0` · java `0.52.0` · web `0.11.0` · web-admin `0.23.0` · web-bff-realmid `0.8.0`
 (tagged 2026-10-17: go/v0.68.0, ts-v0.56.0, java-v0.52.0; all three languages implement the ADR-115 phone-delivery surface and the v0.63 surface below)** (see §13 for the tag matrix).
 
+> ⚠️ **UNRELEASED, 2026-12-23: a platform's customers link their own cloud workloads (§17; go, ts, java; versions
+> not chosen).** Specified ahead of code. Issuer contract: ADR-057 § Amendment 2026-12-23 and the swagger, both
+> NOT BUILT; the swagger wins on the wire. Release 1 covers Google Cloud and GitHub Actions. This note is
+> deleted in the commit that releases it.
+>
+> | § | Surface | Visible to an existing partner? |
+> |---|---|---|
+> | **§17.1** | `target` on the federation binding types. | No, additive. ⚠️ Java: the canonical constructor of the `FederationBinding` record gains a component. |
+> | **§17.2** | `tenants.federationBindings.list` / `revoke`: an organization's own links. | No, new. But the platform-level `federationBindings.list` / `revoke` stop covering `service_account` bindings. |
+> | **§17.3** | Realm setting `federation_bindings.managed_by`. | No: an unset realm reads `owner`. |
+> | **§17.4** | `auth.workloadLogin`. | No, new. |
+> | **§17.5** | `confirmLinks` on `tenants.updateUserRole`. | **Yes**: giving a service account with active links a role that confers authority answers `409` until confirmed. |
+> | **§17.6** | Four new server codes. | No, new to the wire. |
+
 > ⚠️ **UNRELEASED, 2026-11-28 — passkeys (WebAuthn) as a sign-in and a second factor (go `0.80.0` · ts
 > `0.67.0` · java `0.64.0` · web `0.15.0` · web-react `0.7.0` · web-bff-realmid `0.10.0` · web-admin `0.31.0`;
 > issuer ADR-126 as of its 2026-11-28 fix pass, swagger `0.71.0`; rulings in root `plans/2026-11-28-passkeys.md`).** Specified ahead of
@@ -629,7 +643,12 @@ amendment; UNRELEASED). Seventeen codes, registered in all three languages:
 
 **`assertion_replayed`** (409; 2026-10-26, UNRELEASED): a workload assertion the issuer has already
 seen. Registered in all three languages (Go `ErrCodeAssertionReplayed`, java
-`ErrorCode.ASSERTION_REPLAYED`); the SDK retries it for the workload grant only (§4.0.1).
+`ErrorCode.ASSERTION_REPLAYED`); the SDK retries it for the workload grant only (§4.0.1), and never in
+`auth.workloadLogin` (§17.4).
+
+**Customer workload link codes** (issuer ADR-057 § Amendment 2026-12-23; NOT BUILT, UNRELEASED):
+`binding_refused` (401), `binding_owner_only` (403), `binding_managers_only` (403) and
+`service_account_has_links` (409). Registered in all three languages; meanings and names in §17.6.
 
 **Actor-model codes (R60, R61, R62; UNRELEASED, §14.10):**
 
@@ -1115,15 +1134,20 @@ A partner workload running with an **ambient** cloud identity (a GCP
 Cloud Run/GKE/GCE service account or a GitHub Actions workflow) can mint
 a short-lived OIDC token on demand and present it **in place of** a
 stored API key. The token is a bootstrap credential equivalent to the
-API key: it is exchanged once at `POST /auth/login` for the *identical*
+API key: it is exchanged once at `POST /auth/token` for the *identical*
 `class="platform"` session, and never re-sent on subsequent traffic
 (the SDK rides the platform access token exactly as it does for the
 API-key path).
 
-**Wire — the exchange (step 1 substitute for `platform_api_key`):**
+This section is the platform's OWN sign-in: a binding with a `platform`
+target. A binding can also yield a token for a service account; a
+platform's customers use that for their own workloads (§17).
+
+**Wire — the exchange (step 1 substitute for `platform_api_key`;
+`/auth/login` refuses this grant with `400 login_grant_removed`, §14.1):**
 
 ```text
-POST /auth/login
+POST /auth/token
 {
   "grant_type":         "urn:ietf:params:oauth:grant-type:token-exchange",
   "subject_token":      "<workload OIDC JWT>",
@@ -3208,7 +3232,8 @@ the invitee accepts → user record is provisioned.
   / Go `Tenants.UpdateUserRole(ctx, tenantID, userID, role)`. Cannot
   demote the last owner; use `tenants.transferOwner` for an owner
   handover. Caller must hold a role of `owner` (or realm-admin via API
-  key).
+  key). UNRELEASED: raising the role of a service account that has active
+  workload links must be confirmed (`409 service_account_has_links`, §17.5).
 - `enrollMfa(tenantId, userId)`, `confirmMfa(tenantId, userId, code)`,
   `resetMfa(tenantId, userId)`. `enrollMfa`/`confirmMfa` are SELF-ONLY from
   the issuer release after v0.134.1 (`userId` must be the caller, else `403
@@ -4064,6 +4089,9 @@ Promoted from a nested namespace for ergonomics:
   emailed sign-in codes, separately from `phone_otp`; a PATCH MERGES into it. ts `EmailOtpConfig`
   mirrors `PhoneOtpConfig`; go reads it through the generic `ConfigValues`/`ConfigPatch` maps.
   Emailed codes are never available on RealmID's own realm.
+- `federation_bindings` (NOT BUILT, UNRELEASED): the group `{ managed_by: "owner" | "owner_and_admins" }`,
+  who in an organization may manage that organization's workload links. Default `owner`; only the
+  platform's owner changes it. §17.3.
 - `realm.config.get()` → `{ id, config, singleTenantPendingReconciliation? }`.
   The count is how many people still hold 2+ active memberships while the
   rule is on — a user who never logs in never resolves, so it is the only
@@ -4349,9 +4377,10 @@ it is omitted from responses when empty.
 ### 6.11 Service accounts — `realm.serviceAccounts.*` (ADR-071)
 
 First-class machine identities inside a tenant: `users.kind =
-"service"` rows that authenticate **only** via a `view_bff`-delivered
-OTP login (mapping-1 — a human can never use that path; a service
-account can use no other). Provisioned active-from-birth (no invite
+"service"` rows that sign in via a `view_bff`-delivered OTP login
+(mapping-1 — a human can never use that path) and by no sign-in method
+a person uses. A cloud workload linked to the account signs in as it too
+(§17; no released server has workload links yet). Provisioned active-from-birth (no invite
 expiry, so the invite reaper never touches them) with a unique
 email-shaped handle and any non-`owner`/non-`platform_api` role.
 
@@ -8167,3 +8196,411 @@ no undefined value (the config PATCH stores only 60..86400, §16.1), and the rul
 related-origins GET, §16.10; the enrol-scoped verify's `400 passkey_verification_failed` and `409
 passkey_needs_fresh_sign_in`, §16.3; ADR-126 O-8, §16.1) are in ADR-126 and swagger `0.71.0` and marked
 `[W]`. A new disagreement found later is listed here.
+
+## 17. Customer workload links and sign-in (ADR-057 § Amendment 2026-12-23) (ADDED 2026-12-23; SDK calls built, NOT BUILT in the issuer, UNRELEASED)
+
+**Contract:** issuer ADR-057 § Amendment 2026-12-23 (C1 to C11) and `issuer/docs/swagger.yaml`. Where this
+section and the swagger disagree, the swagger wins and this section is fixed. Release 1 covers Google Cloud and
+GitHub Actions only.
+
+**What it is for.** A platform's customer links its own cloud workload to a service account in its own
+organization. Example: Acme is a customer of an observability platform. Acme's service on Cloud Run hands its
+Google identity token and its link id to the platform's backend. The backend exchanges them for a short-lived
+token of Acme's service account. Nobody stores a key.
+
+**Words.** A *link* is a federation binding with `target.kind = "service_account"`. A *link id* is the `id` its
+creation returned; on the wire it is `binding_id`. An *organization* is a tenant.
+
+**Not in this section:** the ready-made setup screen, its browser calls and its server handlers. They get their
+own section.
+
+### 17.1 `target` on the binding types
+
+`FederationBinding` (read) and `FederationBindingCreate` (write) gain `target`.
+
+| Field (wire) | Type | Rule |
+|---|---|---|
+| `target.kind` | `platform` \| `platform_mgmt` \| `service_account` | required when `target` is sent |
+| `target.tenant_id` | uuid | required for `service_account`, else not allowed: the organization the account belongs to |
+| `target.user_id` | uuid | required for `service_account`, else not allowed: the service account |
+
+- Absent on create means what it means today: `platform`, or `platform_mgmt` when `mapped_role` is
+  `platform_mgmt_api`. The SDK sends no `target` when the caller gave none.
+- `mapped_role` is ignored for a `service_account` target: the account's own current role governs.
+- The SDK does not check the shape. The issuer answers `400 invalid_target`.
+
+```go
+type FederationBindingTarget struct {
+	Kind     string `json:"kind"`
+	TenantID string `json:"tenant_id,omitempty"`
+	UserID   string `json:"user_id,omitempty"`
+}
+// Kind values.
+const (
+	FederationTargetPlatform       = "platform"
+	FederationTargetPlatformMgmt   = "platform_mgmt"
+	FederationTargetServiceAccount = "service_account"
+)
+// FederationBinding and FederationBindingCreate both gain:
+//	Target *FederationBindingTarget `json:"target,omitempty"`
+```
+
+```ts
+export type FederationTargetKind = "platform" | "platform_mgmt" | "service_account";
+// read: the wire row as it is, like the other fields of FederationBinding
+export interface FederationBindingTarget { kind: FederationTargetKind; tenant_id?: string; user_id?: string }
+// write: camelCase, like matchClaims
+export interface FederationBindingTargetInput { kind: FederationTargetKind; tenantId?: string; userId?: string }
+// FederationBinding       gains  target?: FederationBindingTarget
+// FederationBindingCreate gains  target?: FederationBindingTargetInput
+```
+
+```java
+public record FederationBindingTarget(
+        String kind,
+        @JsonProperty("tenant_id") @JsonAlias("tenantId") String tenantId,
+        @JsonProperty("user_id") @JsonAlias("userId") String userId) {
+    public static FederationBindingTarget serviceAccount(String tenantId, String userId);
+}
+// FederationBinding       gains the LAST component  FederationBindingTarget target
+// FederationBindingCreate gains the LAST component  FederationBindingTarget target;
+//   the four-argument constructor and of(issuer, matchClaims) stay and mean "no target"
+```
+
+`federationBindings.create` is unchanged otherwise. For a `service_account` target it is called with the
+organization's person as the actor (§14.10) and needs that person's fresh authenticator code: the
+`412 mfa_required` arrives as for every binding today, and `mfaChallenge()` (§3.2) reads it. `409
+binding_exists` means this organization already has an active link with these claims. It never tells the caller
+about another organization's link.
+
+### 17.2 An organization's own links: `realm.tenants.federationBindings.*`
+
+| Call | Wire |
+|---|---|
+| `list(tenantId, opts?)` | `GET /tenants/{id}/federation-bindings` |
+| `revoke(tenantId, bindingId)` | `DELETE /tenants/{id}/federation-bindings/{bid}` |
+
+| Language | Signatures |
+|---|---|
+| go | `func (c *TenantFederationBindingsClient) List(ctx ctxpkg.Context, tenantID string) *Paginated[FederationBinding]` |
+| go | `func (c *TenantFederationBindingsClient) Revoke(ctx ctxpkg.Context, tenantID, bindingID string) (*FederationBindingRevokeResult, error)` |
+| ts | `list(tenantId: string, opts?: PageOpts): Paginated<FederationBinding>` |
+| ts | `revoke(tenantId: string, bindingId: string): Promise<FederationBindingRevokeResult>` |
+| java | `public Paginated<FederationBinding> list(String tenantId)` |
+| java | `public FederationBindingRevokeResult revoke(String tenantId, String bindingId)` |
+
+Reached as go `realm.Tenants.FederationBindings`, ts `realm.tenants.federationBindings`, java
+`realm.tenants().federationBindings()`. In ts and java the class is `TenantFederationBindingsClient` too.
+
+- **An actor is required.** Both calls carry the person in `X-User-Token` (§14.10). Without one the answer is
+  `403 actor_required`.
+- **`list`** returns the pager (§7), oldest first, active and revoked links. The answer has no `total`.
+  No code is asked for.
+- **`revoke`** needs a signed-in person and a fresh code for this exact request. The first call answers
+  `412 mfa_required`; the caller verifies, takes the new token and repeats the call. An approval given for the
+  platform-level route does not fit this one. The SDK does not run that loop itself, as for
+  `federationBindings.revoke` today.
+- After a revoke the next exchange with that id is refused. Tokens already given out last until they expire.
+- **The platform-level calls change meaning, not shape.** `federationBindings.list` and its `total` leave
+  `service_account` bindings out. `federationBindings.revoke` answers `404 binding_not_found` for one.
+- There is no organization-level `create`: a link is created with `federationBindings.create` (§17.1).
+
+### 17.3 The platform setting `federation_bindings.managed_by`
+
+Who in an organization may create, list and revoke that organization's links. One value governs all three.
+
+| Value | Who |
+|---|---|
+| `owner` (default; an unset realm reads this) | the organization's owner |
+| `owner_and_admins` | also a member whose role grants `service_accounts:manage`. He may link only to a service account whose role confers no authority; otherwise `403 role_owner_only` |
+
+- **Read and written through the existing config calls** (§6.5). go and java use the generic maps:
+  `ConfigPatch{"federation_bindings": map[string]any{"managed_by": "owner_and_admins"}}` and
+  `Map.of("federation_bindings", Map.of("managed_by", "owner_and_admins"))`. ts `realm.config.update` is generic too.
+- **Typed on `@realm-id/web-admin`:** `RealmConfigPatch.federation_bindings?: { managed_by: "owner" | "owner_and_admins" }`.
+  `RealmConfigView` carries the same key as optional, because an older issuer does not send it.
+- Only the platform's OWNER, signed in as a person, may change it, in either direction. Anyone else gets
+  `403 forbidden` (`403 not_available_to_api_keys` for a key) and nothing in the PATCH is written.
+- A wrong value is `400 invalid_config_value`. `null` and `""` are wrong values, not a reset.
+- Going back to `owner` leaves every existing link working.
+- The SDK never reads the setting to decide anything. A screen learns who may manage links from the refusal
+  code (§17.6), not from the setting.
+
+### 17.4 `auth.workloadLogin`: the exchange
+
+Modelled on `serviceAccountOtpLogin` (§X.4b): ONE call, no `/auth/login`, the same split-realm path.
+
+```go
+type WorkloadLoginRequest struct {
+	SubjectToken string // the workload's identity token (OIDC JWT). Required.
+	BindingID    string // the link id. Required.
+	OnBehalfOfIP string // optional: the workload's IP, sent as X-On-Behalf-Of-IP
+}
+
+func (a *AuthClient) WorkloadLogin(ctx ctxpkg.Context, req WorkloadLoginRequest) (*MintResult, error)
+```
+
+```ts
+workloadLogin(req: {
+  subjectToken: string;
+  bindingId: string;
+  onBehalfOfIp?: string;
+}): Promise<WorkloadLoginResponse>;
+
+export type WorkloadLoginResponse = Omit<TokenResponse, "refreshToken" | "refreshExp" | "tenantId" | "role">;
+```
+
+```java
+public TokenResponse workloadLogin(WorkloadLoginRequest req)
+
+public record WorkloadLoginRequest(String subjectToken, String bindingId, String onBehalfOfIp) {
+    public static WorkloadLoginRequest of(String subjectToken, String bindingId);
+    // toString() never prints subjectToken
+}
+```
+
+**Wire.** `POST /auth/token`, or `POST /auth/token/partial` on a split realm, finished locally like every split
+mint (§14.2, §14.3). The platform token rides in `Authorization`. No `X-User-Token` is needed: there is no
+actor yet.
+
+```text
+{
+  "grant_type":         "urn:ietf:params:oauth:grant-type:token-exchange",
+  "subject_token":      "<identity token>",
+  "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+  "binding_id":         "<link id>",
+  "platform_id":        "<the handle's RealmID>"
+}
+```
+
+**Rules (MUST, all three languages).**
+
+1. **An empty or absent link id is refused BEFORE anything is sent,** the platform token's own mint included:
+   `bad_request`, HTTP status `400`, `details.server_code = "missing_binding_id"` (go `RealmError.Details`, ts
+   `details`, java `getDetails()`). Only the SDK raises this code. The issuer never does: without an id it
+   searches, and on a platform's realm answers a plain `401 unauthorized` that names no cause.
+2. **An empty or absent subject token is refused the same way,** with `missing_subject_token`, the code the issuer
+   gives it. The link id is checked first.
+3. **`platform_id` is always sent,** set to the handle's realm, as the platform-token manager does (§4.0.1).
+4. **No organization is sent, and there is no parameter for one.** The organization comes from the link.
+5. **Sent exactly once.** Both routes are on the never-resent list (§4.0 rule 4b). The §4.0.1 replay retry does
+   NOT apply: it re-fetches the token from a credential source, and here the caller holds the token.
+   `409 assertion_replayed` reaches the caller.
+6. **The identity token and the minted token are never logged,** and never appear in an error.
+7. **A failure to get the platform token is told apart from a refused identity token.** When the handle's own
+   platform-token mint fails with `unauthorized` and no `details.server_code`, the SDK sets
+   `details.server_code = "platform_token_unavailable"` on that error. Only the SDK raises this code. Example: a
+   platform whose own backend signs in without a key (§4.0.1), and whose binding was revoked. The issuer refuses
+   that mint with the same bare `unauthorized` it gives a bad identity token of a customer.
+
+**The answer.** `access_token`, `expires_in` and `subject_type`. There is no refresh token (ADR-089): the workload
+fetches a new identity token and exchanges again. `tenant_id` and `role` are absent for a `service` subject, so
+`MintResult.TenantID` / `Role` are empty and java's are null; the ts type leaves them out. Read the
+organization from the `tenant_id` claim of the token.
+
+**`subject_type`.** `service` for a link. The method also accepts the id of the platform's own bindings, because
+the issuer does: a `platform` binding answers `subject_type: "platform"`, and on a split realm `400
+platform_grant_not_partial`. A backend that hands the result to a caller MUST refuse anything but `service`.
+
+**What to do with each refusal.** Read `details.server_code` BEFORE `code`. An unregistered code lands on the
+generic code of its HTTP status (§3.3), so `code = unauthorized` alone does not say whose token was refused. In the
+table, † marks a code that arrives that way: `code` is `unauthorized` for a `401`, `conflict` for a `409`,
+`server_error` for a `503`, and the name shown is in `details.server_code`. The others arrive on `code`.
+
+| Answer | Identity token used up? | Meaning for the caller |
+|---|---|---|
+| `401 binding_refused` | yes | The link cannot be used. One answer for every reason (§17.6). |
+| `401 unauthorized` with no `details.server_code` | possibly | The identity token itself is refused: unknown issuer, signature, expiry, audience, age. |
+| `401 binding_requires_repository_ids` † | yes | A GitHub link pins the repository name only. Create a link with the numeric ids. |
+| `409 assertion_replayed` | it already was | Fetch a new identity token, at least one second later. |
+| `401 invalid_bearer` †, `platform_bearer_required` †, `bff_bearer_invalid_tenant` †; `403 user_suspended`, `tenant_disabled` | no | The PLATFORM's own token, account or organization. Not the workload's fault; do not tell it to sign in again. |
+| `unauthorized` with any other `details.server_code`, such as `invalid_credentials` or `platform_token_unavailable` (rule 7) | no | The platform could not get its own token, for example because its API key was revoked. Same as the row above. |
+| `409 split_signing_required` †, `realm_not_split` † | yes | The handle's `split` option does not match the realm. |
+| `410 realm_suspended` | yes | The platform is suspended. |
+| `503 store_unavailable` † | possibly | RealmID could not read its data. Retry with a new identity token. |
+
+### 17.5 Giving a linked service account a powerful role
+
+A link uses the account's CURRENT role, so a new role reaches every linked workload. When the target of
+`tenants.updateUserRole` (§6.3) is a service account with active links, and the new role confers authority (any
+permission whose action is not `read`), the issuer answers `409 service_account_has_links`, writes nothing, and
+puts the number in `active_links` (`details.active_links`, §3.2). Repeating the call with the confirmation sends
+`?confirm_links=true` and writes the role. The links stay.
+
+| Language | Signature |
+|---|---|
+| go | `func (c *TenantsClient) UpdateUserRoleWithOptions(ctx ctxpkg.Context, tenantID, userID, role string, opts UpdateUserRoleOptions) (*UpdateUserRoleResult, error)` with `UpdateUserRoleOptions{ConfirmLinks bool}` |
+| ts | `updateUserRole(tenantId: string, userId: string, role: string, opts?: { confirmLinks?: boolean }): Promise<UpdateUserRoleResult>` |
+| java | `public UpdateUserRoleResult updateUserRole(String tenantId, String userId, String role, boolean confirmLinks)` |
+
+The existing calls stay and never confirm. `false` or absent sends no query. The SDK never confirms by itself:
+a person must see the number first. A count the issuer could not take is `503 store_unavailable`, confirmed or not.
+
+### 17.6 Codes
+
+Four codes are new to the wire. All four are REGISTERED in go, ts and java in the release that carries this
+section, so each lands on `code` and never in `details.server_code`. No existing branch breaks.
+
+| Code | HTTP | go | java | Raised by | Meaning / remedy |
+|---|---|---|---|---|---|
+| `binding_refused` | 401 | `ErrCodeBindingRefused` | `BINDING_REFUSED` | `auth.workloadLogin` | One answer when the id is unknown or badly formed, the link is revoked or on another platform, the identity token does not match it, or the account or its organization is gone or suspended. It never says which. Check them in that order. |
+| `binding_owner_only` | 403 | `ErrCodeBindingOwnerOnly` | `BINDING_OWNER_ONLY` | `federationBindings.create` (service account), `tenants.federationBindings.*` | On this platform only the organization's owner may manage its links. |
+| `binding_managers_only` | 403 | `ErrCodeBindingManagersOnly` | `BINDING_MANAGERS_ONLY` | same | Only the owner, or a member whose role grants `service_accounts:manage`. |
+| `service_account_has_links` | 409 | `ErrCodeServiceAccountHasLinks` | `SERVICE_ACCOUNT_HAS_LINKS` | `tenants.updateUserRole` | §17.5. |
+
+Codes these calls also answer keep their present place. `role_owner_only`, `binding_exists`, `binding_not_found`,
+`tenant_not_found`, `invalid_target`, `not_available_to_api_keys` and `store_unavailable` stay unregistered and
+arrive in `details.server_code` (§3.3). `service_account_not_found` and `assertion_replayed` are registered already.
+`404 tenant_not_found` on §17.2 is one answer for "no such organization" and "the person belongs to another one".
+
+### 17.7 Tests each SDK MUST carry (red first), and cite as
+
+| Name | Proves |
+|---|---|
+| `SPEC17_1_target` | create sends `target` in wire spelling, and no `target` key when none was given; a listed row decodes it and re-encodes it |
+| `SPEC17_2_org_links` | both paths; the list returns a pager and reads `has_more`; the actor rides in `X-User-Token`; a `412` keeps its challenge |
+| `SPEC17_4_missing_link_id` | empty id: `bad_request` + `missing_binding_id`, and the fake server saw ZERO requests, the platform mint included |
+| `SPEC17_4_exchange` | the exact body above, sent to `/auth/token`; no `tenant_id`; no `X-User-Token` added by the method |
+| `SPEC17_4_split` | a split handle calls `/auth/token/partial` and returns a finished token that verifies |
+| `SPEC17_4_once` | `401 invalid_bearer`, a code-less `401`, `401 binding_refused` and `409 assertion_replayed` each reach the server once and reach the caller unchanged |
+| `SPEC17_4_whose_fault` | `invalid_bearer`, `platform_bearer_required`, `bff_bearer_invalid_tenant`, `binding_requires_repository_ids` and a platform key refused as `invalid_credentials` each arrive as `unauthorized` with that name in `details.server_code`; a bare `unauthorized` from the platform-token mint gets `platform_token_unavailable`; a bare `unauthorized` from the exchange has no `server_code` |
+| `SPEC17_5_confirm_links` | `409` carries `active_links`; the query is sent only when confirmed |
+| `SPEC17_6_codes` | the four codes land on `code` (with `scripts/taxonomy-parity.py`) |
+
+The fake server copies the issuer's shape: `/auth/token` and `/auth/token/partial` answer bare, not inside `data`.
+
+### 17.8 OPEN: not yet decided
+
+**Which audience the workload asks its cloud for (issuer ADR-057 C10, OPEN 3).** Not decided. It does not change
+any signature above: the method passes the identity token on and never reads its `aud`, and
+`FederationBinding.audience` already exists. It does decide what a workload must be configured with, so no SDK
+helper, example or default may state a value for a link until it is answered. The constant
+`https://api.realmid.dev` stays the default for the platform's OWN credential (§4.0.1) only.
+
+
+## 18. An organization names its directory (ADDED 2026-12-24, NOT BUILT in the issuer, UNRELEASED)
+
+**No server has these routes yet.** A call today answers `404`. This section is the whole definition of what the
+SDKs send and read; once the issuer's OpenAPI document carries the routes, it wins where the two disagree.
+
+**What it is for.** An organization says that only accounts of its own Microsoft or Google directory open it. Its
+own people (an address in one of its domains) must then sign in that way; everybody else is unaffected. It can name
+exceptions. The platform can turn the rule off, never on.
+
+### 18.1 Calls: `realm.tenants.signIn.*`
+
+go `realm.Tenants.SignIn`, ts `realm.tenants.signIn`, java `realm.tenants().signIn()`; the class is
+`TenantSignInClient`. web-admin inherits it as `admin.tenants.signIn`. Every call acts as a person
+(`withUserToken`, §14.10).
+
+| Go | ts and java | Wire |
+|---|---|---|
+| `Directories(ctx, tenantID)` | `directories(tenantId)` | `GET /tenants/{id}/sign-in/directories` |
+| `AddDirectory(ctx, tenantID, SignInDirectoryRequest{Provider, DirectoryID, IncludeDomains})` | `addDirectory(tenantId, {provider, directoryId, includeDomains?})`; java `addDirectory(tenantId, provider, directoryId[, includeDomains])` | `POST`, body `{provider, directory_id, include_domains?}`; an empty list is left out |
+| `IncludeDomain(ctx, tenantID, directoryID, domain)` | `includeDomain(tenantId, directoryId, domain)` | `POST .../directories/{did}/domains`, body `{domain}` |
+| `RemoveDirectory(ctx, tenantID, directoryID)` | `removeDirectory(tenantId, directoryId)` | `DELETE .../directories/{did}`; the argument is the item's `id` |
+| `Exceptions(ctx, tenantID)` (pager) | `exceptions(tenantId)`; ts also takes `opts?` | `GET .../sign-in/exceptions` |
+| `AddException(ctx, tenantID, userID)` | `addException(tenantId, userId)` | `POST`, body `{user_id}` |
+| `RemoveException(ctx, tenantID, userID)` | `removeException(tenantId, userId)` | `DELETE .../exceptions/{uid}` |
+| `MembersToClear(ctx, tenantID)` (pager) | `membersToClear(tenantId)`; ts also takes `opts?` | `GET .../sign-in/directory-members?show=to_clear` |
+| `MembersWithOtherWays(ctx, tenantID)` (pager) | `membersWithOtherWays(tenantId)`; ts also takes `opts?` | `...?show=other_ways` |
+| `Member(ctx, tenantID, userID)` (nil when no item) | `member(tenantId, userId)` (undefined / empty) | `...?user_id=` |
+| `ClearOwnerLink(ctx, tenantID)` | `clearOwnerLink(tenantId)` | `POST .../sign-in/owner-link/clear`, no body |
+
+- The directory calls, `includeDomain` among them, answer the **state object** below. Rows stay as the wire names them (snake_case in ts).
+
+| Field | Present | Meaning |
+|---|---|---|
+| `items` | always | the active directory, at most one. Empty: the rule is off. An answer without it is an error |
+| `items[].id`, `provider`, `added_at` | always | `provider` is `microsoft` or `google` |
+| `items[].directory_id` | always | **the value the rule compares**: Microsoft's directory ID, or Google's `hd` |
+| `items[].domain` | always | the domain of the address it was named with. For Google it can differ from `directory_id`: show `directory_id` |
+| `items[].added_by` (`id`, `name?`) | organization's side | who turned it on |
+| `yours` (`provider?`, `directory_id?`, `domain?`, `can_add`, `reason?`) | organization's side | the caller's own session; `can_add`: whether adding would be accepted now, before the fresh code; `reason` only when it is false |
+| `accepted_domains` | always | further domains whose Google accounts are accepted beside `directory_id`; empty for Microsoft and while off |
+| `members` | organization's side | active people, each in exactly one of the six counts below; while off, counted for the caller's own directory |
+| `domains` (`domain`, `checked`, `included?`, `people_only_here`, `waiting?`) | organization's side | the organization's domains; `checked`: proven or approved; `people_only_here`: people whose only address is there |
+| `last_removed` (`at`, `side`) | off, and on before | `side` is `organization` or `platform` |
+
+| Count in `members` | Who |
+|---|---|
+| `exceptions` | has an exception |
+| `no_address` | has no address |
+| `outside_address` | has addresses, none in a covered domain |
+| `ready` | own person with a linked account of the directory |
+| `other_account` | own person whose linked accounts are all of another directory |
+| `not_known` | every other own person |
+- `-1` in any count means "could not count" and is handed on unchanged: never read it as none.
+- While the rule is on each entry of `domains` carries `included` (absent while off, which is not `false`), and
+  a checked domain that is not included carries `waiting`: `{people, ready, with_password, to_clear,
+  locks_you_out?}`. Its four counts are `-1` when one could not be made: never read that as none.
+  `locks_you_out` is sent only when true.
+- A member listed by `membersWithOtherWays` has `why` `outside_address`, `not_included`, `unchecked_domain`,
+  `no_address` or `exception`; `domain` comes with `not_included` and `unchecked_domain`.
+- `members`, `domains`, `yours` and `items[].added_by` are absent for the platform's side: absent, not zero.
+- `owner_notified` is present only as `false`, when the platform turned the rule off and the owner got no email.
+- An exception's `other_ways` is `null` when it could not be read, and empty when there is no other way in.
+- `reason` on `yours` and on `directory_not_available` is text whose set may grow: `not_open_yet`,
+  `not_company_sign_in`, `private_account`, `sign_in_again`, `domain_not_held`, `domain_not_checked` (and
+  `already_named` on `yours`). Treat an unknown value as "not available".
+- **Every success answer is bare JSON, never inside `data`.** The SDKs do not unwrap one.
+- `clearOwnerLink` is the platform's way back when the organization's directory itself is new:
+  after the platform turned the rule off, it clears the owner's old link. It names nobody. It answers
+  `{status: "cleared", provider}` or `{status: "nothing_to_clear"}`, with `owner_notified` only as `false`.
+  The organization's side gets `403 forbidden`.
+- **Marks.** Adding and removing a directory or an exception, `includeDomain` and `clearOwnerLink` need a signed-in person and a fresh second factor:
+  the first call answers `412 mfa_required`; verify, take the new token, send the same request again
+  (§3.2). The SDK does not run that loop. A personal API key is refused.
+- Clearing an old provider link is the existing `tenants.users.delinkContact` (§16.1).
+
+### 18.2 The refusal
+
+`403 directory_sign_in_required`, with `tenant_id`, `provider` and `domain`, is a typed error: go sentinel
+`ErrDirectorySignInRequired` and `AsDirectorySignInRequired(err)`, ts `DirectorySignInRequiredError`, java
+`DirectorySignInRequiredException`. In `@realm-id/web` it keeps its code on `RealmError.code` with the three
+fields in `details`. **The session is not ended and the call is not retried:** take the organization off the
+session and offer the others.
+
+- **At sign-in**, when the person's only (or the pinned) organization refuses the token, the sign-in call itself
+  throws the refusal and carries the session: go `errors.As(err, &lme)` (`*LoginMintError`) beside
+  `errors.Is(err, ErrDirectorySignInRequired)`, ts `error.session`, java `e.session()`.
+- **Through an SDK middleware** such a sign-in answers `403` with no refresh token and no `not_opened`: the
+  browser is not signed in. After a second factor on a request that carried an earlier refresh token, the
+  middlewares do hand the rotated token back beside the refusal, so that the spent one is not presented again.
+- **No token is printed:** a log line or a serialisation of the typed error, or of the error that carries the
+  session, shows no access or refresh token.
+- **Where the fields stand:** an SDK middleware puts `tenant_id`, `provider` and `domain` beside `error`; a
+  backend of your own may put them inside it. `@realm-id/web` reads both.
+- **A backend on an older SDK** sends `error.code: "forbidden"` with `server_code: "directory_sign_in_required"`;
+  `@realm-id/web` reads that as this refusal, only on a `403`.
+
+Codes registered in go, ts and java: `directory_sign_in_required`, `directory_not_available` (409, `reason`),
+`directory_changed` (409), `directory_already_named` (409), `admin_organization` (403),
+`directory_not_found` (404), `directory_address_restricted` (403), `owner_link_not_clearable` (409, `reason`:
+`rule_is_on`, `not_turned_off_by_platform` or `changed`), `domain_not_includable` (409, `domain` and `reason`:
+`rule_is_off`, `domain_not_held` or `domain_not_checked`), `domain_required` (400).
+
+### 18.3 Marks on the sign-in and `me` answers
+
+- A tenant entry the session cannot open carries `directory_sign_in_required: true` and
+  `directory: {provider, domain}` (go `DirectorySignInRequired`, `Directory`; ts `directorySignInRequired`,
+  `directory`; java `directorySignInRequired()`, `directory()`). Absent means it is not refused for this reason.
+- The sign-in answer may carry `not_opened`: `{tenant_id, display_name, code, provider?, domain?}` (go
+  `Session.NotOpened`, ts `notOpened`, java `notOpened()`). `code` is `directory_sign_in_required` or
+  `contact_admin_required`, the latter without `provider` and `domain`. Absent means nothing was refused this way.
+- The SDK middlewares pass both on to the browser.
+- `@realm-id/web` never makes a marked organization the current one, whatever its place in the list or the
+  stated default. When every one is marked, the person is signed in with `currentTenantId: null`, also after a
+  reload, and the marks say why. Once an organization is open again the same session goes on. A switch endpoint
+  is not asked for a marked organization until `GET /me` is read again (`restore()`), and another tab's switch to
+  one is not followed.
+- A `200` answer of `GET /me` is "signed in" only when its user object has a value in `id`, `email` or
+  `displayName`.
+- **What a BFF sends the browser**, one spelling, snake_case: `directory_sign_in_required` and
+  `directory` on each entry of `tenants[]` and `memberships[]`, and `not_opened[]` with `tenant_id`, at the top
+  level. `@realm-id/web` and `web-bff-realmid` read only that spelling; a field is absent when it does not apply.
+
+### 18.4 Tests each SDK MUST carry (red first)
+
+SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the owner-link call, including a domain), SPEC18_refusal (typed, three fields,
+also after a replayed refresh outcome), SPEC18_marks (marks and `not_opened` decoded and relayed).

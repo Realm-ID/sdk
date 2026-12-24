@@ -18,6 +18,7 @@ import type { TokenRequest, TokenResponse } from "./auth.js";
 import { RealmError, RefreshSupersededError, RefreshHandedOverError } from "./errors.js";
 import type { Logger } from "./logger.js";
 import { typedPasskeyError } from "./passkey-errors.js";
+import { DirectorySignInRequiredError } from "./sign-in-directory.js";
 import { scopeWireValue } from "./scope.js";
 import { lockKey, outKey, type SessionStateStore } from "./session-store.js";
 
@@ -130,7 +131,9 @@ function errorOfOutcome(o: RefreshOutcome): RealmError {
   };
   // A stored outcome is a replay of the issuer's answer: re-derive the typed passkey error (SPEC §3.1)
   // from the code, or `instanceof` fails for a loser of the refresh race.
-  const e = typedPasskeyError(code, eo) ?? new RealmError({ code, ...eo });
+  const e = code === "directory_sign_in_required"
+    ? new DirectorySignInRequiredError(eo)
+    : typedPasskeyError(code, eo) ?? new RealmError({ code, ...eo });
   return o.refreshToken ? new RefreshHandedOverError(e, o.refreshToken) : e;
 }
 
@@ -217,7 +220,8 @@ export async function boundedOutcome(
 export function rotatedRefreshToken(out: { refreshToken?: string } | undefined, err?: unknown): string {
   if (err === undefined) return out?.refreshToken ?? "";
   const s = (err as { name?: string; session?: { refreshToken?: unknown } } | null);
-  if (s?.name === "LoginMintError" && typeof s.session?.refreshToken === "string") return s.session.refreshToken;
+  const carries = s?.name === "LoginMintError" || s?.name === "DirectorySignInRequiredError";
+  if (carries && typeof s.session?.refreshToken === "string") return s.session.refreshToken;
   return "";
 }
 

@@ -48,6 +48,21 @@ realm.tenants().list().stream().forEach(t -> System.out.println(t.id()));
 realm.tenants().users().list("tenant-id").stream().forEach(u -> System.out.println(u.email()));
 ```
 
+## Customer workload sign-in (unreleased, 0.68.0)
+
+A platform's customer links its own cloud workload to a service account in its own organization. The workload hands its identity token and its link id to the platform's backend, which exchanges them for a short-lived token of that account. Nobody stores a key. Contract: SPEC §17.
+
+```java
+TokenResponse out = realm.auth().workloadLogin(WorkloadLoginRequest.of(identityToken, linkId));
+// Hand the token to the customer only when out.subjectType() is "service". There is no refresh token.
+
+Realm asOwner = realm.withUserToken(ownerJwt);
+asOwner.tenants().federationBindings().list(tenantId);
+asOwner.tenants().federationBindings().revoke(tenantId, linkId); // first answers 412 mfa_required
+```
+
+A link is created with `realm.federationBindings().create` and a `FederationBindingTarget.serviceAccount(tenantId, userId)`. On a refusal read `getDetails().get("server_code")` before `getCode()` (SPEC §17.4).
+
 ## Servlet middleware
 
 ```java

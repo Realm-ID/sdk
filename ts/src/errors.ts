@@ -302,6 +302,17 @@ export type ErrorCode =
   | "last_mfa_factor"
   | "passkey_origins_unset"
   | "passkey_not_offered"
+  // An organization names its directory (SPEC §18). Only the first is typed.
+  | "directory_sign_in_required"
+  | "directory_not_available"
+  | "directory_changed"
+  | "directory_already_named"
+  | "admin_organization"
+  | "directory_not_found"
+  | "directory_address_restricted"
+  | "owner_link_not_clearable"
+  | "domain_not_includable"
+  | "domain_required"
   // BFF-only (SPEC §3.1 amendment 2026-12-03): 400 on the passkey enrol-options route; the issuer never sends it.
   | "tenant_mismatch"
   // SPEC §16.1 delink / contact-change reason
@@ -309,6 +320,13 @@ export type ErrorCode =
   | "invalid_reason"
   | "delink_method_required"
   | "delink_method_not_linkable"
+  // Customer workload links (SPEC §17.6; ADR-057 § Amendment 2026-12-23). `binding_refused` (401)
+  // is one answer for every reason a link cannot be used and never says which.
+  // No released server has workload links yet.
+  | "binding_refused"
+  | "binding_owner_only"
+  | "binding_managers_only"
+  | "service_account_has_links"
   // management / generic
   | "unauthorized"
   | "forbidden"
@@ -622,6 +640,10 @@ const KNOWN_CODES = new Set<ErrorCode>([
   "passkey_sign_in_disabled", "passkey_wrong_org", "last_mfa_factor",
   "passkey_origins_unset", "passkey_not_offered", "tenant_mismatch",
   "reason_required", "invalid_reason", "delink_method_required", "delink_method_not_linkable",
+  "binding_refused", "binding_owner_only", "binding_managers_only", "service_account_has_links",
+  "directory_sign_in_required", "directory_not_available", "directory_changed", "directory_already_named",
+  "admin_organization", "directory_not_found", "directory_address_restricted",
+  "owner_link_not_clearable", "domain_not_includable", "domain_required",
 ]);
 
 export function isKnownCode(s: string | undefined): s is ErrorCode {

@@ -184,6 +184,54 @@ class V064DirectLockTest {
         assertTrue(bodies.isEmpty());
     }
 
+    @Test
+    void SPEC18_refusal_aRefusedMintAfterMfaStillHandsTheRotatedRefreshTokenToASecondTab() {
+        List<String> presented = new ArrayList<>();
+        fs.onJson("POST /auth/mfa/verify", (body, rec) -> FakeServer.Reply.json(200, Map.of(
+                "refresh_token", "ROTATED", "expires_in", 900, "user", Map.of("id", "u1"),
+                "tenants", List.of(Map.of("tenant_id", "t1", "role", "member")))));
+        fs.onJson("POST /auth/mfa/recovery", (body, rec) -> FakeServer.Reply.json(200, Map.of(
+                "refresh_token", "ROTATED", "expires_in", 900, "user", Map.of("id", "u1"),
+                "tenants", List.of(Map.of("tenant_id", "t1", "role", "member")))));
+        fs.onJson("POST /auth/token", (body, rec) -> {
+            presented.add(String.valueOf(body.get("refresh_token")));
+            return FakeServer.Reply.json(403, Map.of("error", Map.of("code", "directory_sign_in_required",
+                    "message", "m", "tenant_id", "t1", "provider", "microsoft", "domain", "globex.example")));
+        });
+        Realm r = realm();
+        for (String[] path : new String[][] {{"verify", "R1"}, {"recover", "R2"}}) {
+            presented.clear();
+            var refused = assertThrows(dev.realmid.sdk.DirectorySignInRequiredException.class, () -> {
+                if (path[0].equals("verify")) r.auth().mfaVerify(new MFAVerifyRequest("chal", "1", "totp", null, path[1]));
+                else r.auth().redeemRecoveryCode(new RedeemRecoveryCodeRequest("chal", "c", null, path[1]));
+            });
+            assertEquals("ROTATED", refused.session().refreshToken());
+            assertTrue(calls.stream().anyMatch(c -> c.startsWith("put " + SessionKeys.outcomeKey(path[1]))
+                    && c.contains("\"refresh_token\":\"ROTATED\"")), path[0] + " stored no outcome: " + calls);
+            // The second tab still holds the spent token.
+            // It adopts the rotation, so its refusal comes as a hand-over, carrying the live token.
+            assertThrows(RefreshHandedOverException.class,
+                    () -> r.auth().token(new TokenRequest(path[1], "t1", null, null)));
+            assertFalse(presented.contains(path[1]), "the spent token reached the issuer: " + presented);
+            assertEquals("ROTATED", presented.get(presented.size() - 1), presented.toString());
+        }
+    }
+
+    @Test
+    void SPEC18_refusal_theTypedErrorNeverPrintsOrSerialisesAToken() throws Exception {
+        var session = FakeServer.M.readValue("{\"access_token\":\"ACCESS-SECRET\",\"refresh_token\":\"REFRESH-SECRET\"}", Session.class);
+        var e = new dev.realmid.sdk.DirectorySignInRequiredException("m", 403, Map.of("tenant_id", "t1"), session);
+        var trace = new java.io.StringWriter();
+        e.printStackTrace(new java.io.PrintWriter(trace));
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.ObjectOutputStream(bytes)) { out.writeObject(e); }
+        for (String printed : List.of(e.toString(), String.valueOf(e.getMessage()), String.valueOf(e.getCause()),
+                trace.toString(),
+                bytes.toString(java.nio.charset.StandardCharsets.ISO_8859_1))) {
+            assertFalse(printed.contains("SECRET"), printed);
+        }
+    }
+
     // ---- 4.2 token() under the lock (go 0.64.2) ----
 
     private void issuer(String rotatedTo) {

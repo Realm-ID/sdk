@@ -60,6 +60,7 @@ export type {
   TenantChoice,
   TokenRequest,
   TokenResponse,
+  WorkloadLoginResponse,
   MfaVerifyRequest,
   MfaChallengeMintRequest,
   MfaChallengeMintResponse,
@@ -222,11 +223,32 @@ export type {
   IdentityProvidersOptions,
 } from "./identity-providers.js";
 
-export { FederationBindingsClient } from "./federation-bindings.js";
+export { TenantSignInClient, DirectorySignInRequiredError } from "./sign-in-directory.js";
+export type {
+  SignInActor,
+  SignInDirectory,
+  SignInOwnDirectory,
+  SignInMemberCounts,
+  SignInDomainCount,
+  SignInDomainWaiting,
+  SignInDirectories,
+  SignInDirectoryRequest,
+  SignInException,
+  SignInMemberToClear,
+  SignInMemberOtherWay,
+  SignInMemberStanding,
+  SignInOwnerLinkCleared,
+  TenantDirectory,
+  NotOpenedTenant,
+} from "./sign-in-directory.js";
+export { FederationBindingsClient, TenantFederationBindingsClient } from "./federation-bindings.js";
 export type {
   FederationBinding,
   FederationBindingCreate,
   FederationBindingRevokeResult,
+  FederationBindingTarget,
+  FederationBindingTargetInput,
+  FederationTargetKind,
 } from "./federation-bindings.js";
 
 export type { Paginated, Page, PageOpts } from "./pagination.js";

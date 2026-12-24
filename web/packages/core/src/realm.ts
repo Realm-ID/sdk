@@ -25,6 +25,7 @@ import {
   type PendingOidc,
 } from "./oidc.js";
 import { signInWithFirebase } from "./firebase-driver.js";
+import { directoryFields, openTenant, readDirectoryMark, readDirectoryMarks } from "./directory-marks.js";
 import { TokenManager, readOrgSessionMode } from "./token-manager.js";
 import { createTabBus, type TabBus } from "./multi-tab.js";
 import { resolveExpiresIn } from "./util.js";
@@ -87,6 +88,9 @@ export class Realm {
   private stepUpFetch?: StepUpFetch;
   // The issuer's `passkey_reenrol_suggested`, last seen on a login / MFA answer. undefined = not said.
   private reenrolFlag: boolean | undefined;
+  /** The session bearer while every organization is refused, so there is no tenant to file it under. */
+  private unboundBearer?: string;
+  private unboundExpiresAtMs?: number;
   private restorePromise: Promise<void> | null = null;
   private storage: StorageAdapter;
   private tokenless: boolean;
@@ -182,19 +186,34 @@ export class Realm {
   /** Install the session a step-up verify minted. */
   private adoptVerified(v: StepUpVerifyResponse): void {
     // MFA proof is per (session, tenant) (ADR-059): keep the tenant already acting.
-    const tenantId = this.tokens.getCurrentTenant() ?? v.tenants?.[0]?.id;
-    if (!tenantId || !v.user) throw new RealmError("mfa_failed", "step-up verify returned no session context");
     const tenants: TenantRef[] | undefined = v.tenants?.map((x) => ({
       id: x.id,
       role: x.role ?? "",
       displayName: x.display_name,
+      ...directoryFields(x as unknown as Record<string, unknown>),
     }));
+    const tenantId = openTenant(tenants ?? [], this.tokens.getCurrentTenant());
+    if (!v.user || (!tenantId && !tenants?.length)) throw new RealmError("mfa_failed", "step-up verify returned no session context");
+    const user = { id: v.user.id, email: v.user.email, displayName: v.user.display_name };
+    if (!tenantId) {
+      // Every organization refused: the code was right, and none is current.
+      const expiresIn = resolveExpiresIn(typeof v.expires_in === "number" ? v.expires_in : undefined, v.expires_at);
+      this.tokens.clear();
+      this.unboundBearer = v.session_token!;
+      this.unboundExpiresAtMs = expiresIn === undefined ? undefined : Date.now() + expiresIn * 1000;
+      this.setState({ status: "authenticated", user, tenants: tenants!, currentTenantId: null });
+      // As at sign-in: without an expiry nothing is written, and the older session must not stay.
+      this.storage.clear();
+      this.persistSession();
+      this.events.emit({ type: "ready", user, tenants: tenants!, currentTenantId: null });
+      return;
+    }
     this.adopt({
       accessToken: v.session_token!,
       expiresIn: typeof v.expires_in === "number" ? v.expires_in : undefined,
       expiresAt: v.expires_at,
       tenantId,
-      user: { id: v.user.id, email: v.user.email, displayName: v.user.display_name },
+      user,
       tenants: tenants && tenants.length > 0 ? tenants : this.state.tenants,
     });
   }
@@ -222,12 +241,22 @@ export class Realm {
   }
 
   private adoptStored(s: StoredSession): void {
-    if (!s.user || !s.tenantId) return;
+    if (!s.user) return;
+    const tenants = s.tenants ?? [];
+    const tenantId = s.tenantId ? openTenant(tenants, s.tenantId) : null;
+    if (!tenantId) {
+      if (tenants.length === 0 || !tenants.every((t) => t.directorySignInRequired)) return;
+      // Every organization refused (SPEC §18.3): signed in, none current.
+      this.unboundBearer = s.accessToken;
+      this.unboundExpiresAtMs = s.expiresAt * 1000;
+      this.setState({ status: "authenticated", user: s.user, tenants, currentTenantId: null });
+      return;
+    }
     try {
       this.adopt({
         accessToken: s.accessToken,
         expiresAt: s.expiresAt,
-        tenantId: s.tenantId,
+        tenantId,
         user: s.user,
         tenants: s.tenants,
       });
@@ -238,15 +267,18 @@ export class Realm {
 
   private persistSession(): void {
     const tid = this.tokens.getCurrentTenant();
-    if (!tid || this.state.status !== "authenticated" || !this.state.user) return;
-    const accessToken = this.tokens.peek(tid) ?? "";
-    const expiresAtMs = this.tokens.peekExpiresAt(tid);
+    if (this.state.status !== "authenticated" || !this.state.user) return;
+    // With every organization refused the session is stored with no current one (SPEC §18.3).
+    const { tenants } = this.state;
+    if (!tid && !(tenants.length > 0 && tenants.every((t) => t.directorySignInRequired))) return;
+    const accessToken = (tid ? this.tokens.peek(tid) : this.unboundBearer) ?? "";
+    const expiresAtMs = tid ? this.tokens.peekExpiresAt(tid) : this.unboundExpiresAtMs;
     if (expiresAtMs === undefined) return;
     const expiresAt = Math.floor(expiresAtMs / 1000);
     this.storage.write({
       accessToken,
       expiresAt,
-      tenantId: tid,
+      ...(tid ? { tenantId: tid } : {}),
       user: this.state.user,
       tenants: this.state.tenants,
     });
@@ -432,13 +464,15 @@ export class Realm {
         // /me that always 401'd, dropping the just-adopted session to anonymous
         // and racing the app's own authed /me → the reload sign-out
         // (RCA 2026-07-01). undefined when there's no session (initial probe).
-        accessToken: this.tokens.peek() ?? undefined,
+        accessToken: this.tokens.peek() ?? this.unboundBearer,
         gates: this.gates,
       });
       const adapted = this.adapters.me
         ? this.adapters.me(res.body, { status: res.status, headers: res.headers })
         : (res.body as MeResponse);
-      this.applyMe(adapted);
+      // A 200 that names no user (an HTML page, `{}`, an error body) is not a session.
+      if (!namesUser(adapted?.user)) throw new Error("GET /me answered without a user");
+      this.applyMe({ ...adapted, tenants: (adapted.tenants ?? []).map(readDirectoryMark) });
     } catch (err) {
       if (err instanceof RealmError) {
         // ADR-107 D11: `token_stale` is a 401 that must NOT tear the session
@@ -582,7 +616,7 @@ export class Realm {
       await this.transport.request("POST", this.transport.endpoints.logout, {
         body: opts?.all ? { all: true } : {},
         // BFF-SPEC v0.63.0: the BFF's fallback for an issuer older than Issuer A.
-        accessToken: this.tokens.peek() || undefined,
+        accessToken: this.tokens.peek() || this.unboundBearer,
         gates: this.gates,
       });
     } catch (err) {
@@ -601,6 +635,8 @@ export class Realm {
     }
 
     if (this.switchEndpoint) {
+      const marked = this.state.tenants.find((t) => t.id === tenantId && t.directorySignInRequired);
+      if (marked) throw directoryRefusal(marked);
       const wireBody = this.requestAdapters.switchTenant
         ? this.requestAdapters.switchTenant({ tenantId })
         : { tenantId };
@@ -609,7 +645,7 @@ export class Realm {
         // Authenticated call: attach the current bearer so a BFF that re-pins
         // server-side can load the session. Without this the request is
         // anonymous and the BFF rejects it (missing session bearer).
-        accessToken: this.tokens.peek() ?? undefined,
+        accessToken: this.tokens.peek() ?? this.unboundBearer,
         gates: this.gates,
       });
       const adapted = this.adapters.token
@@ -636,6 +672,10 @@ export class Realm {
         gates: this.gates,
       });
       const body = this.adaptLogin(res.body, res.status, res.headers);
+      const refused = body.tenants?.find((t) => t.id === tenantId && t.directorySignInRequired);
+      if (refused) {
+        throw directoryRefusal(refused);
+      }
       // We expect tokens this time; treat as authenticated.
       this.handleLoginResponse(body);
     }
@@ -1019,9 +1059,9 @@ export class Realm {
     const mode = readOrgSessionMode(raw);
     if (mode) this.tokens.setOrgSessionMode(mode);
     if (this.adapters.login) {
-      return this.adapters.login(raw, { status, headers, currentAccessToken: this.tokens.peek() ?? undefined });
+      return readDirectoryMarks(this.adapters.login(raw, { status, headers, currentAccessToken: this.tokens.peek() ?? undefined }));
     }
-    return raw as LoginResponse;
+    return readDirectoryMarks(raw as LoginResponse);
   }
 
   private handleLoginResponse(body: LoginResponse): LoginResponse {
@@ -1046,8 +1086,16 @@ export class Realm {
       throw new RealmError("server_error", "login response missing user", 0, body);
     }
     const tenants = body.tenants ?? [];
-    const tid = body.defaultTenantId ?? tenants[0]?.id ?? null;
+    const tid = openTenant(tenants, body.defaultTenantId);
+    // Every organization refused: none is current. The bearer is kept, for logout and /me.
+    const noneOpen = !tid && tenants.length > 0;
     const expiresIn = resolveExpiresIn(body.expiresIn, body.expiresAt);
+    this.unboundBearer = noneOpen ? (body.accessToken ?? "") : undefined;
+    this.unboundExpiresAtMs = noneOpen && expiresIn !== undefined ? Date.now() + expiresIn * 1000 : undefined;
+    if (noneOpen) {
+      this.tokens.setCurrentTenant(null);
+      this.storage.clear();
+    }
     if (tid && body.accessToken !== undefined && expiresIn !== undefined) {
       this.tokens.set(tid, body.accessToken, expiresIn);
       this.tokens.setCurrentTenant(tid);
@@ -1072,8 +1120,13 @@ export class Realm {
   }
 
   private applyMe(body: MeResponse): void {
-    const tid = body.currentTenantId ?? body.tenants[0]?.id ?? null;
+    const tid = openTenant(body.tenants, body.currentTenantId);
+    if (!tid && body.tenants.length > 0) {
+      this.unboundExpiresAtMs = this.tokens.peekExpiresAt() ?? this.unboundExpiresAtMs;
+      this.unboundBearer = this.tokens.peek() || this.unboundBearer || "";
+    }
     this.tokens.follow(tid);
+    if (tid) this.fileUnbound(tid);
     if (tid && body.expiresAt !== undefined) {
       const expiresIn = resolveExpiresIn(undefined, body.expiresAt);
       if (expiresIn !== undefined) {
@@ -1095,6 +1148,14 @@ export class Realm {
     this.events.emit({ type: "ready", user: body.user, tenants: body.tenants, currentTenantId: tid });
   }
 
+  /** An organization is open again: the session bearer held without one is filed under it. */
+  private fileUnbound(tenantId: string): void {
+    if (this.unboundBearer === undefined) return;
+    const leftMs = Math.max(0, (this.unboundExpiresAtMs ?? 0) - Date.now());
+    this.tokens.set(tenantId, this.unboundBearer, leftMs / 1000);
+    this.unboundBearer = this.unboundExpiresAtMs = undefined;
+  }
+
   private handleSessionLost(reason: "expired" | "replaced" | "revoked"): void {
     this.tokens.clear();
     this.setAnonymous();
@@ -1106,6 +1167,7 @@ export class Realm {
   private setAnonymous(): void {
     this.pendingProviderLogin = null;
     this.reenrolFlag = undefined;
+    this.unboundBearer = this.unboundExpiresAtMs = undefined;
     this.setState({ status: "anonymous", user: null, tenants: [], currentTenantId: null });
   }
 
@@ -1129,6 +1191,11 @@ export class Realm {
         break;
       case "tenant_switched":
         if (msg.tenantId) {
+          // Never a marked organization (SPEC §18.3): take back the pointer the token manager moved.
+          if (this.state.tenants.some((t) => t.id === msg.tenantId && t.directorySignInRequired)) {
+            this.tokens.follow(this.state.currentTenantId);
+            break;
+          }
           this.tokens.setCurrentTenant(msg.tenantId);
           this.setState({ ...this.state, currentTenantId: msg.tenantId });
           this.events.emit({ type: "tenant_switched", currentTenantId: msg.tenantId });
@@ -1190,6 +1257,19 @@ export class Realm {
   get _transport(): Transport {
     return this.transport;
   }
+}
+
+/** True when `user` has one of `UserSummary`'s identifying fields. */
+function namesUser(user: UserSummary | undefined | null): boolean {
+  if (!user || typeof user !== "object") return false;
+  return [user.id, user.email, user.displayName].some((v) => (typeof v === "string" && v !== "") || typeof v === "number");
+}
+
+function directoryRefusal(tenant: TenantRef): RealmError {
+  return new RealmError("directory_sign_in_required", "this organization accepts only accounts of its own directory", 403, undefined, {
+    tenant_id: tenant.id,
+    ...tenant.directory,
+  });
 }
 
 export function createRealm(cfg: RealmConfig): Realm {
@@ -1261,6 +1341,7 @@ function extractTenants(raw: unknown): TenantRef[] | undefined {
       id: (x.id ?? x.tenant_id ?? "") as string,
       role: (x.role ?? "") as string,
       displayName: (x.display_name ?? x.displayName) as string | undefined,
+      ...directoryFields(x),
     };
   });
 }

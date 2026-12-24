@@ -14,6 +14,20 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## Unreleased — an organization names its directory (SPEC §18)
+
+Needs an issuer with these routes; none is released yet.
+
+**Added.** `TenantRef.directorySignInRequired` / `directory` and `LoginResponse.notOpened`, read from the snake_case names a BFF sends.
+
+**Changed.** A 403 `directory_sign_in_required` keeps its own code instead of `forbidden`; the session is kept.
+
+**Fixed.** After a Firebase sign-in through one project, a sign-in for another project in the same page ran in the first one. The Firebase app is now named `@realm-id/web:<projectId>:<appId or apiKey>:<authDomain>`, not `@realm-id/web`; code that looked it up by the old name must use the new one.
+
+**Changed (every app).** A `200` from `GET /me` is signed in only when it carries a user object with a value in `id`, `email` or `displayName`; `{}`, an HTML page, an error body and `user: null` are now signed out. An answer with such a user and no `tenants` is signed in with no organization, so `realm.fetch` has none to use a token for and throws `unauthorized`; before, it read as signed out.
+
+A marked organization is never made the current one. A switch endpoint is not asked for one, so after the rule is turned off call `restore()` to read the marks again. A tenant entry built by the step-up and picker paths carries the two directory fields and nothing else new.
+
 ## 0.16.1 — a tab that follows another tab's organization switch stays signed in (2026-12-24)
 
 **Fixed (`refresh.tokenless` only).** After another tab switched organization, this tab's next `switchTenant` or `realm.fetch` went out without `Authorization`, was refused, and signed every tab out. The same happened when another tab signed in and `/me` named an organization this tab had not used. The session's bearer now follows the tenant (BFF-SPEC, "The browser side"). With one token per organization nothing changes: a token is never copied.

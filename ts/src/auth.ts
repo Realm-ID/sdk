@@ -17,7 +17,9 @@
 import type { HttpClient } from "./http.js";
 import { RealmError, RefreshHandedOverError } from "./errors.js";
 import { unwrapData } from "./envelope.js";
+import type { NotOpenedTenant, TenantDirectory } from "./sign-in-directory.js";
 import { scopeWireValue } from "./scope.js";
+import { GRANT_TOKEN_EXCHANGE, SUBJECT_TOKEN_TYPE_JWT } from "./credential.js";
 import {
   LoginMintError,
   resolveProductRoles,
@@ -28,6 +30,7 @@ import { fireIdentityResolved, type AuthFlow, type IdentityResolvedHandler } fro
 import { enrichRefreshMint, peekJwtSubject } from "./derived-claims-refresh.js";
 import { CustomClaimsError, resolveCustomClaims, type CustomClaimsHandler } from "./custom-claims.js";
 import { NOOP_LOGGER } from "./logger.js";
+import { DirectorySignInRequiredError } from "./sign-in-directory.js";
 import { tokenUnderLock, withSessionLock, type LockDeps } from "./session-lock.js";
 import { TokenManager, type TokenManagerOptions } from "./token-manager.js";
 import { paginate, readPage, type Paginated, type Page, type PageOpts } from "./pagination.js";
@@ -109,6 +112,9 @@ export interface TenantRef {
    * the SDK never computes it. `undefined` = false.
    */
   passkeySecondFactorOnly?: boolean;
+  /** SPEC §18.3: this session cannot open the org, which accepts only accounts of `directory`. `undefined` = false. */
+  directorySignInRequired?: boolean;
+  directory?: TenantDirectory;
 }
 
 export interface UserSummary {
@@ -164,6 +170,8 @@ export interface LoginResponse {
   tenantChoiceRequired?: boolean;
   /** The memberships the D5 picker may choose between. */
   tenantChoices?: TenantChoice[];
+  /** SPEC §18.3: organizations this sign-in was refused by. `undefined` when nothing was. */
+  notOpened?: NotOpenedTenant[];
   /**
    * SPEC §4.3a — `true` on a successful recovery-code redeem (`redeemRecoveryCode`):
    * the code is consumed and the old authenticator cleared, so send the user to
@@ -617,7 +625,8 @@ interface RawAuthResponse {
   expires_at?: string;
   initiated_by_user_id?: string;
   user: UserSummary;
-  tenants?: { tenant_id?: string; id?: string; role: string; display_name?: string; mfa_required?: boolean; passkey_second_factor_only?: boolean }[];
+  tenants?: { tenant_id?: string; id?: string; role: string; display_name?: string; mfa_required?: boolean; passkey_second_factor_only?: boolean; directory_sign_in_required?: boolean; directory?: TenantDirectory }[];
+  not_opened?: { tenant_id: string; display_name?: string; code: string; provider?: string; domain?: string }[];
   tenant_id?: string;
   role?: string;
   tenant_choice_required?: boolean;
@@ -628,6 +637,33 @@ interface RawAuthResponse {
   passkey_reenrol_suggested?: boolean;
   /** ADR-104 R-e; only a password change at sign-in carries it. Unvalidated wire value. */
   revoked_sids?: unknown;
+}
+
+/** SPEC §17.4: a workload's session. No refresh token; read the organization from the token's `tenant_id`. No released server has workload links yet. */
+export type WorkloadLoginResponse = Omit<TokenResponse, "refreshToken" | "refreshExp" | "tenantId" | "role">;
+
+/** SPEC §17.4 rules 1 and 2: refused before anything is sent, the platform mint included. */
+function missingWorkloadField(field: string, serverCode: string): RealmError {
+  return new RealmError({
+    code: "bad_request",
+    httpStatus: 400,
+    message: `${field} is required for a workload login`,
+    details: { server_code: serverCode },
+  });
+}
+
+/** SPEC §17.4 rule 7: the platform's own mint refused with a bare `unauthorized` is named. */
+function platformTokenUnavailable(e: unknown): unknown {
+  if (!(e instanceof RealmError) || e.code !== "unauthorized" || e.details?.["server_code"]) return e;
+  // A new error: concurrent callers share the one the token manager threw.
+  return new RealmError({
+    code: e.code,
+    message: e.message,
+    httpStatus: e.httpStatus,
+    details: { ...e.details, server_code: "platform_token_unavailable" },
+    retryAfterSeconds: e.retryAfterSeconds,
+    cause: e,
+  });
 }
 
 interface RawTokenResponse {
@@ -809,6 +845,11 @@ export class AuthClient {
     try {
       await this.mintProductRoles(session, tenantId, rolePermissions, flow);
     } catch (err) {
+      // SPEC §18.2: the refusal reaches the caller as itself, with the session on it.
+      if (err instanceof DirectorySignInRequiredError) {
+        err.session = session;
+        throw err;
+      }
       throw new LoginMintError(session, tenantId, err);
     }
   }
@@ -1164,6 +1205,51 @@ export class AuthClient {
       subjectType: raw.subject_type,
       tenantId: raw.tenant_id,
       role: raw.role,
+    };
+  }
+
+  /**
+   * SPEC §17.4 (issuer ADR-057 § Amendment 2026-12-23): exchange a customer workload's identity
+   * token, plus the id of the link its organization made, for a short-lived token of that
+   * organization's service account. ONE call to `/auth/token` (`/auth/token/partial` on a split
+   * realm). The organization comes from the link; there is no parameter for it. There is no refresh
+   * token: the workload fetches a new identity token and exchanges again. Sent exactly once.
+   *
+   * `subjectType` is `service` for a link. The id of one of the platform's own bindings is accepted
+   * too and answers `platform`, so a backend that hands the result to a caller MUST refuse anything
+   * but `service`.
+   *
+   * On a failure read `details.server_code` before `code`. `platform_token_unavailable` means the
+   * platform could not get its OWN token; the identity token was not sent.
+   * No released server has workload links yet.
+   */
+  async workloadLogin(req: {
+    subjectToken: string;
+    bindingId: string;
+    onBehalfOfIp?: string;
+  }): Promise<WorkloadLoginResponse> {
+    if (!req.bindingId) throw missingWorkloadField("bindingId", "missing_binding_id");
+    if (!req.subjectToken) throw missingWorkloadField("subjectToken", "missing_subject_token");
+    const split = this.session?.split;
+    const wire = await this.http.request<RawTokenResponse>({
+      method: "POST",
+      path: split ? "/auth/token/partial" : "/auth/token",
+      headers: req.onBehalfOfIp ? { "X-On-Behalf-Of-IP": req.onBehalfOfIp } : undefined,
+      body: {
+        grant_type: GRANT_TOKEN_EXCHANGE,
+        subject_token: req.subjectToken,
+        subject_token_type: SUBJECT_TOKEN_TYPE_JWT,
+        binding_id: req.bindingId,
+        platform_id: this.realmId,
+      },
+      onPlatformTokenError: platformTokenUnavailable,
+    });
+    const raw = split ? ((await split.finish(wire)) as unknown as RawTokenResponse) : wire;
+    return {
+      accessToken: raw.access_token,
+      expiresIn: raw.expires_in,
+      idleTtl: raw.idle_ttl,
+      subjectType: raw.subject_type,
     };
   }
 
@@ -1869,7 +1955,19 @@ function mapAuthResp(r: RawAuthResponse): LoginResponse {
       displayName: t.display_name,
       mfaRequired: t.mfa_required,
       ...(t.passkey_second_factor_only ? { passkeySecondFactorOnly: true } : {}),
+      ...(t.directory_sign_in_required ? { directorySignInRequired: true, directory: t.directory } : {}),
     })),
+    ...(r.not_opened && r.not_opened.length > 0
+      ? {
+          notOpened: r.not_opened.map((n) => ({
+            tenantId: n.tenant_id,
+            ...(n.display_name !== undefined ? { displayName: n.display_name } : {}),
+            code: n.code,
+            ...(n.provider !== undefined ? { provider: n.provider } : {}),
+            ...(n.domain !== undefined ? { domain: n.domain } : {}),
+          })),
+        }
+      : {}),
     reenrollRequired: r.reenroll_required,
     ...(r.recovery_codes && r.recovery_codes.length > 0 ? { recoveryCodes: r.recovery_codes } : {}),
     ...(typeof r.recovery_codes_emailed === "boolean" ? { recoveryCodesEmailed: r.recovery_codes_emailed } : {}),

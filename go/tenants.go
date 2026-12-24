@@ -180,6 +180,8 @@ type TenantsClient struct {
 	Users                *UsersClient
 	DriftReviews         *DriftReviewsClient
 	ContactVerifications *ContactVerificationsClient
+	FederationBindings   *TenantFederationBindingsClient
+	SignIn               *TenantSignInClient
 }
 
 func newTenantsClient(r *Realm) *TenantsClient {
@@ -189,6 +191,8 @@ func newTenantsClient(r *Realm) *TenantsClient {
 		Users:                &UsersClient{realm: r},
 		DriftReviews:         &DriftReviewsClient{realm: r},
 		ContactVerifications: &ContactVerificationsClient{realm: r},
+		FederationBindings:   &TenantFederationBindingsClient{realm: r},
+		SignIn:               &TenantSignInClient{realm: r},
 	}
 }
 

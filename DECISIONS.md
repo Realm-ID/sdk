@@ -10,9 +10,13 @@ Newest first.
 
 ## Index
 
-227 entries total — 172 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+231 entries total — 176 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)](#2026-12-24--an-organization-names-its-directory-sdk-calls-strict-bare-answers-snakecase-marks-firebase-app-per-project-rca)
 - [2026-12-24 — web 0.16.1: the one session bearer follows the tenant across tabs](#2026-12-24--web-0161-the-one-session-bearer-follows-the-tenant-across-tabs)
+- [2026-12-23 — Error reference: rows for the four workload-link codes](#2026-12-23--error-reference-rows-for-the-four-workload-link-codes)
+- [2026-12-23 — Customer workload links built: mint codes, actor, Origin and send-once tests (SPEC 17)](#2026-12-23--customer-workload-links-built-mint-codes-actor-origin-and-send-once-tests-spec-17)
+- [2026-12-23 — Customer workload links and sign-in: SPEC 17, guide 6.11, two guide corrections (ADR-057 amendment, NOT BUILT)](#2026-12-23--customer-workload-links-and-sign-in-spec-17-guide-611-two-guide-corrections-adr-057-amendment-not-built)
 - [2026-12-22 — Error reference: invalid_bearer replaces bff_bearer_invalid/expired; invalid_role retired; unauthorized row amended (issuer v0.161.0)](#2026-12-22--error-reference-invalid_bearer-replaces-bff_bearer_invalidexpired-invalid_role-retired-unauthorized-row-amended-issuer-v01610)
 - [2026-12-21 — CI run 50815959610 red: java quickstart pinned 0.66.0 after the bump to 0.67.0](#2026-12-21--ci-run-50815959610-red-java-quickstart-pinned-0660-after-the-bump-to-0670)
 - [2026-12-21 — SDK 4a/4b retry rules, permission words, me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0)](#2026-12-21--sdk-4a4b-retry-rules-permission-words-mesearch-built-go-0840-ts-0710-java-0670-web-admin-0320)
@@ -240,6 +244,23 @@ Newest first.
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
 
+## 2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)
+
+**What and why.** SPEC §18, the SDK side of issuer ADR-133. The issuer has no such routes yet.
+
+- Names: `tenants.signIn.*` / `Tenants.SignIn.*`, including `clearOwnerLink` (ADR-133 6.14). Only `directory_sign_in_required` is a typed error; the other codes are registered.
+- A further checked domain waits to be included: `includeDomain`, `include_domains` on turning on, `domains[].included` and `waiting`, `why: not_included`, codes `domain_not_includable` and `domain_required`. `included` is optional in all three languages, because absent (rule off) is not `false`; the `waiting` counts are handed on with `-1` as sent.
+- After review: a marked organization is never current; a sign-in refused at the only organization throws the typed error with the session on it (Go keeps `LoginMintError` around it); a state without `items` is an error; Java's exception records are `SignInExemption` / `SignInRemovedExemption`, because "...Exception" reads as thrown; SPEC §18 stands by itself.
+- Single-object answers are read as bare JSON only. ADR-133 §6 first did not say; it now does.
+- Marks and `not_opened` have one spelling on the wire, snake_case (ADR-133 6.8). The TS middleware converts its own camelCase back; `@realm-id/web` reads only that spelling; `web-bff-realmid` rebuilds entries, so it names both.
+
+**RCA: Firebase sign-in reused the first project's app.**
+- Symptom: in one page, after a Firebase sign-in through one project, a sign-in for another project ran in the first one until reload. Found by reading, reproduced by a test.
+- Root cause: `web/packages/core/src/firebase-driver.ts` kept the app under the fixed name `@realm-id/web` and reused it without looking at the config.
+- Why it wasn't caught: the driver had no test (`firebase` is an optional peer), and until now one page only met one Firebase config.
+- Fix: the app name carries the project ID and app ID (API key when there is no app ID).
+- Prevention: `firebase-driver.test.ts` signs in with two configs. A cache of an initialized client is keyed on what it was initialized with.
+
 ## 2026-12-24 — web 0.16.1: the one session bearer follows the tenant across tabs
 
 Symptom: after an organization switch in one tab, the next `switchTenant` or `realm.fetch` in another tab answered `401 session_missing` and signed every tab out.
@@ -253,6 +274,61 @@ Fix: `TokenManager.follow`, tokenless only, called from the `tenant_switched` br
 Prevention: `tab-switch-bearer.test.ts`, with a fake BFF that refuses a bearerless call and a token-per-tenant control; the BFF-SPEC § The browser side sentence.
 
 Left open (TODO.md): a new bearer after an MFA verify does not reach sibling tabs.
+
+## 2026-12-23 — Error reference: rows for the four workload-link codes
+
+The workload-link contract (ADR-057 amendment 2026-12-23, SPEC 17.5 and 17.6) names `binding_refused`, `binding_owner_only`, `binding_managers_only` and `service_account_has_links`, and `docs/error-reference.md` had no row for any of them. No released server has workload links or sends these codes yet; the rows say so. The first three are under workload identity federation, the last under roles and service accounts. `binding_refused` says no more than the contract does: it is one answer for several causes on purpose.
+
+The plugin copy was refreshed with `claude-plugin/scripts/sync-references.py`. No CHANGELOG entry: docs-only, no SDK release.
+
+## 2026-12-23 — Customer workload links built: mint codes, actor, Origin and send-once tests (SPEC 17)
+
+Follow-up on the built SPEC §17 code, from a review of the three language builds.
+
+**RCA: ts and java lost a registered code from the platform mint.** Symptom: a suspended platform whose cached platform token expired read as `bad_request` in ts and java, and as `realm_suspended` in go. Root cause: both platform token managers chose the code from the HTTP status and read a stated code only for `assertion_replayed`, while go reads the issuer envelope. Why not caught: no test stated a registered code on the mint. Fix: a registered code lands on `code`; the status decides only for an absent or unregistered one. This changes `code` on every call whose mint fails, so both changelogs say so. Prevention: `SPEC17_4_whose_fault` states 410 `realm_suspended`, 403 `user_suspended` and `tenant_disabled`, and 429 `rate_limited` on the mint in all three languages.
+
+**The organization link calls send without an actor.** ts refused `list` and `revoke` locally, go and java sent them. All three now send, so the answer is the issuer's `403 actor_required` with its status, as SPEC §17.2 says.
+
+**java `workloadLogin` sends no Origin.** The handle's origin describes the platform's own browser traffic; go and ts send none and SPEC §17.4 lists none.
+
+**`SPEC17_4_once` could not fail.** A platform token under 5 s old is never re-minted, so no resend was possible. The tests now mint, move the clock past 5 s, then exchange, on `/auth/token` and `/auth/token/partial`. In ts the clock is `Date.now`: `createRealm` does not hand `RealmConfig.clock` to the platform token manager.
+
+Versions: go `Version` is 0.85.0 (the unreleased-go gate needs it). ts 0.72.0 and java 0.68.0 are written as Unreleased in their changelogs; their version files are unchanged, because the java version pins the quickstart.
+
+## 2026-12-23 — Customer workload links and sign-in: SPEC 17, guide 6.11, two guide corrections (ADR-057 amendment, NOT BUILT)
+
+Contract only, NOT BUILT. SPEC §17 and partner guide §6.11, written from issuer ADR-057 § Amendment 2026-12-23, its swagger and its diagram. Release 1: Google Cloud and GitHub Actions. No version is chosen.
+
+**Problem.** The SDKs had no `target` on the binding types and no method for the exchange, so a platform could not let its customers' workloads sign in without building the call by hand. The guide also said two wrong things: that a service-account binding exists only on the base realm, and that every exchange yields a platform token.
+
+**Decision.**
+- `auth.workloadLogin` takes the identity token and the link id, both required. It refuses an empty link id before it sends anything, because without one the issuer answers a `401` that names no cause. Same shape and split path as `serviceAccountOtpLogin`.
+- An organization's own links sit at `tenants.federationBindings` (`list`, `revoke`), beside `tenants.invitations` and `tenants.driftReviews`. Create stays `federationBindings.create`, because the issuer route is the platform's.
+- The four new codes are registered in the release that introduces them. The codes that already ship unregistered stay in `details.server_code`: moving them would break callers silently.
+- `tenants.updateUserRole` gains a confirmation. Without it an SDK caller could never get past `409 service_account_has_links`.
+
+**Options weighed.**
+- `missing_binding_id` for the local refusal, with no issuer code behind it. The alternative was a bare `bad_request`, which a backend cannot tell from a bad identity token.
+- `platform_id` is sent beside the link id although the issuer does not need it: it is what every other exchange sends (§4.0.1), and it keeps the lookup on one platform against an issuer that does not know `binding_id` yet.
+- The `409 assertion_replayed` retry of §4.0.1 is not used here: the caller holds the token, so there is nothing to fetch again.
+- The ts result type leaves out the refresh token, `tenantId` and `role`, which the issuer does not send for a service account. go and java keep their existing result types with those fields empty.
+- The refusal table reads `details.server_code` before `code`. The platform-token codes are unregistered, so a revoked platform token arrived as `unauthorized` and every customer workload would have been told that its identity token is bad. Registering those codes was the alternative; it would break callers who read `server_code` today.
+- A platform-token mint that fails with a bare `unauthorized` gets the local code `platform_token_unavailable` (§17.4 rule 7). Without it, a platform that itself signs in without a key could not tell its own refusal from a customer's.
+- The method does not refuse a platform answer itself; SPEC and the guide tell the backend to accept only `subject_type: service`. Whoever can cause that answer could get the same token from the issuer directly.
+
+**Setup screen (`docs/workload-links-component.md` and its mock).**
+- One idempotency rule: the key is kept while the form is unchanged and the last attempt got no final answer. The first draft said both "new key per press" and "same key on a resend"; the first reading turns a link that was made into `409 binding_exists`.
+- After every `401` on the code, the screen fetches a new challenge. The issuer gives a wrong code and an expired challenge the same code (`unauthorized`) and only a different message, so the message picks the line shown and nothing else.
+- `verifyStepUp` keeps the status and `Retry-After` of a failed verify, under the code `mfa_failed` that the device client already reports, so no present caller breaks.
+- The handlers convert the issuer's Unix seconds to RFC 3339, so the browser type has one time format in every language.
+
+**Consequence for a backend that already exchanges.** The method needs a link id. A backend whose CI jobs send none keeps its present call until every job sends one (issuer amendment, C2).
+
+**Guide corrections (checked in the issuer source).** The service-account row and the split-signing paragraph; the exchange goes to `/auth/token`, not `/auth/login`; a replayed identity token is `409 assertion_replayed`, not `401`. SPEC §4.0.1 also named `/auth/login`.
+
+**Open when this was written** (the SDK calls were built since, entry above; no value is stated anywhere yet): which audience a customer's workload asks its cloud for (issuer ADR-057 C10, OPEN 3). No signature depends on it. SPEC §17.8 and the guide mark it, and neither states a value.
+
+**Follow-ups, not done here** (the four codes are in `docs/error-reference.md` since, marked not released): SPEC §4.0.1 says auto-detect probes Google first; go, ts, java and the guide all probe GitHub first.
 
 ## 2026-12-22 — Error reference: invalid_bearer replaces bff_bearer_invalid/expired; invalid_role retired; unauthorized row amended (issuer v0.161.0)
 

@@ -14,6 +14,25 @@ import (
 // Wraps PATCH /tenants/{id}/users/{uid}/role. Test coverage:
 // TestTenants_UpdateUserRole.
 func (c *TenantsClient) UpdateUserRole(ctx ctxpkg.Context, tenantID, userID, role string) (*UpdateUserRoleResult, error) {
+	return c.UpdateUserRoleWithOptions(ctx, tenantID, userID, role, UpdateUserRoleOptions{})
+}
+
+// UpdateUserRoleOptions are the per-call options of UpdateUserRoleWithOptions.
+type UpdateUserRoleOptions struct {
+	// ConfirmLinks sends `?confirm_links=true`, giving a powerful role to a
+	// service account with active workload links (SPEC §17.5). Set it only
+	// after a person saw Details["active_links"] on the
+	// `409 service_account_has_links`.
+	// No released server has workload links yet.
+	ConfirmLinks bool
+}
+
+// UpdateUserRoleWithOptions is UpdateUserRole with the per-call options.
+func (c *TenantsClient) UpdateUserRoleWithOptions(ctx ctxpkg.Context, tenantID, userID, role string, opts UpdateUserRoleOptions) (*UpdateUserRoleResult, error) {
+	var query map[string]string
+	if opts.ConfirmLinks {
+		query = map[string]string{"confirm_links": "true"}
+	}
 	tok, err := c.realm.platformToken.get(ctx)
 	if err != nil {
 		return nil, err
@@ -24,6 +43,7 @@ func (c *TenantsClient) UpdateUserRole(ctx ctxpkg.Context, tenantID, userID, rol
 		Path:   "/tenants/" + url.PathEscape(tenantID) + "/users/" + url.PathEscape(userID) + "/role",
 		Bearer: tok,
 		Body:   map[string]string{"role": role},
+		Query:  query,
 	}, &out); err != nil {
 		return nil, err
 	}

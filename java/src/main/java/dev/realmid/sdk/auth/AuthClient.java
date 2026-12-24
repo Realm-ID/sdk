@@ -113,6 +113,10 @@ public final class AuthClient {
             } catch (LoginMintException e) {
                 rotated = e.session() == null ? null : e.session().refreshToken();
                 throw e;
+            } catch (dev.realmid.sdk.DirectorySignInRequiredException e) {
+                // A refusal after the second factor: the issuer has rotated all the same.
+                rotated = e.session() == null ? null : e.session().refreshToken();
+                throw e;
             } finally {
                 if (rotated != null && !rotated.isEmpty()) {
                     dev.realmid.sdk.session.SessionLocks.storeMfaOutcome(
@@ -262,6 +266,10 @@ public final class AuthClient {
                                           AuthFlow flow) {
         try {
             return mintProductRoles(session, tenantId, rolePermissions, origin, flow);
+        } catch (dev.realmid.sdk.DirectorySignInRequiredException e) {
+            // SPEC 18.2: the refusal reaches the caller as itself, with the session on it.
+            throw new dev.realmid.sdk.DirectorySignInRequiredException(
+                    e.getMessage(), e.getHttpStatus(), e.getDetails(), session);
         } catch (RuntimeException e) {
             throw new LoginMintException(session, tenantId, e);
         }
@@ -651,7 +659,8 @@ public final class AuthClient {
     /** A stored refresh outcome rebuilt as an error; the typed passkey exception is re-derived from the code (SPEC 3.1). */
     private static RealmException replayed(ErrorCode code, dev.realmid.sdk.session.RefreshOutcome oc) {
         ErrorCode c = code == null ? ErrorCode.SERVER_ERROR : code;
-        RealmException typed = RealmException.passkeyTyped(c, oc.message(), oc.status(), oc.details());
+        RealmException typed = RealmException.directoryTyped(c, oc.message(), oc.status(), oc.details());
+        if (typed == null) typed = RealmException.passkeyTyped(c, oc.message(), oc.status(), oc.details());
         return typed != null ? typed : new RealmException(c, oc.message(), oc.status(), oc.details());
     }
 
@@ -1008,6 +1017,42 @@ public final class AuthClient {
             return mintOrThrowWithAnchor(session, settled, null, req.origin(), AuthFlow.OTP);
         }
         return session;
+    }
+
+    /**
+     * Signs a customer workload in through its link (SPEC 17.4) in ONE call: {@code POST /auth/token}
+     * ({@code /auth/token/partial} on a split realm) with the token-exchange grant. Sent exactly once.
+     * The answer has no refresh token; {@code tenantId} and {@code role} are null for a
+     * {@code service} subject (read the organization from the token's {@code tenant_id} claim).
+     * {@code subjectType} is {@code service} for a link; a caller handing the result on MUST refuse
+     * anything else. An empty link id or subject token is refused here, before anything is sent, with
+     * {@code details.server_code} {@code missing_binding_id} / {@code missing_subject_token}. A failed
+     * platform-token mint carries a {@code server_code} too ({@code platform_token_unavailable} when
+     * the issuer gave none), so it is never read as a refused identity token.
+     * No released server has workload links yet.
+     */
+    public TokenResponse workloadLogin(WorkloadLoginRequest req) {
+        if (req.bindingId() == null || req.bindingId().isEmpty()) {
+            throw new RealmException(ErrorCode.BAD_REQUEST, "bindingId is required for a workload login",
+                    400, Map.of("server_code", "missing_binding_id"));
+        }
+        if (req.subjectToken() == null || req.subjectToken().isEmpty()) {
+            throw new RealmException(ErrorCode.BAD_REQUEST, "subjectToken is required for a workload login",
+                    400, Map.of("server_code", "missing_subject_token"));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange");
+        body.put("subject_token", req.subjectToken());
+        body.put("subject_token_type", "urn:ietf:params:oauth:token-type:jwt");
+        body.put("binding_id", req.bindingId());
+        body.put("platform_id", realmId);
+        boolean split = splitState != null && splitState.isSplit();
+        HttpTransport.Request r = HttpTransport.Request.of("POST", split ? "/auth/token/partial" : "/auth/token")
+                .body(body).tagPlatformTokenFailure(); // no Origin: a workload is not a browser (SPEC 17.4)
+        if (req.onBehalfOfIp() != null && !req.onBehalfOfIp().isEmpty()) r.header("x-on-behalf-of-ip", req.onBehalfOfIp());
+        JsonNode raw = issuer(r);
+        if (split) raw = finishPartial(raw);
+        return http.mapper().convertValue(raw, TokenResponse.class);
     }
 
     /**

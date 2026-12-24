@@ -151,6 +151,10 @@ type TenantRef struct {
 	// PasskeySecondFactorOnly: this org is domain-SSO, so a passkey is only a second factor here
 	// (SPEC §16.12). The issuer decides; the SDK never computes it. Absent = false.
 	PasskeySecondFactorOnly bool `json:"passkey_second_factor_only,omitempty"`
+	// DirectorySignInRequired: this session cannot open the org, which accepts only accounts
+	// of Directory (SPEC §18.3). Absent = not refused for this reason.
+	DirectorySignInRequired bool             `json:"directory_sign_in_required,omitempty"`
+	Directory               *TenantDirectory `json:"directory,omitempty"`
 }
 
 // UserSummary is the verified-user payload returned from Login / MFAVerify.
@@ -205,6 +209,8 @@ type Session struct {
 	PasskeyReenrolSuggested bool        `json:"passkey_reenrol_suggested,omitempty"`
 	User                    UserSummary `json:"user"`
 	Tenants                 []TenantRef `json:"tenants"`
+	// NotOpened lists organizations this sign-in was refused by (SPEC §18.3).
+	NotOpened []NotOpenedTenant `json:"not_opened,omitempty"`
 	// TenantChoiceRequired (ADR-092 D5, the picker) reports that the caller
 	// holds more than one ACTIVE membership in a realm that requires
 	// single-tenant membership and must give the extras up. The REQUIREMENT
@@ -1070,6 +1076,87 @@ func (a *AuthClient) ServiceAccountOTPLogin(ctx ctxpkg.Context, req ServiceAccou
 		return nil, err
 	}
 	return &resp, nil
+}
+
+// WorkloadLoginRequest is the input to AuthClient.WorkloadLogin (SPEC §17.4).
+// No released server has workload links yet.
+type WorkloadLoginRequest struct {
+	SubjectToken string // the workload's identity token (OIDC JWT). Required.
+	BindingID    string // the link id. Required.
+	OnBehalfOfIP string // optional: the workload's IP, sent as X-On-Behalf-Of-IP
+}
+
+// WorkloadLogin signs a customer's workload in as the service account its link
+// names (SPEC §17.4): ONE call to POST /auth/token (/auth/token/partial on a
+// split realm). No organization is sent, it comes from the link, and there is
+// no refresh token: fetch a new identity token and call again. Sent exactly
+// once, so `409 assertion_replayed` reaches the caller.
+//
+// Read Details["server_code"] before Code: a refusal of the PLATFORM's own token
+// also arrives as `unauthorized`, and there the name is in server_code. A
+// caller handing the token to a customer MUST refuse a SubjectType other than
+// "service".
+// No released server has workload links yet.
+func (a *AuthClient) WorkloadLogin(ctx ctxpkg.Context, req WorkloadLoginRequest) (*MintResult, error) {
+	// Refused locally: without a link id the issuer searches, and on a
+	// platform's realm answers a bare 401 that names no cause.
+	missing := ""
+	switch {
+	case req.BindingID == "":
+		missing = "missing_binding_id"
+	case req.SubjectToken == "":
+		missing = "missing_subject_token"
+	}
+	if missing != "" {
+		return nil, &RealmError{
+			Code: ErrCodeBadRequest, HTTPStatus: http.StatusBadRequest,
+			Message: "a link id and a subject token are required for a workload login",
+			Details: map[string]any{"server_code": missing},
+		}
+	}
+	tok, err := a.realm.platformToken.get(ctx)
+	if err != nil {
+		return nil, markPlatformTokenUnavailable(err)
+	}
+	headers := map[string]string{}
+	if req.OnBehalfOfIP != "" {
+		headers["X-On-Behalf-Of-IP"] = req.OnBehalfOfIP
+	}
+	body := map[string]any{
+		"grant_type":         grantTokenExchange,
+		"subject_token":      req.SubjectToken,
+		"subject_token_type": subjectTokenTypeJWT,
+		"binding_id":         req.BindingID,
+		"platform_id":        a.realm.realmID,
+	}
+	if a.realm.split != nil {
+		return a.realm.splitToken(ctx, tok, body, headers)
+	}
+	var resp MintResult
+	if err := a.realm.http.do(ctx, requestOptions{Method: "POST", Path: "/auth/token", Bearer: tok, Body: body, Headers: headers}, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// markPlatformTokenUnavailable names a bare `unauthorized` from the handle's OWN
+// platform-token mint, which otherwise reads exactly like a refused identity
+// token (SPEC §17.4 rule 7). The error is copied: callers joined on one
+// in-flight mint share it.
+func markPlatformTokenUnavailable(err error) error {
+	var re *RealmError
+	if !errors.As(err, &re) || re.Code != ErrCodeUnauthorized {
+		return err
+	}
+	if _, stated := re.Details["server_code"]; stated {
+		return err
+	}
+	out := *re
+	out.Details = map[string]any{"server_code": "platform_token_unavailable"}
+	for k, v := range re.Details {
+		out.Details[k] = v
+	}
+	return &out
 }
 
 // PasswordLoginRequest is the input to AuthClient.PasswordLogin (ADR-104).

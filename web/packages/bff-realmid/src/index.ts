@@ -55,9 +55,21 @@ interface RealmidLoginTenant {
   role?: string;
   display_name?: string;
   mfa_required?: boolean;
+  // SPEC §18.3: sent only for an organization this session cannot open.
+  directory_sign_in_required?: boolean;
+  directory?: { provider: string; domain: string };
+}
+
+interface RealmidNotOpened {
+  tenant_id?: string;
+  display_name?: string;
+  code?: string;
+  provider?: string;
+  domain?: string;
 }
 
 interface RealmidLoginBody {
+  not_opened?: RealmidNotOpened[];
   status?: "ok" | "tenants_required";
   session_token?: string;
   expires_at?: number | string;
@@ -75,6 +87,8 @@ interface RealmidMeMembership {
   platform_id?: string;
   display_name?: string;
   role?: string;
+  directory_sign_in_required?: boolean;
+  directory?: { provider: string; domain: string };
 }
 
 interface RealmidMeBody {
@@ -133,12 +147,31 @@ function mapPhoneChannels(v: unknown): Array<"whatsapp" | "sms"> | undefined {
   return out;
 }
 
+/** The mark under the SDK's names; nothing for an organization that is not refused. */
+function directoryMark(t: RealmidLoginTenant | RealmidMeMembership): Partial<TenantRef> {
+  return t.directory_sign_in_required === true ? { directorySignInRequired: true, directory: t.directory } : {};
+}
+
 function mapTenant(t: RealmidLoginTenant): TenantRef {
   return {
     id: t.id ?? "",
     role: t.role ?? "",
     displayName: t.display_name,
     mfaRequired: t.mfa_required,
+    ...directoryMark(t),
+  };
+}
+
+function mapNotOpened(list: RealmidNotOpened[] | undefined): Pick<LoginResponse, "notOpened"> {
+  if (!Array.isArray(list)) return {};
+  return {
+    notOpened: list.map((n) => ({
+      tenantId: n.tenant_id ?? "",
+      ...(n.display_name !== undefined ? { displayName: n.display_name } : {}),
+      code: n.code ?? "",
+      ...(n.provider !== undefined ? { provider: n.provider } : {}),
+      ...(n.domain !== undefined ? { domain: n.domain } : {}),
+    })),
   };
 }
 
@@ -158,6 +191,7 @@ const adaptLogin: NonNullable<ResponseAdapters["login"]> = (raw, _ctx: AdapterCo
       tenantsRequired: true,
       tenants: (body.tenants ?? []).map(mapTenant),
       realmId: body.realm_id,
+      ...mapNotOpened(body.not_opened),
     };
   }
 
@@ -168,8 +202,10 @@ const adaptLogin: NonNullable<ResponseAdapters["login"]> = (raw, _ctx: AdapterCo
     expiresAt: body.expires_at,
     user,
     tenants,
-    defaultTenantId: tenants[0]?.id,
+    // Never a refused organization (SPEC §18.3); none when every one is refused.
+    defaultTenantId: tenants.find((t) => !t.directorySignInRequired)?.id,
     realmId: body.realm_id,
+    ...mapNotOpened(body.not_opened),
   };
   // Optional passkey fields, passed through only when sent. `false` is a real
   // value for the nullable `recovery_codes_emailed`; null/absent stay absent.
@@ -189,6 +225,7 @@ const adaptMe: NonNullable<ResponseAdapters["me"]> = (raw, _ctx): MeResponse => 
       id: m.tenant_id ?? "",
       role: m.role ?? "",
       displayName: m.display_name,
+      ...directoryMark(m),
     }),
   );
   const tenants: TenantRef[] =

@@ -686,6 +686,9 @@ export interface MeMembership {
   platform_id: string;
   display_name: string;
   role: string;
+  /** SPEC §18.3: this session cannot open the org, which accepts only accounts of `directory`. Absent = false. */
+  directory_sign_in_required?: true;
+  directory?: { provider: string; domain: string };
   /**
    * True for the base realm's admin tenant — the RealmID ops workspace, not a
    * user-facing platform. Set by the BFF (the issuer's /me is realm-agnostic);

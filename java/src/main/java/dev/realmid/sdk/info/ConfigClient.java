@@ -35,6 +35,12 @@ public final class ConfigClient {
         return http.mapper().convertValue(raw, RealmConfigResponse.class);
     }
 
+    /**
+     * PATCH /platforms/{id}/config with a partial config map. Who in an organization may manage its
+     * workload links (SPEC 17.3) is {@code Map.of("federation_bindings", Map.of("managed_by",
+     * "owner_and_admins"))}; only the platform's owner, signed in as a person, may change it.
+     * No released server has workload links yet.
+     */
     public Map<String, Object> update(Map<String, Object> patch) {
         return update(patch, false);
     }

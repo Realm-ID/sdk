@@ -313,6 +313,7 @@ public class RealmFilter implements Filter {
             out.put("tenants", s.tenants());
             out.put("org_session_mode", orgSessionMode(s.accessToken()));
             passkeyResponseFields(out, s);
+            notOpenedResponseField(out, s);
             deliverRefresh(res, out, s.refreshToken());
             sendJson(res, 200, out);
         } catch (RealmException e) {
@@ -701,10 +702,12 @@ public class RealmFilter implements Filter {
                         : cfg.realm.auth().mfaVerify(MFAVerifyRequest.of(challenge, credential != null ? null : code)
                                 .withMethod(bodyMethod).withCeremonyId(ceremonyId).withCredential(credential)
                                 .withEmailRecoveryCodes(emailCodes).withOnBehalfOfIp(ip)));
-            } catch (LoginMintException e) {
+            } catch (LoginMintException | dev.realmid.sdk.DirectorySignInRequiredException e) {
                 // The issuer rotated, then the derived-claims mint failed: the rotation already
                 // happened, so a waiting refresh must adopt the new token, and the client keeps it.
-                String rotated = e.session() == null ? null : e.session().refreshToken();
+                Session minted = e instanceof LoginMintException m
+                        ? m.session() : ((dev.realmid.sdk.DirectorySignInRequiredException) e).session();
+                String rotated = minted == null ? null : minted.refreshToken();
                 Map<String, Object> extra = null;
                 if (first != null && rotated != null && !rotated.isEmpty()) {
                     storeMfaOutcome(req, store, first, rotated);
@@ -715,9 +718,13 @@ public class RealmFilter implements Filter {
                         setRefreshCookie(res, rotated);
                     }
                 }
-                Throwable cause = e.getCause();
+                Throwable cause = e instanceof LoginMintException ? e.getCause() : e;
                 if (cause instanceof RealmException re) {
                     relayRetryAfter(res, re);
+                    // The refusal's three fields ride beside a rotated token (SPEC 18.2).
+                    if (extra != null && re instanceof dev.realmid.sdk.DirectorySignInRequiredException) {
+                        re.getDetails().forEach(extra::putIfAbsent);
+                    }
                     sendError(res, relayStatus(re), re.getCode().wire(), re.getMessage(),
                             extra != null ? extra : re.getDetails());
                     return;
@@ -737,6 +744,7 @@ public class RealmFilter implements Filter {
             out.put("org_session_mode", orgSessionMode(s.accessToken()));
             if (recovery) out.put("reenroll_required", s.reenrollRequired());
             else passkeyResponseFields(out, s);
+            notOpenedResponseField(out, s);
             deliverRefresh(res, out, s.refreshToken());
             sendJson(res, 200, out);
         } catch (RealmException e) {
@@ -902,6 +910,11 @@ public class RealmFilter implements Filter {
         if (s.recoveryCodes() != null && !s.recoveryCodes().isEmpty()) out.put("recovery_codes", s.recoveryCodes());
         if (s.recoveryCodesEmailed() != null) out.put("recovery_codes_emailed", s.recoveryCodesEmailed());
         if (s.passkeyReenrolSuggested()) out.put("passkey_reenrol_suggested", true);
+    }
+
+    /** SPEC 18.3: not_opened is handed on to the browser; nothing when nothing was refused. */
+    private static void notOpenedResponseField(Map<String, Object> out, Session s) {
+        if (!s.notOpened().isEmpty()) out.put("not_opened", s.notOpened());
     }
 
     /** The BFF-to-browser camelCase shape of a passkey ceremony (SPEC 16.4); publicKey is not re-cased. */

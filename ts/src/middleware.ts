@@ -20,7 +20,8 @@ import type { Realm } from "./realm.js";
 import { RealmError } from "./errors.js";
 import type { PasskeyCeremony } from "./passkeys.js";
 import type { Claims } from "./claims.js";
-import type { LoginRequest } from "./auth.js";
+import type { LoginRequest, TenantRef } from "./auth.js";
+import type { NotOpenedTenant } from "./sign-in-directory.js";
 import type { Logger } from "./logger.js";
 import { NOOP_LOGGER } from "./logger.js";
 import { lockKey, outKey } from "./session-store.js";
@@ -684,16 +685,21 @@ interface SessionEnvelope {
   expiresIn: number;
   user: unknown;
   tenants: unknown;
+  notOpened?: unknown[];
 }
 
 function finishSession(res: ConnectRes, cfg: Resolved, out: SessionEnvelope, orgSessionMode: string, extra: Record<string, unknown> = {}): void {
+  // SPEC §18.3: the marks and not_opened reach the browser in the wire's snake_case (SPEC §18).
+  const notOpened = (out.notOpened ?? []) as NotOpenedTenant[];
+  if (notOpened.length > 0) extra = { ...extra, not_opened: notOpened.map(wireNotOpened) };
+  const tenants = Array.isArray(out.tenants) ? (out.tenants as TenantRef[]).map(wireTenantMark) : out.tenants;
   if (cfg.tokenDelivery === "cookie") {
     setRefreshCookie(res, cfg, out.refreshToken);
     sendJson(res, 200, {
       access_token: out.accessToken,
       expires_in: out.expiresIn,
       user: out.user,
-      tenants: out.tenants,
+      tenants,
       org_session_mode: orgSessionMode,
       ...extra,
     });
@@ -703,11 +709,22 @@ function finishSession(res: ConnectRes, cfg: Resolved, out: SessionEnvelope, org
       refresh_token: out.refreshToken,
       expires_in: out.expiresIn,
       user: out.user,
-      tenants: out.tenants,
+      tenants,
       org_session_mode: orgSessionMode,
       ...extra,
     });
   }
+}
+
+/** The directory mark under the wire's name; an entry without it is unchanged. */
+function wireTenantMark(t: TenantRef): unknown {
+  if (!t.directorySignInRequired) return t;
+  const { directorySignInRequired, ...rest } = t;
+  return { ...rest, directory_sign_in_required: directorySignInRequired };
+}
+
+function wireNotOpened({ tenantId, displayName, ...rest }: NotOpenedTenant): unknown {
+  return { tenant_id: tenantId, ...(displayName !== undefined ? { display_name: displayName } : {}), ...rest };
 }
 
 /**

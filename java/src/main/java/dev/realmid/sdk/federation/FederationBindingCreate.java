@@ -16,12 +16,21 @@ import java.util.Map;
  * @param mappedRole  role stamped on the minted session (defaults to
  *        {@code platform_api}); null omits it.
  * @param scope       optional scope list; null omits it.
+ * @param target      whom the binding signs in (SPEC 17.1); null omits it, which means the
+ *        platform. {@code mappedRole} is ignored for a {@code service_account} target.
  */
 public record FederationBindingCreate(
         String issuer,
         Map<String, String> matchClaims,
         String mappedRole,
-        List<String> scope) {
+        List<String> scope,
+        FederationBindingTarget target) {
+
+    /** No target. */
+    public FederationBindingCreate(String issuer, Map<String, String> matchClaims, String mappedRole,
+                                   List<String> scope) {
+        this(issuer, matchClaims, mappedRole, scope, null);
+    }
 
     public static FederationBindingCreate of(String issuer, Map<String, String> matchClaims) {
         return new FederationBindingCreate(issuer, matchClaims, null, null);

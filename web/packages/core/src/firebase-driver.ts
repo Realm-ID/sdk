@@ -48,8 +48,9 @@ export async function signInWithFirebase(config: Record<string, unknown>): Promi
     );
   }
 
-  // Reuse a named app so repeated sign-ins don't re-initialize.
-  const NAME = "@realm-id/web";
+  // Reuse a named app so repeated sign-ins don't re-initialize. The name carries the project and
+  // app: one page can sign in through two projects, and each must get its own app.
+  const NAME = `@realm-id/web:${cfg.projectId}:${cfg.appId ?? cfg.apiKey}:${cfg.authDomain ?? ""}`;
   const existing = appMod.getApps().find((a: { name: string }) => a.name === NAME);
   const app = existing ?? appMod.initializeApp(cfg as Record<string, string>, NAME);
 

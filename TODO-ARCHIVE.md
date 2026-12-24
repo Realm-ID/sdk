@@ -2,6 +2,11 @@
 
 Closed, retired or superseded records, kept for traceability. See [`TODO.md`](TODO.md) for open, actionable items.
 
+## Closed 2026-12-24 — organization directory calls
+
+- [x] `web/packages/bff-realmid/src` — `mapTenant` and the `me` mapping build new objects and drop the SPEC §18.3 marks and `not_opened`, so a console on this adapter sees neither. Found 2026-12-24. DONE 2026-12-24: the adapter carries both (`bff-realmid/src/directory.test.ts`).
+- [x] `web/packages/core/src/firebase-driver.ts:52-54` — the driver keeps one Firebase app under the fixed name `@realm-id/web` and reuses it whatever `cfg` says. After a sign-in through one project, a click for another project runs in the first one until the page is loaded again. Fix: name the app after its project and app id; test with two configs in one page. Read in code, not run (2026-12-24). DONE 2026-12-24: `firebase-driver.test.ts`, RCA in `DECISIONS.md`.
+
 ## Closed 2026-12-16 — Go example modules built in CI
 
 - [x] **`go/examples/admin`, `go/examples/server` — separate Go modules with no tests, built by no CI job** (found 2026-12-15) — `scripts/go-addons.sh examples` vets and builds both, `make build-go-examples` runs it as a step of the `go-addons` CI job; a new `go.mod` under `go/examples` fails `test_go_addons.py` until it is added to `EXAMPLES`. See DECISIONS 2026-12-16.

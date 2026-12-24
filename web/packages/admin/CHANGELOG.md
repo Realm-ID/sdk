@@ -1,5 +1,9 @@
 # @realm-id/web-admin — changelog
 
+## Unreleased — an organization names its directory (SPEC §18)
+
+**Added.** `admin.tenants.signIn` (inherited from the bundled `@realm-id/sdk`), including `includeDomain` and `clearOwnerLink`, with its types and `DirectorySignInRequiredError`. Needs an issuer with these routes; none is released yet.
+
 ## 0.32.0 — `me.search`; permission words re-exported; bundles `@realm-id/sdk` 0.71.0 (2026-12-21)
 
 **Added.** `MeClient.search(q, { limit? })` over `GET /me/search` (SPEC §7.5) with `MeSearchItem` / `MeSearchResponse`; the response is returned as the issuer sent it. `PERMISSION_GROUPS`, `PERMISSION_WORDS`, `describePermissions`, `permissionSentence` (SPEC §6.3) are re-exported from `@realm-id/sdk` next to `confersAuthority`.

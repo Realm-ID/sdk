@@ -238,6 +238,18 @@ public enum ErrorCode {
     INVALID_ROLE("invalid_role"),
     SERVICE_ACCOUNT_NOT_FOUND("service_account_not_found"),
     NOT_SERVICE("not_service"),
+
+    // an organization names its directory (SPEC 18)
+    DIRECTORY_SIGN_IN_REQUIRED("directory_sign_in_required"),
+    DIRECTORY_NOT_AVAILABLE("directory_not_available"),
+    DIRECTORY_CHANGED("directory_changed"),
+    DIRECTORY_ALREADY_NAMED("directory_already_named"),
+    ADMIN_ORGANIZATION("admin_organization"),
+    DIRECTORY_NOT_FOUND("directory_not_found"),
+    DIRECTORY_ADDRESS_RESTRICTED("directory_address_restricted"),
+    OWNER_LINK_NOT_CLEARABLE("owner_link_not_clearable"),
+    DOMAIN_NOT_INCLUDABLE("domain_not_includable"),
+    DOMAIN_REQUIRED("domain_required"),
     METHOD_VIOLATES_KIND("method_violates_kind"),
     SOURCE_NOT_FOUND("source_not_found"),
     USER_NOT_FOUND("user_not_found"),
@@ -399,6 +411,12 @@ public enum ErrorCode {
     // Workload login replay (SPEC section 3.1/4.0.1, 2026-10-26): 409 on a token-exchange login whose
     // assertion the issuer has already seen. Transient; PlatformTokenManager retries it.
     ASSERTION_REPLAYED("assertion_replayed"),
+    // Customer workload links (SPEC 17.6, ADR-057 amendment 2026-12-23).
+    // No released server has workload links yet.
+    BINDING_REFUSED("binding_refused"),
+    BINDING_OWNER_ONLY("binding_owner_only"),
+    BINDING_MANAGERS_ONLY("binding_managers_only"),
+    SERVICE_ACCOUNT_HAS_LINKS("service_account_has_links"),
     NOT_FOUND("not_found"),
     CONFLICT("conflict"),
     RATE_LIMITED("rate_limited"),

@@ -127,6 +127,8 @@ func TestEveryDeclaredCodeIsKnown(t *testing.T) {
 		ErrCodeActorRequired, ErrCodeUnpinnedKID,
 		// R91-R95: local codes of the split share path.
 		ErrCodeShareLoadFailed, ErrCodeShareSourceReadOnly,
+		// SPEC §17.6: customer workload links.
+		ErrCodeBindingRefused, ErrCodeBindingOwnerOnly, ErrCodeBindingManagersOnly, ErrCodeServiceAccountHasLinks,
 		// ADR-122 (SPEC §3.1 device-authorization codes).
 		ErrCodeAuthorizationPending, ErrCodeSlowDown, ErrCodeAccessDenied, ErrCodeExpiredToken,
 		ErrCodeDeviceCodeAttemptsExceeded, ErrCodeSubjectSuspended,
@@ -147,6 +149,11 @@ func TestEveryDeclaredCodeIsKnown(t *testing.T) {
 		ErrCodePasskeyOriginsUnset, ErrCodePasskeyNotOffered, ErrCodeTenantMismatch,
 		// ADR-126 D10 delink.
 		ErrCodeReasonRequired, ErrCodeInvalidReason, ErrCodeDelinkMethodRequired, ErrCodeDelinkMethodNotLinkable,
+		// SPEC §18.
+		ErrCodeDirectorySignInRequired, ErrCodeDirectoryNotAvailable, ErrCodeDirectoryChanged,
+		ErrCodeDirectoryAlreadyNamed, ErrCodeAdminOrganization, ErrCodeDirectoryNotFound,
+		ErrCodeDirectoryAddressRestricted, ErrCodeOwnerLinkNotClearable,
+		ErrCodeDomainNotIncludable, ErrCodeDomainRequired,
 	}
 	// This list is hand-written and so could itself rot — but it can only rot
 	// SHORT, and a short list is caught here: taxonomy-parity.py reads the

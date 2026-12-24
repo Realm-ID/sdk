@@ -325,6 +325,14 @@ const (
 	// manager retries it with a freshly fetched credential.
 	ErrCodeAssertionReplayed ErrorCode = "assertion_replayed"
 
+	// Customer workload links (SPEC §17.6, ADR-057 § Amendment 2026-12-23), all
+	// new to the wire.
+	// No released server has workload links yet.
+	ErrCodeBindingRefused         ErrorCode = "binding_refused"
+	ErrCodeBindingOwnerOnly       ErrorCode = "binding_owner_only"
+	ErrCodeBindingManagersOnly    ErrorCode = "binding_managers_only"
+	ErrCodeServiceAccountHasLinks ErrorCode = "service_account_has_links"
+
 	// Management / generic codes.
 	ErrCodeUnauthorized ErrorCode = "unauthorized"
 	ErrCodeForbidden    ErrorCode = "forbidden"
@@ -441,6 +449,22 @@ const (
 	ErrCodeDelinkMethodNotLinkable ErrorCode = "delink_method_not_linkable"
 )
 
+// An organization names its directory (SPEC §18). Only directory_sign_in_required is typed.
+const (
+	ErrCodeDirectorySignInRequired    ErrorCode = "directory_sign_in_required"
+	ErrCodeDirectoryNotAvailable      ErrorCode = "directory_not_available"
+	ErrCodeDirectoryChanged           ErrorCode = "directory_changed"
+	ErrCodeDirectoryAlreadyNamed      ErrorCode = "directory_already_named"
+	ErrCodeAdminOrganization          ErrorCode = "admin_organization"
+	ErrCodeDirectoryNotFound          ErrorCode = "directory_not_found"
+	ErrCodeDirectoryAddressRestricted ErrorCode = "directory_address_restricted"
+	// ErrCodeOwnerLinkNotClearable is 409; the reason is in RealmError.Details["reason"].
+	ErrCodeOwnerLinkNotClearable ErrorCode = "owner_link_not_clearable"
+	// ErrCodeDomainNotIncludable is 409; Details carry "domain" and "reason".
+	ErrCodeDomainNotIncludable ErrorCode = "domain_not_includable"
+	ErrCodeDomainRequired      ErrorCode = "domain_required"
+)
+
 // Typed passkey errors (SPEC §3.1). Each is the Cause of the decoded RealmError for its code, so
 // errors.Is works and IsCode / RealmError.Details stay available.
 var (
@@ -459,6 +483,8 @@ var (
 // passkeyCause maps a code to its typed sentinel, or nil.
 func passkeyCause(c ErrorCode) error {
 	switch c {
+	case ErrCodeDirectorySignInRequired: // not a passkey code; same two places need the sentinel
+		return ErrDirectorySignInRequired
 	case ErrCodePasskeySecondFactorOnly:
 		return ErrPasskeySecondFactorOnly
 	case ErrCodePasskeySignInDisabled:
@@ -787,6 +813,13 @@ var knownCodes = map[ErrorCode]struct{}{
 	ErrCodeReasonRequired: {}, ErrCodeInvalidReason: {}, ErrCodeDelinkMethodRequired: {}, ErrCodeDelinkMethodNotLinkable: {},
 	// SPEC §14.9 (R91-R95): local split-signing codes.
 	ErrCodeShareLoadFailed: {}, ErrCodeShareSourceReadOnly: {},
+	// SPEC §17.6 (customer workload links).
+	ErrCodeBindingRefused: {}, ErrCodeBindingOwnerOnly: {},
+	ErrCodeBindingManagersOnly: {}, ErrCodeServiceAccountHasLinks: {},
+	// SPEC §18.
+	ErrCodeDirectorySignInRequired: {}, ErrCodeDirectoryNotAvailable: {}, ErrCodeDirectoryChanged: {},
+	ErrCodeDirectoryAlreadyNamed: {}, ErrCodeAdminOrganization: {}, ErrCodeDirectoryNotFound: {},
+	ErrCodeDirectoryAddressRestricted: {}, ErrCodeOwnerLinkNotClearable: {}, ErrCodeDomainNotIncludable: {}, ErrCodeDomainRequired: {},
 }
 
 func isKnownCode(s string) bool {

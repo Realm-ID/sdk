@@ -72,6 +72,19 @@ export interface TenantRef {
   displayName?: string;
   /** Per-tenant MFA policy hint surfaced by some BFFs. Optional; partners ignore if unused. */
   mfaRequired?: boolean;
+  /** SPEC §18.3: this session cannot open the org, which accepts only accounts of `directory`. */
+  directorySignInRequired?: boolean;
+  directory?: { provider: string; domain: string };
+}
+
+/** An organization a sign-in did not open (SPEC §18.3). */
+export interface NotOpenedTenant {
+  tenantId: string;
+  displayName?: string;
+  /** `directory_sign_in_required` or `contact_admin_required`; the latter has no provider or domain. */
+  code: string;
+  provider?: string;
+  domain?: string;
 }
 
 /**
@@ -89,6 +102,8 @@ export interface LoginResponse {
   user?: UserSummary;
   tenants?: TenantRef[];
   defaultTenantId?: string;
+  /** SPEC §18.3: organizations this sign-in was refused by; absent when nothing was. */
+  notOpened?: NotOpenedTenant[];
   /** Issuer's re-enrol signal (SPEC §16.13); absent means "not said", never `false`. */
   passkeyReenrolSuggested?: boolean;
   /** Success-body MFA gate (BFF-SPEC v0.1). Status-based gates raise errors instead. */

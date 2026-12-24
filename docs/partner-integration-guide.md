@@ -1607,9 +1607,11 @@ a role, audit attribution), provision a first-class **service account**
   the invite reaper never touches it), holds a unique email-shaped
   *handle* (not a mailbox), and takes any role except
   `owner`/`platform_api`.
-- **Kind ↔ method invariant** — a `kind=service` account may
-  authenticate **only** via a `view_bff`-delivery OTP
-  (`grant_type=otp`); a human may **never** log in via that path. This
+- **Kind ↔ method invariant** — a `kind=service` account signs in with
+  a `view_bff`-delivery OTP (`grant_type=otp`), never with a sign-in
+  method a person uses; a human may **never** log in via that path. (A
+  cloud workload linked to the account signs in as it too: §6.11,
+  UNRELEASED.) This
   is a fixed system invariant, enforced at the `Login()` chokepoint.
 - **`view_bff` OTP flow** — issuing the login OTP with
   `delivery_mode=view_bff` returns the plaintext to your backend/BFF
@@ -2172,7 +2174,7 @@ downstream
 call) is identical. Federation only changes how the SDK obtains that
 first platform session: it exchanges the workload's ambient OIDC token
 via `grant_type=urn:ietf:params:oauth:grant-type:token-exchange` on
-`/auth/login` instead of presenting `grant_type=platform_api_key`.
+`/auth/token` instead of presenting `grant_type=platform_api_key`.
 
 Use a static key when the workload runs somewhere with no ambient
 federated identity (your own VM, a laptop, a non-Actions CI). Use
@@ -2252,14 +2254,16 @@ will be disabled; the release notice lists which.
 
 Every call below sends your platform token in `Authorization` and the owner
 as the actor in `X-User-Token` (R60, R65): bindings are administration, done
-by a person. After the actor-model release there are three binding kinds
-[derived from plan v3 § 3.10]:
+by a person. There are three binding kinds:
 
 | binding | realm | yields | carried? |
 | --- | --- | --- | --- |
 | your BFF boot (GCP or GitHub OIDC) — this section | your realm | a platform token (`platform_api`) | no: it IS the platform token (exempt from R60) |
 | `platform_mgmt_api` for CI key rotation (R66, §6.4.1) | base realm | an ordinary base-realm workload token | yes, by the RealmID BFF |
-| service-account target (R12; RealmID ops, your CLI CI) | base realm | a service-account token, `amr=["federated"]` | yes, by the RealmID BFF |
+| service-account target: a workload acts as one service account | your realm, or the base realm (RealmID's own CI) | that service account's token, `amr=["federated"]`; never a platform token | yes: by your backend on your realm, by the RealmID BFF on the base realm |
+
+The third kind is what your customers will use for their own services. It is not ready to offer to them yet:
+read §6.11 first.
 
 ### GCP (Cloud Run / GKE / GCE)
 
@@ -2426,10 +2430,12 @@ binding:
   rejected.
 - **one-time-use** — each assertion is consumed once, keyed on `jti`
   when present (GitHub) or `sha256(assertion)` when absent (GCP Google
-  ID tokens carry no `jti`). A replay returns `401`.
+  ID tokens carry no `jti`). A replay returns `409 assertion_replayed`:
+  fetch a fresh token and retry (the SDK does this for your own
+  sign-in).
 
-Any of unknown issuer, invalid/stale/replayed assertion, audience
-mismatch, or no matching binding fails the exchange with `401`.
+Any of unknown issuer, invalid or stale assertion, audience mismatch,
+or no matching binding fails the exchange with `401`.
 
 ### Out of v1: BYO-issuer
 
@@ -2802,10 +2808,11 @@ broken split there locks everyone out of the console.
 only the issuer verifies it. It is minted from `POST /auth/token` for every realm, split or not,
 as a finished `Bearer` token. `POST /auth/token/partial` refuses that grant with a coded `400`.
 The same holds for a workload-identity (WIF) token exchange that yields a PLATFORM token (R53):
-`/auth/token` serves it on every realm, and `/auth/token/partial` refuses it. Today EVERY WIF
-exchange yields a platform token, so WIF traffic is unaffected by split signing until a
-service-account target exists (R12). A WIF exchange that yields a USER token on a split realm goes
-to `/auth/token/partial`. A split realm therefore adds no co-signer dependency to your platform-token mint.
+`/auth/token` serves it on every realm, and `/auth/token/partial` refuses it. What a WIF exchange
+yields depends on its binding (§6.5): your backend's own boot binding yields a platform token, so it is
+unaffected by split signing. A binding with a service-account target yields that account's token,
+and on a split realm that exchange goes to `/auth/token/partial`; `/auth/token` answers
+`409 split_signing_required`. A split realm therefore adds no co-signer dependency to your platform-token mint.
 
 ### 6.8.2 Where your half lives (R39, G6)
 
@@ -3081,6 +3088,225 @@ func tenantSyncSA(r *http.Request, a realmid.DeviceApprover, req realmid.DeviceR
 <you>"; it is never compared with the approver's browser IP. A mistyped code costs the approver one of
 10 attempts per 15 minutes. "Not you? Sign it out" after the device connected signs the service account
 out on every machine.
+
+## 6.11 Let customer workloads sign in (NOT BUILT, UNRELEASED)
+
+> ⚠️ **UNRELEASED, planned (2026-12-23).** The SDK calls below are not published and RealmID's side is not released. Do not offer it
+> to your customers before its release: signing in by link id, and the organization's own list and removal, arrive
+> with it. Contract: `SPEC.md` §17. First release: Google Cloud and GitHub Actions.
+>
+> **OPEN before the release.** Two points are not decided: which **audience** the workload asks its cloud for
+> (shown as `<audience>` below), and where an organization reads its own audit events about links.
+
+§6.5 is about YOUR backend signing in without a key. This section is about your CUSTOMERS' services signing in
+to you without a key.
+
+**Example.** You run an observability platform. Acme is your customer and one organization in your realm. Acme's
+service runs on Cloud Run and sends you traces. Today it needs a key that somebody stores and rotates. With a
+link, it shows its Google identity instead and gets a short-lived token for a service account in Acme's
+organization.
+
+### Who does what
+
+| Part | Owner |
+| --- | --- |
+| Check the cloud identity, find the link, give out the token | RealmID |
+| Who may manage links, the authenticator code, list and remove | RealmID; you show it in your app |
+| An endpoint that takes the workload's identity token | **you** |
+| Trace intake (or any API) that accepts the RealmID token | **you** |
+| Which of your services or projects a service account maps to | **you** |
+| Fetching a new token before the old one expires | the workload, with instructions from **you** |
+
+### 1. Acme links its workload
+
+Someone at Acme, signed in to your app, picks or creates a service account (§6, "Service accounts") and links the
+workload to it. Your backend makes the call, with that person as the actor:
+
+```go
+ctx = realmid.WithUserToken(ctx, personAccessJWT) // the person at Acme
+link, err := realm.FederationBindings.Create(ctx, realmid.FederationBindingCreate{
+    Issuer:      "https://accounts.google.com",
+    MatchClaims: map[string]string{"sub": "109876543210987654321"}, // the Google service account's numeric id
+    Target: &realmid.FederationBindingTarget{
+        Kind:     realmid.FederationTargetServiceAccount,
+        TenantID: acmeOrgID,
+        UserID:   traceWriterID, // the service account
+    },
+})
+// link.ID is the link id. Show it: the workload needs it to sign in.
+```
+
+- The values to match are the ones in §6.5: `sub` for Google Cloud, the repository name and its two numeric ids
+  for GitHub Actions.
+- The person must type a fresh authenticator code. The first call answers `412 mfa_required`; follow the four
+  steps in §6.5.
+- `409 binding_exists` means Acme already has an active link with these values. Another customer may link the same
+  workload. Neither affects the other, and neither is told.
+
+**Who at Acme may do this is your setting,** `federation_bindings.managed_by`, changed by your platform's owner:
+
+| Value | Who manages Acme's links |
+| --- | --- |
+| `owner` (default) | Acme's owner. Others get `403 binding_owner_only`. |
+| `owner_and_admins` | Also a member whose role grants `service_accounts:manage`. Others get `403 binding_managers_only`. Such a member may link only to a service account whose role can only read (`403 role_owner_only` otherwise). |
+
+Use the two refusal codes to tell a person whom to ask. Going back to `owner` leaves existing links working.
+
+### 2. The workload signs in: your token endpoint
+
+The workload gets an identity token from its own cloud:
+
+```bash
+# Cloud Run, GKE, Compute Engine
+curl -s -H 'Metadata-Flavor: Google' \
+  'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=<audience>&format=full'
+
+# GitHub Actions (the job needs "permissions: id-token: write"); the token is in .value
+curl -s -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=<audience>"
+```
+
+It sends that token and its link id to an endpoint of yours. Your backend exchanges them. RealmID must see your
+platform token, so the workload cannot call RealmID for this itself.
+
+```go
+// POST /v1/workload-token   {"link_id": "...", "identity_token": "..."}
+func workloadToken(w http.ResponseWriter, r *http.Request) {
+    var in struct {
+        LinkID        string `json:"link_id"`
+        IdentityToken string `json:"identity_token"`
+    }
+    if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&in); err != nil {
+        http.Error(w, "bad request", http.StatusBadRequest)
+        return
+    }
+    res, err := realm.Auth.WorkloadLogin(r.Context(), realmid.WorkloadLoginRequest{
+        SubjectToken: in.IdentityToken,
+        BindingID:    in.LinkID,
+    })
+    if err != nil {
+        refuseWorkload(w, err) // the table below
+        return
+    }
+    if res.SubjectType != "service" { // never hand your own platform token to a caller
+        http.Error(w, "not a linked workload", http.StatusForbidden)
+        return
+    }
+    w.Header().Set("Content-Type", "application/json")
+    w.Header().Set("Cache-Control", "no-store")
+    _ = json.NewEncoder(w).Encode(map[string]any{
+        "access_token": res.AccessToken,
+        "expires_in":   res.ExpiresIn,
+    })
+}
+```
+
+TypeScript: `realm.auth.workloadLogin({ subjectToken, bindingId })`. Java:
+`realm.auth().workloadLogin(WorkloadLoginRequest.of(subjectToken, bindingId))`. On a split realm (§6.8) the SDK
+finishes the token for you; the code is the same.
+
+**The organization comes from the link.** There is no field for it. If the workload also sends an organization
+name, ignore it.
+
+**Whose fault is it?** A refusal can be about the workload's identity token, or about YOUR platform token. Both can
+arrive as `unauthorized`. **Read `details.server_code` first**, and only then `code`. The first row that fits wins:
+
+| The SDK returns | Answer the workload | Why |
+| --- | --- | --- |
+| `details.server_code` is `missing_binding_id` or `missing_subject_token` | `400` | The workload left out the link id or the identity token. |
+| `details.server_code` is `binding_requires_repository_ids` | `401` | An old GitHub link without the numeric ids. Create a new link. |
+| `details.server_code` is `invalid_bearer`, `platform_bearer_required` or `bff_bearer_invalid_tenant` | `503` | RealmID refused YOUR platform token. Not the workload's fault. Log the code and alert yourself. |
+| any other `details.server_code` | `503` | A problem between you and RealmID, for example `invalid_credentials`: your API key was revoked. Log and alert. |
+| `binding_refused` | `401` | The link cannot be used. RealmID never says why, so pass on a short list: check the link id, that the link is still active, that it matches this workload, and that the service account is active. |
+| `unauthorized`, with no `details.server_code` | `401` | The identity token is not valid: expired, too old, or for another audience. |
+| `assertion_replayed` | `409` | An identity token works once. Fetch a new one, at least one second later. |
+| anything else | `503` | A problem between you and RealmID, not the workload's fault. Log the code and alert yourself. |
+
+```go
+func refuseWorkload(w http.ResponseWriter, err error) {
+    status, msg := http.StatusServiceUnavailable, "sign-in is not available, try again later"
+    var re *realmid.RealmError
+    if errors.As(err, &re) {
+        serverCode, _ := re.Details["server_code"].(string)
+        switch { // details.server_code first, then the code
+        case serverCode == "missing_binding_id" || serverCode == "missing_subject_token":
+            status, msg = http.StatusBadRequest, "send link_id and identity_token"
+        case serverCode == "binding_requires_repository_ids":
+            status, msg = http.StatusUnauthorized, "this link is too old, create a new one"
+        case serverCode != "":
+            // your platform token or RealmID, not the workload: stays 503
+        case re.Code == realmid.ErrCodeBindingRefused:
+            status, msg = http.StatusUnauthorized, "check the link id, the link, and its service account"
+        case re.Code == realmid.ErrCodeUnauthorized:
+            status, msg = http.StatusUnauthorized, "the identity token is not valid"
+        case re.Code == realmid.ErrCodeAssertionReplayed:
+            status, msg = http.StatusConflict, "fetch a new identity token"
+        }
+    }
+    if status == http.StatusServiceUnavailable {
+        log.Printf("workload sign-in failed on our side: %v", err) // and alert
+    }
+    http.Error(w, msg, status)
+}
+```
+
+In TypeScript read `err.details?.server_code`, in Java `e.getDetails().get("server_code")`.
+
+### 3. Your intake accepts the token
+
+It is an ordinary access token of your realm, so check it as you check a person's:
+
+```go
+claims, err := realm.Verify(r.Context(), bearer, nil)
+if err != nil {
+    http.Error(w, "unauthorized", http.StatusUnauthorized)
+    return
+}
+// claims.TenantID is Acme's organization; claims.Subject is the service account.
+svc, ok := services.Find(claims.TenantID, claims.Subject)
+```
+
+- **Take the organization from `tenant_id`,** never from the data the workload sends. A trace that names another
+  customer in its attributes still belongs to the customer in the token.
+- **Map `(tenant_id, sub)` to your own service or project.** RealmID stores no such mapping. Decide what happens to a
+  service account you have not mapped yet: refuse it, or file its data under the organization.
+- `amr` contains `federated` on these tokens. A person's token never needs to be accepted at a machine-only intake.
+
+### 4. Renewal
+
+There is no refresh token. Before `expires_in` runs out, the workload fetches a NEW identity token and calls your
+endpoint again. It should keep the RealmID token in memory and reuse it for every request until then. It must not
+keep the identity token: that one works once and is refused when it is a few minutes old.
+
+If a workload can only send a fixed header, put a small helper beside it that renews the token.
+
+### 5. Listing and removing links
+
+```go
+ctx = realmid.WithUserToken(ctx, personAccessJWT)
+for link, err := range realm.Tenants.FederationBindings.List(ctx, acmeOrgID).All(ctx) { /* … */ }
+_, err = realm.Tenants.FederationBindings.Revoke(ctx, acmeOrgID, linkID) // 412 mfa_required first
+```
+
+- The same people who may create links may list and remove them. Removing asks for an authenticator code.
+- After a removal the next sign-in with that link is refused. **Tokens already given out keep working until they
+  expire.** Your intake checks tokens on its own and does not ask RealmID each time. To stop one sooner, refuse
+  that service account in your intake too.
+- A person from another organization gets `404`.
+
+### 6. What you can and cannot see
+
+A customer's links are the customer's business. RealmID emails only that organization's owner when a link is
+added or removed, not you. Your platform's audit feed does not show it, and the platform-level list and revoke
+(`/platforms/{id}/federation-bindings`) cover your own bindings only. Your backend still carries the calls, so if
+you log request bodies, keep the identity token and the access token out of the log.
+
+### 7. Giving a linked service account more power
+
+A link uses the account's current role. If someone raises the role of a service account that has active links to
+one that can do more than read, RealmID answers `409 service_account_has_links` with the number of links in
+`active_links`. Show the number, ask, and repeat the call with the confirmation
+(`UpdateUserRoleWithOptions(…, realmid.UpdateUserRoleOptions{ConfirmLinks: true})`).
 
 ## 7. Migration checklist
 

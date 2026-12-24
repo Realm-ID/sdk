@@ -15,6 +15,7 @@ import { parseErrorEnvelope } from "./envelope.js";
 import { ActorRequiredError } from "./actor-required.js";
 import { DeviceApprovalNotAllowedError } from "./device-approval-not-allowed.js";
 import { typedPasskeyError } from "./passkey-errors.js";
+import { DirectorySignInRequiredError } from "./sign-in-directory.js";
 import type { Logger } from "./logger.js";
 import { NOOP_LOGGER, redactCredential } from "./logger.js";
 import type { PlatformTokenManager } from "./platform-token-manager.js";
@@ -57,6 +58,11 @@ export interface RequestOptions {
    * manager itself doesn't recurse). Defaults to false.
    */
   skipPlatformToken?: boolean;
+  /**
+   * Re-labels a failure to get the platform token, so a caller can tell it from a refusal of the
+   * request itself. Not called for anything the request answers.
+   */
+  onPlatformTokenError?: (e: unknown) => unknown;
 }
 
 export class HttpClient {
@@ -97,7 +103,11 @@ export class HttpClient {
     }
     let bearer: string | undefined;
     if (!opts.skipPlatformToken && this.platformTokens) {
-      bearer = await this.platformTokens.getToken();
+      try {
+        bearer = await this.platformTokens.getToken();
+      } catch (e) {
+        throw opts.onPlatformTokenError ? opts.onPlatformTokenError(e) : e;
+      }
     }
     if (bearer) headers["authorization"] = `Bearer ${bearer}`;
     // The client-scoped user token is ADDITIVE — the platform token stays the
@@ -341,6 +351,7 @@ function mapErrorResponse(
   // R86: the server's `actor_required` is the SAME typed error as the SDK's local refusal.
   if (code === "actor_required") return new ActorRequiredError({ message, httpStatus: status, details });
   if (code === "device_approval_not_allowed") return new DeviceApprovalNotAllowedError({ message, httpStatus: status, details });
+  if (code === "directory_sign_in_required") return new DirectorySignInRequiredError({ message, httpStatus: status, details, retryAfterSeconds });
   const pk = typedPasskeyError(code, { message, httpStatus: status, details, retryAfterSeconds });
   if (pk) return pk;
   return new RealmError({ code, message, httpStatus: status, details, retryAfterSeconds });

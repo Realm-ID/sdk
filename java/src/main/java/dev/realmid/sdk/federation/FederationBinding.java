@@ -2,6 +2,7 @@ package dev.realmid.sdk.federation;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
@@ -26,4 +27,5 @@ public record FederationBinding(
         List<String> scope,
         String status,
         @JsonProperty("last_used_at") @JsonAlias("lastUsedAt") Long lastUsedAt,
-        @JsonProperty("created_at") @JsonAlias("createdAt") Long createdAt) {}
+        @JsonProperty("created_at") @JsonAlias("createdAt") Long createdAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) FederationBindingTarget target) {}

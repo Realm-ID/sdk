@@ -83,8 +83,23 @@ public record Session(
         // Set only when emailRecoveryCodes was requested AND codes were issued; a non-null false means "not sent".
         @JsonProperty("recovery_codes_emailed") @JsonAlias("recoveryCodesEmailed") Boolean recoveryCodesEmailed,
         // SPEC 16.13 - the issuer's re-enrol signal (an orphaned passkey and no active one). false when absent.
-        @JsonProperty("passkey_reenrol_suggested") @JsonAlias("passkeyReenrolSuggested") boolean passkeyReenrolSuggested
+        @JsonProperty("passkey_reenrol_suggested") @JsonAlias("passkeyReenrolSuggested") boolean passkeyReenrolSuggested,
+        // SPEC 18.3 - organizations this sign-in was refused by. Never null.
+        @JsonProperty("not_opened") @JsonAlias("notOpened") List<NotOpenedTenant> notOpened
 ) {
+
+    /** Constructor from before SPEC 18: nothing was refused. */
+    public Session(String accessToken, String refreshToken, long expiresIn, long refreshExp, long idleTtl,
+                   String expiresAt, String initiatedByUserId, Map<String, Object> user, List<TenantRef> tenants,
+                   String id, String createdAt, String lastUsedAt, String userAgent, String ip, String deviceName,
+                   boolean tenantChoiceRequired, List<TenantChoice> tenantChoices, String tenantId, String role,
+                   boolean reenrollRequired, List<String> revokedSids, List<String> recoveryCodes,
+                   Boolean recoveryCodesEmailed, boolean passkeyReenrolSuggested) {
+        this(accessToken, refreshToken, expiresIn, refreshExp, idleTtl, expiresAt, initiatedByUserId, user,
+                tenants, id, createdAt, lastUsedAt, userAgent, ip, deviceName, tenantChoiceRequired,
+                tenantChoices, tenantId, role, reenrollRequired, revokedSids, recoveryCodes,
+                recoveryCodesEmailed, passkeyReenrolSuggested, null);
+    }
 
     /** Pre-passkey constructor: no recovery codes, no re-enrol signal. */
     public Session(String accessToken, String refreshToken, long expiresIn, long refreshExp, long idleTtl,
@@ -107,6 +122,7 @@ public record Session(
 
     public Session {
         revokedSids = revokedSids == null ? List.of() : List.copyOf(revokedSids);
+        notOpened = notOpened == null ? List.of() : List.copyOf(notOpened);
         recoveryCodes = recoveryCodes == null ? List.of() : List.copyOf(recoveryCodes);
     }
 
@@ -126,7 +142,7 @@ public record Session(
         return new Session(accessToken, refreshToken, expiresIn, refreshExp, idleTtl, expiresAt,
                 initiatedByUserId, user, tenants, id, createdAt, lastUsedAt, userAgent, ip, deviceName,
                 tenantChoiceRequired, tenantChoices, tenantId, role, reenrollRequired, sids,
-                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested);
+                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested, notOpened);
     }
 
     /** Pre-§4.3a constructor: {@code reenrollRequired} is false. */
@@ -202,7 +218,7 @@ public record Session(
                 null, refreshToken, 0, refreshExp, idleTtl, expiresAt, initiatedByUserId, user, tenants, id,
                 createdAt, lastUsedAt, userAgent, ip, deviceName,
                 tenantChoiceRequired, tenantChoices, tenantId, role, reenrollRequired, revokedSids,
-                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested);
+                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested, notOpened);
     }
 
     public Session withMint(TokenResponse mint, String settledTenantId) {
@@ -221,7 +237,7 @@ public record Session(
                 idleTtl, expiresAt, initiatedByUserId, user, tenants, id, createdAt,
                 lastUsedAt, userAgent, ip, deviceName,
                 tenantChoiceRequired, tenantChoices, settledTenantId, r, reenrollRequired, revokedSids,
-                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested);
+                recoveryCodes, recoveryCodesEmailed, passkeyReenrolSuggested, notOpened);
     }
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TenantRef(
@@ -246,13 +262,40 @@ public record Session(
              * decides; the SDK never computes it. false when absent.
              */
             @JsonProperty("passkey_second_factor_only") @JsonAlias("passkeySecondFactorOnly")
-            boolean passkeySecondFactorOnly) {
+            boolean passkeySecondFactorOnly,
+            /** SPEC 18.3: this session cannot open the org, which accepts only accounts of {@code directory}. */
+            @JsonProperty("directory_sign_in_required") @JsonAlias("directorySignInRequired")
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+            boolean directorySignInRequired,
+            /** The directory a marked org accepts; null when not marked. */
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            TenantDirectory directory) {
+
+        /** Constructor from before SPEC 18: not marked. */
+        public TenantRef(String id, String role, String displayName, boolean mfaRequired,
+                         boolean passkeySecondFactorOnly) {
+            this(id, role, displayName, mfaRequired, passkeySecondFactorOnly, false, null);
+        }
 
         /** Pre-passkey constructor. */
         public TenantRef(String id, String role, String displayName, boolean mfaRequired) {
             this(id, role, displayName, mfaRequired, false);
         }
     }
+
+    /** SPEC 18.3: what a marked organization accepts. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TenantDirectory(String provider, String domain) {}
+
+    /** SPEC 18.3: an organization a sign-in did not open. {@code provider} and {@code domain} may be null. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record NotOpenedTenant(
+            @JsonProperty("tenant_id") @JsonAlias("tenantId") String tenantId,
+            @JsonProperty("display_name") @JsonAlias("displayName") String displayName,
+            String code,
+            String provider,
+            String domain) {}
 
     /** One option in the ADR-092 D5 single-tenant picker. */
     @JsonIgnoreProperties(ignoreUnknown = true)

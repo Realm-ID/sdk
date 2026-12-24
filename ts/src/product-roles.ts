@@ -153,7 +153,9 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  */
 export class LoginMintError extends Error {
   /** The session `/auth/login` created, intact and usable. */
-  readonly session: unknown;
+  get session(): unknown { return this.#session; }
+  /** Private: it holds live tokens, so no log or serialisation of the error may reach it. */
+  readonly #session: unknown;
   /** The tenant the mint was attempted for. */
   readonly tenantId: string;
   /**
@@ -165,7 +167,7 @@ export class LoginMintError extends Error {
   constructor(session: unknown, tenantId: string, cause: unknown) {
     super(`login succeeded but the mint for tenant ${tenantId} failed: ${String(cause)}`);
     this.name = "LoginMintError";
-    this.session = session;
+    this.#session = session;
     this.tenantId = tenantId;
     this.cause = cause;
   }

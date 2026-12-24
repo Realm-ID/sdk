@@ -650,6 +650,7 @@ func (r *Realm) handleLogin(w http.ResponseWriter, req *http.Request, opts *Midd
 		"org_session_mode": r.orgSessionModeOf(req.Context(), out.AccessToken),
 	}
 	passkeyResponseFields(resp, out)
+	notOpenedResponseField(resp, out)
 	if opts.TokenDelivery == "body" {
 		resp["refresh_token"] = out.RefreshToken
 	} else {
@@ -770,6 +771,7 @@ func (r *Realm) handleMFAVerify(w http.ResponseWriter, req *http.Request, opts *
 		"org_session_mode": r.orgSessionModeOf(req.Context(), out.AccessToken),
 	}
 	passkeyResponseFields(resp, out)
+	notOpenedResponseField(resp, out)
 	if opts.TokenDelivery == "body" {
 		resp["refresh_token"] = out.RefreshToken
 	} else {
@@ -837,6 +839,7 @@ func (r *Realm) handleMFARecovery(w http.ResponseWriter, req *http.Request, opts
 		"org_session_mode":  r.orgSessionModeOf(req.Context(), out.AccessToken),
 		"reenroll_required": out.ReenrollRequired,
 	}
+	notOpenedResponseField(resp, out)
 	if opts.TokenDelivery == "body" {
 		resp["refresh_token"] = out.RefreshToken
 	} else {

@@ -4,6 +4,13 @@ All notable changes to the Java SDK. Ships with a language-prefixed tag
 (`java-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records cross-cutting
 items affecting every SDK at once.
 
+## Unreleased (0.68.0): customer workload links and sign-in (SPEC §17; ADR-057 amendment 2026-12-23)
+
+- Added: an organization names its directory (SPEC §18; needs an issuer with these routes; none is released yet): `tenants().signIn()`, `DirectorySignInRequiredException` and the other §18.2 codes, marks and `notOpened()`. `Session` and `Session.TenantRef` gain components; the earlier constructors still work.
+- Added: `auth().workloadLogin`, `tenants().federationBindings().list` / `revoke`, `target` on the federation binding records (`FederationBinding` and `FederationBindingCreate` gain a last component), `updateUserRole(..., confirmLinks)`.
+- Added: `BINDING_REFUSED`, `BINDING_OWNER_ONLY`, `BINDING_MANAGERS_ONLY` and `SERVICE_ACCOUNT_HAS_LINKS`.
+- Changed, on EVERY call whose platform-token mint is refused: a registered code the issuer states now arrives on `getCode()`. Before, a suspended platform read as `BAD_REQUEST` (410) and a suspended account or organization as `UNAUTHORIZED` (403); they now read `REALM_SUSPENDED`, `USER_SUSPENDED`, `TENANT_DISABLED`, and a 429 reads `RATE_LIMITED`. An unregistered code still arrives as `details.server_code` with the code chosen from the status.
+
 ## 0.67.0 — platform-token retry rules 4a and 4b (SPEC §4.0 step 4) (2026-12-21)
 
 - **Changed: `HttpTransport` re-mints and retries a platform-bearer call ONCE only on a `401` that states `invalid_bearer` or states no code at all (rule 4a).** `401 unauthorized` is never retried, whatever its message (the message is never read). Before, `unauthorized` was retried, which replayed a wrong MFA code.

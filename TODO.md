@@ -206,6 +206,7 @@ in the same repo.
 
 ## Web packages (`@realm-id/web*`)
 
+- [ ] `web/packages/core/src/firebase-driver.ts` — the driver never signs out of Firebase; with one app per project a page can hold several signed-in Firebase users.
 - [ ] **The default OIDC `redirect_uri` drops the page's query string** (`web/packages/core/src/realm.ts:822`, "Current page URL without query/hash"; found by ui W1c, built `realm.js:747-750` in 0.12.0). A sign-in started from `/device?code=ABCD-EFGH` returns to `/device` and loses the code, so the device page (SPEC §15, `docs/device-approval-component.md`) must carry the code across sign-in itself (ui `docs/device-approval-screens.md`). Decide: keep the query in the default, or document the limitation. Not fixed in the device docs wave (W1b, 2026-11-03).
 
 - [ ] `web/packages/core/src/envelope.ts` + `memberships.ts` — `@realm-id/web`
@@ -407,6 +408,8 @@ module hash and demands a version bump (see the note at the top of this file).
   survives revocation, and it looks fine until the day it does not.
 
 - [ ] `ts/src/rotation.ts` (`splitExponent`, :38-46) — d_ri is drawn from `[0, lambda)` with no zero redraw; SPEC §14.14 wants uniform `[1, lambda)` and a redraw on a zero half. Held back (a constant-time measurement is queued against that file); also expose the pure split so check 1 can run in ts.
+- [ ] `docs/partner-integration-guide.md` — say what a client that is no browser does after a failed refresh: read `refresh_token` (body mode) or `Set-Cookie` from EVERY answer, errors included, and retry with that token; after the 5 s window a lost answer means a new sign-in. Asked by a partner, 2026-12-24.
+- [ ] `go/middleware.go` (`handleMFAVerify`), `java/src/main/java/dev/realmid/sdk/middleware/RealmFilter.java` (the MFA verify lane) — the MFA verify route takes only `challenge_token` / `challengeToken`, while the login answer names the field `mfa_challenge_token`, the recovery route accepts that name and ts accepts all three on verify. SPEC §10.1 step 5 documents only `challenge_token`. Fix: SPEC (accept `mfa_challenge_token` too), go and java, one test per language that feeds the login answer's own field name back. Reported by a partner, 2026-12-24.
 - [ ] `java/src/main/java/dev/realmid/sdk/auth/MfaVerifyOtpRequest.java` — `mfaVerifyOtp` has no `onBehalfOfIp` (Go `MFAVerifyOTPRequest` and ts have it, ts since 2026-12-11); a direct OTP-MFA verify from a partner server shares its per-IP bucket on the issuer.
 - [ ] `SPEC.md` §10.2 is silent on a negative or non-finite `maxAgeSeconds` (`mfaDefaultMaxAgeSeconds` and a rule's `maxAgeSeconds`). ts refuses NaN and ±Infinity at construction (`ts/src/middleware.ts`) but nothing refuses a negative value, and the test `SPEC10_2 a non-finite or negative maxAge is refused at construction` (`ts/src/middleware-spec-rules.test.ts`) names negatives it does not check. A rule is needed in the spec for all three languages (refuse at construction, or define a negative as 0), then the code and a test per language.
 - [ ] `ts/src/middleware.ts` — `onAuthFailure` now gets the `stage` for the `origin` and `verify` failures only; the login/refresh/mfa-verify/logout handlers (`handleLogin` etc.) never call the hook, though `SPEC.md` §10.5 lists the `before_login`, `login`, `refresh`, `mfa_verify`, `on_success` stages. Route their failures through `respondAuthFailure` with the stage and add a test per stage.
@@ -420,3 +423,10 @@ module hash and demands a version bump (see the note at the top of this file).
 
 - [ ] `web/packages/core/src/realm.ts` (`adopt`, `adoptVerified`, `login` in `onTabMessage`): the reference BFF's MFA verify mints a NEW `rsid_` and deletes the old one. A step-up (`adopt`) tells other tabs nothing and `mfa.verify` posts only `login`, after which a sibling calls `/me` with the dead bearer, gets 401 and clears the shared storage adapter. Read in code, not run. What a user sees: with the console open in two tabs, Asha confirms a second-factor code for a sensitive action in one tab; her next click in the other tab sends her to the sign-in screen, and the tab where she typed the code can be signed out with it or ask her to sign in again on reload. Decide how a new bearer reaches sibling tabs (never through the `storage` event); separate task.
 - [ ] `web/packages/core/src/realm.ts` (`fetch` with `tenantId`), tokenless: a tenant this tab never held gets `/token` with no bearer, and the 401 signs the person out. Read in code, not run.
+
+## web-admin: lists that stop at the first page (2026-12-23)
+
+- [ ] `platforms.listTenants` sends no `limit` or `cursor` and returns only `items`, so a console shows at most 50 organizations and cannot know that there are more. Return the page with `next_cursor` in a new method (the old one keeps its shape), then check every other list method in web-admin for the same fault. The console then loads the rest (`OrgsList.tsx` in ui).
+- [ ] `federationBindings.create` sends no `target`, so a keyless link for the management API cannot be made from a console (2026-12-24). Add `target` (`platform` default, `platform_mgmt`), then the console's Management API page gets "Add link".
+- [ ] `ssoDomains.listForPlatform` returns only the first page of domain requests (50). Return the cursor.
+- [ ] The realm patch type has no `user_api_keys`, so a console can show whether personal API keys are on but cannot switch them.

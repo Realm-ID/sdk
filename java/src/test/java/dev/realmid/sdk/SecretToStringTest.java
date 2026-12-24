@@ -29,6 +29,7 @@ class SecretToStringTest {
     /** Components that match the pattern but are not credentials (an error code, not a secret). */
     private static final Set<String> NOT_SECRET = Set.of(
             "RefreshOutcome.code",       // an error code
+            "NotOpenedTenant.code",      // a refusal code
             "OtpVerifyResponse.otpId",   // a row id
             "DomainClaim.claimToken",    // published by design: the caller puts it in a DNS TXT record
             "TxtRecord.value",           // ditto

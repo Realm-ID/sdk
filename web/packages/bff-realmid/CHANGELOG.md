@@ -16,6 +16,12 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
+## Unreleased — an organization names its directory (SPEC §18)
+
+Needs an issuer with these routes; none is released yet.
+
+- Added: the sign-in and `me` adapters carry `directory_sign_in_required`, `directory` and `not_opened` through to `@realm-id/web`.
+
 ## 0.10.2 — peer range accepts `@realm-id/web` 0.16 (2026-12-04)
 
 - Changed: the `@realm-id/web` peer range accepts 0.16. No source change.

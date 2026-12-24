@@ -327,6 +327,7 @@ HTTP status is in brackets.
 | `invalid_role` | [400] A service account may not hold `owner` or `platform_api`. | Choose another role. |
 | `platform_bot_immutable` | [400] Modifying the platform API bot, which RealmID manages. | Rotate its credentials through the API-keys routes instead. |
 | `service_account_not_found` | [404] No such service account in this organization. | Re-list service accounts. |
+| `service_account_has_links` | [409] NOT RELEASED (no server has workload links yet). A role change would give a service account with active workload links a role that confers authority (any permission whose action is not `read`), and every linked workload would get it. Nothing is written; `details.active_links` is the number of links. A bulk user import reports it as a row error. | Show the number to a person. To go ahead, repeat with `?confirm_links=true`; the links stay. |
 | `invalid_slug` | [400] An integration `slug` is not 2-48 lowercase letters, digits and single hyphens; or a platform slug is not 1-63 of lowercase a-z, 0-9, hyphen (no leading or trailing hyphen). | Fix the slug. |
 | `reserved_slug` | [409] The platform slug is reserved by RealmID. | Choose another slug. |
 | `display_name_required` | [400] An integration `display_name` is missing or blank. | Send one. |
@@ -381,7 +382,8 @@ HTTP status is in brackets.
 ## Workload identity federation codes
 
 Signing in with a workload's OIDC token, and managing trust bindings
-(`/platforms/{id}/federation-bindings`). HTTP status is in brackets.
+(`/platforms/{id}/federation-bindings`, and `/tenants/{id}/federation-bindings` for an organization's
+own links). HTTP status is in brackets.
 
 | Code | When | What to do |
 | --- | --- | --- |
@@ -395,6 +397,9 @@ Signing in with a workload's OIDC token, and managing trust bindings
 | `invalid_mapped_role` | [400] The role a binding maps to does not exist, is disabled, or cannot be held by a service principal (or the realm's role catalog cannot be resolved). | Map to an enabled role that service accounts may hold. |
 | `binding_exists` | [409] An active binding with these `match_claims` already exists. | Use the existing one, or revoke it first. |
 | `binding_not_found` | [404] No such binding. | Re-list the bindings. |
+| `binding_refused` | [401] NOT RELEASED (no server has workload links yet). A workload sign-in that sent `binding_id` was refused. It is one answer whether the id is unknown or badly formed, the link is revoked or belongs to another platform, the `subject_token` does not match it, a platform token it needs is missing, or the service account or its organization is gone or suspended. It does not say which. | Check, in this order: the id, the platform token, the claims of the `subject_token` against `match_claims`, the status of the service account. Then retry with a freshly fetched `subject_token`: a refused one is used up. |
+| `binding_owner_only` | [403] NOT RELEASED (no server has workload links yet). On this platform only the organization's owner may create, list or revoke the organization's workload links (`federation_bindings.managed_by` is `owner`, the default). | Ask the organization's owner. |
+| `binding_managers_only` | [403] NOT RELEASED (no server has workload links yet). On this platform only the organization's owner, or a member whose role grants `service_accounts:manage`, may create, list or revoke the organization's workload links. The caller is neither. | Ask the owner, or get a role that grants `service_accounts:manage`. |
 | `binding_requires_repository_ids` | [401] A GitHub federation exchange matched only a binding that names the repository but not its `repository_id` and `repository_owner_id`, and the realm has stopped accepting such bindings. | Re-create the binding with both `repository_id` and `repository_owner_id`, then retry the exchange. |
 
 ## Platform-token and authorization codes
@@ -692,6 +697,23 @@ Codes from the passkey (WebAuthn) routes, from the delink and address-edit reaso
 | `invalid_reason` | [400] A delink or address edit carried a `reason` other than `not_this_person`. | Send `not_this_person`. |
 | `delink_method_required` | [400] A delink with `reason: not_this_person` named no `method`. Nothing was revoked. | Send the `method` to cut. |
 | `delink_method_not_linkable` | [400] A delink with `reason: not_this_person` named `password` or `otp`, which are not linked identities. Nothing was changed. | Name a linked method, such as `google`. |
+
+## Organization directory codes (`/tenants/{id}/sign-in/*`, SPEC §18) — NOT RELEASED
+
+No server has these routes yet. HTTP status is in brackets.
+
+| Code | When | What to do |
+| --- | --- | --- |
+| `directory_sign_in_required` | [403] The organization accepts only accounts of its own directory, and this session or account is not one. `details` has `tenant_id`, `provider`, `domain`. | Keep the session. Tell the person which provider and domain to sign in with, or offer the other organizations. Do not retry with the same session. |
+| `directory_not_available` | [409] The rule cannot be turned on. `details.reason`: `not_open_yet`, `not_company_sign_in`, `private_account`, `sign_in_again`, `domain_not_held` or `domain_not_checked`. | `not_open_yet`: offer no button. `not_company_sign_in` / `private_account`: sign in with the work account at Microsoft or Google. `sign_in_again`: sign out and in again. `domain_not_held`: add the domain first. `domain_not_checked`: prove the domain or ask the platform to approve it. Treat an unknown reason as not available. |
+| `directory_changed` | [409] The directory sent is not the one of the caller's session. | "You are now signed in with another account. Look at the page again." |
+| `directory_already_named` | [409] Another directory is already set. | Show the one that is set. |
+| `admin_organization` | [403] A platform's own admin organization cannot have the rule. | Show no card. |
+| `directory_not_found` | [404] No such directory on this organization. | "This is no longer set." Read the state again. |
+| `directory_address_restricted` | [403] The new address would bring an outside member under the rule, and the caller may not name exceptions. | Only the organization's owner can do it; the platform turns the rule off first. |
+| `owner_link_not_clearable` | [409] `details.reason`: `rule_is_on`, `not_turned_off_by_platform` or `changed`. | `rule_is_on`: turn the rule off first. `not_turned_off_by_platform`: possible only after the platform turned it off. `changed`: look at the page again. |
+| `domain_not_includable` | [409] `details.domain`, `details.reason`: `rule_is_off`, `domain_not_held` or `domain_not_checked`. | `rule_is_off`: the rule is off, read the state again. `domain_not_held`: the domain is no longer the organization's. `domain_not_checked`: prove it or ask the platform to approve it. |
+| `domain_required` | [400] The call to include a domain had no domain. | A fault of the client. |
 
 ## Management / generic codes
 

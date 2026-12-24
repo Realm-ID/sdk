@@ -53,6 +53,7 @@ export type {
   RefreshConfig,
   RequestAdapters,
   ResponseAdapters,
+  NotOpenedTenant,
   TenantRef,
   TokenResponse,
   UserSummary,

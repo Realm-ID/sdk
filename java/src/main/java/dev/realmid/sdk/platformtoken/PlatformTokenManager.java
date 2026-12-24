@@ -319,12 +319,17 @@ public final class PlatformTokenManager {
                     ? ErrorCode.UNAUTHORIZED
                     : (status >= 500 ? ErrorCode.SERVER_ERROR : ErrorCode.BAD_REQUEST);
             String msg = what + " failed with HTTP " + status;
-            if (status == 409 && parsed != null && parsed.isObject()) {
-                // The one stated code this path reads (SPEC section 4.0.1): nested or flat.
+            Map<String, Object> details = null;
+            if (parsed != null && parsed.isObject()) {
+                // SPEC 3.3: a registered code lands on the code (realm_suspended, assertion_replayed). One the
+                // union does not name is kept as server_code, so a refused platform key
+                // (invalid_credentials) is told apart from anything else (SPEC 17.4 rule 7). Nested or flat.
                 JsonNode env = parsed.get("error");
                 JsonNode c = env != null && env.isObject() ? env.get("code") : parsed.get("code");
-                if (c != null && c.isTextual() && "assertion_replayed".equals(c.asText())) {
-                    code = ErrorCode.ASSERTION_REPLAYED;
+                if (c != null && c.isTextual() && !c.asText().isEmpty()) {
+                    ErrorCode stated = ErrorCode.fromWire(c.asText());
+                    if (stated != null) code = stated;
+                    else details = Map.of("server_code", c.asText());
                 }
             }
             if (parsed != null && parsed.isObject()) {
@@ -335,7 +340,7 @@ public final class PlatformTokenManager {
             if (logger.isLoggable(Level.ERROR)) {
                 logger.log(Level.ERROR, "realmid: {0} failed status={1}", what, status);
             }
-            throw new RealmException(code, msg, status, null);
+            throw new RealmException(code, msg, status, details);
         }
         if (parsed == null || !parsed.isObject()) {
             throw new RealmException(ErrorCode.SERVER_ERROR, what + " response was not JSON");

@@ -26,11 +26,13 @@ type partialWire struct {
 // returns it as a MintResult. A corrupt partial, a kid the bundle does not hold or a signature
 // that does not verify returns an error and NO access token. body may carry a refresh_token or
 // another user-token grant (an integration pass rides in X-User-Token on ctx).
-func (r *Realm) splitToken(ctx ctxpkg.Context, platformTok string, body map[string]any) (*MintResult, error) {
+func (r *Realm) splitToken(ctx ctxpkg.Context, platformTok string, body map[string]any, headers ...map[string]string) (*MintResult, error) {
 	var raw json.RawMessage
-	if err := r.http.do(ctx, requestOptions{
-		Method: "POST", Path: "/auth/token/partial", Bearer: platformTok, Body: body,
-	}, &raw); err != nil {
+	opts := requestOptions{Method: "POST", Path: "/auth/token/partial", Bearer: platformTok, Body: body}
+	if len(headers) > 0 {
+		opts.Headers = headers[0]
+	}
+	if err := r.http.do(ctx, opts, &raw); err != nil {
 		return nil, err
 	}
 	return r.finishPartial(ctx, raw)

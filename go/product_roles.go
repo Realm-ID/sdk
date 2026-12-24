@@ -154,7 +154,8 @@ func (r *Realm) resolveProductRoles(ctx ctxpkg.Context, tenantID, userID string)
 type LoginMintError struct {
 	// Session is the session /auth/login created, intact and usable. Its
 	// RefreshToken is the recovery anchor.
-	Session *Session
+	// It is left out of JSON, which would otherwise write the live tokens into a log.
+	Session *Session `json:"-"`
 	// TenantID is the tenant the mint was attempted for.
 	TenantID string
 	// Err is the underlying failure: a *ProductRolesError when YOUR handler gave

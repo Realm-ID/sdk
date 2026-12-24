@@ -59,6 +59,9 @@ export type ErrorCode =
   // BFF-only (SPEC §3.1 amendment 2026-12-03, owner ruling A): the passkey enrol-options route answers 400
   // `tenant_mismatch` when the `tenant_id` sent is not the session's org. The issuer never sends it.
   | "tenant_mismatch"
+  // SPEC §18.2: the organization accepts only accounts of its own directory. The session is
+  // kept; `details` carries `tenant_id`, `provider` and `domain`.
+  | "directory_sign_in_required"
   // A "may arrive" literal (SPEC §3.3): typed so `e.code === "mfa_too_many_fails"` compiles without a cast, but
   // NOT registered in KNOWN_ERROR_CODES. On the MFA routes (`classifyKeepingServerCode`) it arrives on `code`;
   // elsewhere it stays in `details.server_code`.
@@ -83,7 +86,7 @@ const KNOWN_ERROR_CODES: Record<Exclude<ErrorCode, "mfa_too_many_fails">, true> 
   tenant_not_member: true, device_approval_not_allowed: true, passkey_cancelled: true, passkey_aborted: true,
   passkey_origin_mismatch: true, passkey_unsupported: true, passkey_failed: true,
   passkey_already_registered: true, passkey_second_factor_only: true, passkey_sign_in_disabled: true,
-  passkey_wrong_org: true, tenant_mismatch: true, unknown: true,
+  passkey_wrong_org: true, tenant_mismatch: true, directory_sign_in_required: true, unknown: true,
 };
 
 export function isKnownErrorCode(code: string): code is ErrorCode {
@@ -102,6 +105,8 @@ export const PASSKEY_CODES: readonly ErrorCode[] = [
   "passkey_sign_in_disabled",
   "passkey_wrong_org",
 ];
+
+const TOKEN_KEYS = ["accessToken", "access_token", "refreshToken", "refresh_token", "session_token"];
 
 /**
  * Single error type used across the SDK. `code` is the canonical reason
@@ -137,6 +142,12 @@ export class RealmError extends Error {
       this.details = details;
       if (typeof details.retryAfter === "number") this.retryAfter = details.retryAfter;
     }
+    // This refusal leaves the session alive, and apps log it: no token is printed or serialised.
+    // `body` stays readable, for the refresh token a backend hands back in it.
+    if (code === "directory_sign_in_required") {
+      Object.defineProperty(this, "body", { enumerable: false });
+      if (details) this.details = Object.fromEntries(Object.entries(details).filter(([k]) => !TOKEN_KEYS.includes(k)));
+    }
   }
 }
 
@@ -146,6 +157,14 @@ export function classifyHttpStatus(status: number, body?: unknown): ErrorCode {
   for (const path of DEFAULT_CODE_PATHS) {
     const wire = pluckPath(body, path);
     if (typeof wire === "string" && (PASSKEY_CODES as readonly string[]).includes(wire)) return wire as ErrorCode;
+    // Likewise `directory_sign_in_required` (SPEC §18.2): as `forbidden` no screen could offer the other sign-in.
+    if (wire === "directory_sign_in_required") return wire;
+  }
+  // A backend on an SDK that does not know the code sends it as `server_code` beside a 403 `forbidden`.
+  if (status === 403 && DEFAULT_CODE_PATHS.some((p) => pluckPath(body, p) === "forbidden")) {
+    for (const path of [["server_code"], ["error", "server_code"]]) {
+      if (pluckPath(body, path) === "directory_sign_in_required") return "directory_sign_in_required";
+    }
   }
   if (status === 401) {
     // The ONE wire code this classifier reads from the body rather than

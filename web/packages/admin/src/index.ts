@@ -404,6 +404,24 @@ export type {
 
 /** ADR-057 federation-binding transport + wire shapes. */
 export { FederationBindingsClient } from "@realm-id/sdk";
+/** SPEC §18: reached as `admin.tenants.signIn`. */
+export { DirectorySignInRequiredError } from "@realm-id/sdk";
+export type {
+  TenantSignInClient,
+  SignInActor,
+  SignInDirectory,
+  SignInOwnDirectory,
+  SignInMemberCounts,
+  SignInDomainCount,
+  SignInDomainWaiting,
+  SignInDirectories,
+  SignInDirectoryRequest,
+  SignInException,
+  SignInMemberToClear,
+  SignInMemberOtherWay,
+  SignInMemberStanding,
+  SignInOwnerLinkCleared,
+} from "@realm-id/sdk";
 export type {
   FederationBinding,
   FederationBindingCreate,

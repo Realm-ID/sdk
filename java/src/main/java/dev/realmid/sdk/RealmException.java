@@ -74,6 +74,13 @@ public class RealmException extends RuntimeException {
         }
     }
 
+    /** The typed exception for {@code directory_sign_in_required} (SPEC 18.2), or null for any other code. */
+    public static RealmException directoryTyped(ErrorCode code, String message, int httpStatus, Map<String, Object> details) {
+        return code == ErrorCode.DIRECTORY_SIGN_IN_REQUIRED
+                ? new DirectorySignInRequiredException(message, httpStatus, details)
+                : null;
+    }
+
     /**
      * The typed passkey exception for {@code code} (SPEC 3.1), or null when the code is not one of
      * the four typed ones. Used where the HTTP error is built AND where a replayed refresh outcome

@@ -7,6 +7,8 @@ import type { HttpClient } from "./http.js";
 import { unwrapData } from "./envelope.js";
 import type { PrincipalKind } from "./roles.js";
 import type { PasskeyRevokeResult } from "./passkeys.js";
+import { TenantFederationBindingsClient } from "./federation-bindings.js";
+import { TenantSignInClient } from "./sign-in-directory.js";
 import { paginate, readPage, type Paginated, type PageOpts } from "./pagination.js";
 
 /** Tenant lifecycle status (issuer swagger `Tenant.status`). */
@@ -724,12 +726,18 @@ export class TenantsClient {
   readonly users: UsersClient;
   readonly driftReviews: DriftReviewsClient;
   readonly contactVerifications: ContactVerificationsClient;
+  /** The organization's own workload links (SPEC §17.2). No released server has workload links yet. */
+  readonly federationBindings: TenantFederationBindingsClient;
+  /** Which directory opens an organization (SPEC §18). */
+  readonly signIn: TenantSignInClient;
 
   constructor(private readonly http: HttpClient, private readonly realmId: string) {
     this.invitations = new InvitationsClient(http);
     this.users = new UsersClient(http);
     this.driftReviews = new DriftReviewsClient(http);
     this.contactVerifications = new ContactVerificationsClient(http);
+    this.federationBindings = new TenantFederationBindingsClient(http);
+    this.signIn = new TenantSignInClient(http);
   }
 
   list(opts?: PageOpts): Paginated<Tenant> {
@@ -832,12 +840,24 @@ export class TenantsClient {
    * is rejected — use transferOwner for the explicit handover.
    * Demoting the last owner returns RealmError(last_owner).
    *
+   * Giving a service account with active workload links a role that confers authority answers
+   * `409 service_account_has_links` with the number in `details.active_links`, and writes nothing.
+   * Show the number to a person, then repeat with `confirmLinks: true` (SPEC §17.5). The SDK never
+   * confirms by itself.
+   *
    * Wraps PATCH /tenants/{id}/users/{uid}/role.
+   * No released server has workload links yet.
    */
-  async updateUserRole(tenantId: string, userId: string, role: string): Promise<UpdateUserRoleResult> {
+  async updateUserRole(
+    tenantId: string,
+    userId: string,
+    role: string,
+    opts?: { confirmLinks?: boolean },
+  ): Promise<UpdateUserRoleResult> {
     return this.http.request<UpdateUserRoleResult>({
       method: "PATCH",
       path: `/tenants/${encodeURIComponent(tenantId)}/users/${encodeURIComponent(userId)}/role`,
+      query: { confirm_links: opts?.confirmLinks ? "true" : undefined },
       body: { role },
     });
   }

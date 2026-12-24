@@ -4,6 +4,23 @@ All notable changes to the Realm ID SDK monorepo. Each SDK
 (`ts/`, `go/`, `java/`) ships independently; cross-cutting items
 that affect every SDK at once are recorded under a shared heading.
 
+## Unreleased: an organization names its directory (SPEC §18; no issuer with these routes is released yet)
+
+- Added (go, ts, java; web-admin by inheritance): `tenants.signIn` — directory, exceptions, the people who can still sign in another way, `includeDomain` for a further checked domain, `clearOwnerLink` for the platform.
+- Added: `directory_sign_in_required` as a typed error; the codes `directory_not_available`, `directory_changed`, `directory_already_named`, `admin_organization`, `directory_not_found`, `directory_address_restricted`, `owner_link_not_clearable`, `domain_not_includable`, `domain_required`.
+- Added: sign-in answers carry a mark on an organization the session cannot open, and `not_opened`; the middlewares and `web-bff-realmid` pass them on in snake_case.
+- Changed (`@realm-id/web`): a 403 `directory_sign_in_required` keeps its own code instead of `forbidden`.
+- Source level: the Java enum `ErrorCode` and the TS union `ErrorCode` have new constants (an exhaustive switch without a default stops compiling); Go `Session` and `TenantRef` and the Java records `Session` and `Session.TenantRef` have new fields (unkeyed Go literals and Java record patterns change).
+- Changed (`@realm-id/web`): the Firebase app is named per project, app and `authDomain`.
+- Fixed (`@realm-id/web`): after a Firebase sign-in through one project, a sign-in for another project in the same page ran in the first one.
+
+## Unreleased: go `0.85.0`, customer workload links and sign-in (SPEC §17; no released server has them yet)
+
+- Added: `Auth.WorkloadLogin`, `Tenants.FederationBindings` (`List`, `Revoke`), `Target` on the federation binding types, and the confirmation (`Tenants.UpdateUserRoleWithOptions`) for a service account with links.
+- Added: the codes `binding_refused`, `binding_owner_only`, `binding_managers_only` and `service_account_has_links`.
+- Changed (go): `LoginMintError` leaves `Session` out of its JSON form, which held live tokens.
+- ts and java: see their own changelogs.
+
 ## go `0.84.0` · ts `0.71.0` · java `0.67.0` · web-admin `0.32.0` — platform-token retry rules 4a/4b (SPEC §4.0 step 4), permission words (§6.3), `me.search` (§7.5) (2026-12-21)
 
 - Changed (go, ts, java): a platform-bearer `401` re-mints and retries ONCE only when it states the code `invalid_bearer` or states no code at all. Any other `401` (`unauthorized` included) is returned as is, and the message text is never read. Before, a generic `401 unauthorized` was retried, which replayed a wrong MFA code a second time.

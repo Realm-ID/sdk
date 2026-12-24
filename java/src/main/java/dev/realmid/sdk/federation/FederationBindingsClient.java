@@ -27,7 +27,7 @@ public final class FederationBindingsClient {
         return "/platforms/" + enc(realmId) + "/federation-bindings";
     }
 
-    /** Paginate the platform's federation bindings. */
+    /** Paginate the platform's federation bindings; {@code service_account} links are left out (SPEC 17.2). No released server has workload links yet. */
     public Paginated<FederationBinding> list() {
         return Paginated.of(opts -> {
             Map<String, Object> q = new LinkedHashMap<>();
@@ -48,6 +48,7 @@ public final class FederationBindingsClient {
         b.put("match_claims", body.matchClaims());
         if (body.mappedRole() != null) b.put("mapped_role", body.mappedRole());
         if (body.scope() != null) b.put("scope", body.scope());
+        if (body.target() != null) b.put("target", body.target());
         JsonNode raw = http.request(HttpTransport.Request.of("POST", base()).body(b));
         return http.mapper().convertValue(raw, FederationBinding.class);
     }

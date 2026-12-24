@@ -4,6 +4,14 @@ All notable changes to the TypeScript SDK. Ships with a language-prefixed
 tag (`ts-vX.Y.Z`). The monorepo-level `../CHANGELOG.md` records
 cross-cutting items affecting every SDK at once.
 
+## Unreleased (0.72.0): customer workload links and sign-in (SPEC §17; ADR-057 amendment 2026-12-23)
+
+- Added: an organization names its directory (SPEC §18; needs an issuer with these routes; none is released yet): `tenants.signIn`, `DirectorySignInRequiredError` and the other §18.2 codes, marks and `notOpened`. The middleware sends the marks and `not_opened` to the browser in snake_case.
+- Added: `auth.workloadLogin`, `tenants.federationBindings.list` / `revoke`, `target` on the federation binding types, `updateUserRole(..., { confirmLinks })`.
+- Changed: `LoginMintError.session` is a getter over a private field, so `JSON.stringify` and `console.error` no longer print the session's tokens. Reading `error.session` is unchanged; a copy of the error by spread or `Object.keys` no longer carries it.
+- Added: `binding_refused`, `binding_owner_only`, `binding_managers_only` and `service_account_has_links` are registered codes.
+- Changed, on EVERY call whose platform-token mint is refused: a registered code the issuer states now arrives on `error.code`. Before, a suspended platform read as `bad_request` (410) and a suspended account or organization as `unauthorized` (403); they now read `realm_suspended`, `user_suspended`, `tenant_disabled`, and a 429 reads `rate_limited`. An unregistered code still arrives as `details.server_code` with `code` chosen from the status.
+
 ## 0.71.0 — platform-token retry rules 4a and 4b; permission words (SPEC §4.0 step 4, §6.3) (2026-12-21)
 
 - Changed: `HttpClient` (`request` and `requestRaw`) re-mints and retries ONCE only on a `401` that states `invalid_bearer` or states no code at all (rule 4a). `401 unauthorized` is never retried and the message is never read. The 18 one-use-secret routes of rule 4b are sent exactly once whatever the `401` says.
