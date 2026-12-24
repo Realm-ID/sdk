@@ -415,3 +415,8 @@ module hash and demands a version bump (see the note at the top of this file).
 - [ ] `CHANGELOG.md` — confirm it records the burned `go/v0.57.0` tag and the `go 0.58.1` never-tagged entry (from memory review 2026-12-09)
 - [ ] `scripts/test_claude_md_hygiene.py` — runs nowhere (not in `make script-tests`, not in CI): 9 of its 81 tests failed in a nested clone, cause not checked. Find the cause, fix the 9, then add it to `script-tests`.
 - [ ] `ts/src/errors.ts:642` — a comment still says `make check`, which is retired (the hook runs `make prepush`). It ships to npm, so reword it with the next ts release.
+
+## web: a new session bearer and the other tabs (tokenless, 2026-12-24)
+
+- [ ] `web/packages/core/src/realm.ts` (`adopt`, `adoptVerified`, `login` in `onTabMessage`): the reference BFF's MFA verify mints a NEW `rsid_` and deletes the old one. A step-up (`adopt`) tells other tabs nothing and `mfa.verify` posts only `login`, after which a sibling calls `/me` with the dead bearer, gets 401 and clears the shared storage adapter. Read in code, not run. What a user sees: with the console open in two tabs, Asha confirms a second-factor code for a sensitive action in one tab; her next click in the other tab sends her to the sign-in screen, and the tab where she typed the code can be signed out with it or ask her to sign in again on reload. Decide how a new bearer reaches sibling tabs (never through the `storage` event); separate task.
+- [ ] `web/packages/core/src/realm.ts` (`fetch` with `tenantId`), tokenless: a tenant this tab never held gets `/token` with no bearer, and the 401 signs the person out. Read in code, not run.

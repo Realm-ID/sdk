@@ -1073,7 +1073,7 @@ export class Realm {
 
   private applyMe(body: MeResponse): void {
     const tid = body.currentTenantId ?? body.tenants[0]?.id ?? null;
-    this.tokens.setCurrentTenant(tid);
+    this.tokens.follow(tid);
     if (tid && body.expiresAt !== undefined) {
       const expiresIn = resolveExpiresIn(undefined, body.expiresAt);
       if (expiresIn !== undefined) {

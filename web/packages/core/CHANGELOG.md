@@ -14,7 +14,9 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
-## Unreleased
+## 0.16.1 — a tab that follows another tab's organization switch stays signed in (2026-12-24)
+
+**Fixed (`refresh.tokenless` only).** After another tab switched organization, this tab's next `switchTenant` or `realm.fetch` went out without `Authorization`, was refused, and signed every tab out. The same happened when another tab signed in and `/me` named an organization this tab had not used. The session's bearer now follows the tenant (BFF-SPEC, "The browser side"). With one token per organization nothing changes: a token is never copied.
 
 **Added (type only).** `"mfa_too_many_fails"` joins the `ErrorCode` union as a "may arrive" literal (SPEC §3.3), so `e.code === "mfa_too_many_fails"` compiles without a cast. It is NOT registered: `isKnownErrorCode` and the envelope are unchanged, and outside the MFA routes the code still lands in `details.server_code`. Note: an exhaustive `switch` over `ErrorCode` with a `never` default now needs a case for it.
 

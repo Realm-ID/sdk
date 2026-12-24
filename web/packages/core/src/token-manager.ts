@@ -99,8 +99,10 @@ export class TokenManager {
         held.expiresAt = expiresAt;
       }
       this.sibling.set(tenantId, { at: Date.now(), expiresAt });
-    } else if (msg.type === "tenant_switched" && this.orgMode === "exclusive") {
-      this.dropOthers(msg.tenantId);
+    } else if (msg.type === "tenant_switched") {
+      // The bearer moves first: exclusive mode drops the tenant it is filed under.
+      this.follow(msg.tenantId);
+      if (this.orgMode === "exclusive") this.dropOthers(msg.tenantId);
     }
   }
 
@@ -129,6 +131,17 @@ export class TokenManager {
   }
 
   setCurrentTenant(tenantId: string | null): void {
+    this.currentTenantId = tenantId;
+  }
+
+  /**
+   * Moves the pointer to a tenant the session moved to elsewhere. A tokenless
+   * BFF has one bearer for the whole session, so it follows (BFF-SPEC § The
+   * browser side). A token per tenant is never copied.
+   */
+  follow(tenantId: string | null): void {
+    const held = this.currentTenantId ? this.tokens.get(this.currentTenantId) : undefined;
+    if (this.opts.refresh.tokenless && tenantId && held) this.tokens.set(tenantId, { ...held });
     this.currentTenantId = tenantId;
   }
 

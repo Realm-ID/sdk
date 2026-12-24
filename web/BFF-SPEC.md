@@ -402,6 +402,12 @@ to the session, not the tenant or the tab, so the browser SDK:
   tenant when its expiry is later than what it holds. Tokenless mode
   (`refresh.tokenless`) sends no `accessToken`; the receiver advances only the
   expiry of the bearer it already has.
+- **Tokenless: the one session bearer follows the tenant.** When a tab moves
+  to another tenant on a sibling's `tenant_switched`, or because `GET /me`
+  answers with another `currentTenantId`, it holds the bearer it already uses
+  (with its expiry) for that tenant too, so its next call carries it. With a
+  token per tenant (not `refresh.tokenless`) a token is **never** copied to
+  another tenant; that tenant is refreshed as usual.
 - **Never writes a token to `localStorage`.** When BroadcastChannel is absent
   the bus falls back to `storage` events (`multi-tab.ts`); on that path the
   message carries `{ type: "token_refreshed", tenantId }` only, and a tab still

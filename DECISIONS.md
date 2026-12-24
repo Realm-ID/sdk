@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-226 entries total — 171 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+227 entries total — 172 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-24 — web 0.16.1: the one session bearer follows the tenant across tabs](#2026-12-24--web-0161-the-one-session-bearer-follows-the-tenant-across-tabs)
 - [2026-12-22 — Error reference: invalid_bearer replaces bff_bearer_invalid/expired; invalid_role retired; unauthorized row amended (issuer v0.161.0)](#2026-12-22--error-reference-invalid_bearer-replaces-bff_bearer_invalidexpired-invalid_role-retired-unauthorized-row-amended-issuer-v01610)
 - [2026-12-21 — CI run 50815959610 red: java quickstart pinned 0.66.0 after the bump to 0.67.0](#2026-12-21--ci-run-50815959610-red-java-quickstart-pinned-0660-after-the-bump-to-0670)
 - [2026-12-21 — SDK 4a/4b retry rules, permission words, me.search built (go 0.84.0, ts 0.71.0, java 0.67.0, web-admin 0.32.0)](#2026-12-21--sdk-4a4b-retry-rules-permission-words-mesearch-built-go-0840-ts-0710-java-0670-web-admin-0320)
@@ -238,6 +239,20 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-24 — web 0.16.1: the one session bearer follows the tenant across tabs
+
+Symptom: after an organization switch in one tab, the next `switchTenant` or `realm.fetch` in another tab answered `401 session_missing` and signed every tab out.
+
+Root cause: the token manager files bearers per tenant. The `tenant_switched` handler, and `applyMe` after a sibling's `login`, moved the current-tenant pointer without a bearer for the new tenant. A tokenless session has one bearer for all tenants.
+
+Why it wasn't caught: `refresh-coordination.test.ts` covers `token_refreshed` between two managers for one tenant; no test followed `tenant_switched` and then made a call. A browser end-to-end run in the root repo showed it.
+
+Fix: `TokenManager.follow`, tokenless only, called from the `tenant_switched` branch (before exclusive mode drops the other tenants) and from `applyMe`. web `0.16.1`.
+
+Prevention: `tab-switch-bearer.test.ts`, with a fake BFF that refuses a bearerless call and a token-per-tenant control; the BFF-SPEC § The browser side sentence.
+
+Left open (TODO.md): a new bearer after an MFA verify does not reach sibling tabs.
 
 ## 2026-12-22 — Error reference: invalid_bearer replaces bff_bearer_invalid/expired; invalid_role retired; unauthorized row amended (issuer v0.161.0)
 
