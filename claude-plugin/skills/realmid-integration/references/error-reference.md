@@ -715,9 +715,9 @@ Codes from the passkey (WebAuthn) routes, from the delink and address-edit reaso
 | `delink_method_required` | [400] A delink with `reason: not_this_person` named no `method`. Nothing was revoked. | Send the `method` to cut. |
 | `delink_method_not_linkable` | [400] A delink with `reason: not_this_person` named `password` or `otp`, which are not linked identities. Nothing was changed. | Name a linked method, such as `google`. |
 
-## Audit event codes
+## Audit event codes — NOT RELEASED
 
-The audit event and daily-count reads. HTTP status is in brackets. None is a registered SDK code (`details.server_code`).
+The audit event and daily-count reads; no released server answers these codes yet. HTTP status is in brackets. None is a registered SDK code (`details.server_code`).
 
 | Code | When | What to do |
 | --- | --- | --- |

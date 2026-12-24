@@ -1,5 +1,6 @@
 package dev.realmid.sdk.tenants;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -21,4 +22,22 @@ public record SignInPreview(
         @JsonProperty("to_clear") Integer toClear,
         @JsonProperty("shut_out_elsewhere") int shutOutElsewhere,
         @JsonProperty("locks_you_out") boolean locksYouOut,
-        String reason) {}
+        String reason) {
+
+    /** A count of {@code people} or {@code shut_out_elsewhere} that did not come is -1: unknown. */
+    @JsonCreator
+    static SignInPreview fromWire(
+            @JsonProperty("domain") String domain,
+            @JsonProperty("accounts") String accounts,
+            @JsonProperty("directory_id") String directoryId,
+            @JsonProperty("people") Integer people,
+            @JsonProperty("ready") Integer ready,
+            @JsonProperty("with_password") Integer withPassword,
+            @JsonProperty("to_clear") Integer toClear,
+            @JsonProperty("shut_out_elsewhere") Integer shutOutElsewhere,
+            @JsonProperty("locks_you_out") boolean locksYouOut,
+            @JsonProperty("reason") String reason) {
+        return new SignInPreview(domain, accounts, directoryId, people == null ? -1 : people, ready,
+                withPassword, toClear, shutOutElsewhere == null ? -1 : shutOutElsewhere, locksYouOut, reason);
+    }
+}

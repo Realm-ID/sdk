@@ -45,6 +45,8 @@ test("SPEC18_calls: the four calls, their paths and bodies, -1 kept, absent numb
   const { realm, seen } = realmWith(() => answer());
   const s = realm.tenants.signIn;
   const got = await s.domains("t 1");
+  assert.deepEqual(got.domains[0], STATE.domains[0]);
+  assert.deepEqual(got.members, STATE.members);
   assert.equal(got.domains[0]!.ready, -1);
   assert.equal(got.domains[0]!.accounts, "microsoft");
   assert.equal("accounts" in got.domains[1]!, false);
@@ -137,6 +139,7 @@ test("SPEC18_calls: exceptions, lists of names, one person", async () => {
   assert.equal((await s.removeException("t1", "u2")).status, "removed");
   assert.equal((await s.membersToClear("t1").page()).items[0]!.contact_id, "c1");
   await s.membersToClear("t1", { domain: "de.globex.example" }).page();
+  await s.membersWithOtherWays("t1", { domain: "de.globex.example" }).page();
   assert.equal((await s.membersWithOtherWays("t1").page()).items[0]!.why, "no_choice");
   assert.equal((await s.membersShutOut("t1", "globex.example", "none").page()).items[0]!.address, "dana@de.globex.example");
   assert.equal((await s.member("t1", "u1"))?.covered, true);
@@ -147,7 +150,7 @@ test("SPEC18_calls: exceptions, lists of names, one person", async () => {
     q.sort();
     return q.toString();
   });
-  assert.deepEqual(queries, ["show=to_clear", "domain=de.globex.example&show=to_clear", "show=other_ways",
+  assert.deepEqual(queries, ["show=to_clear", "domain=de.globex.example&show=to_clear", "domain=de.globex.example&show=other_ways", "show=other_ways",
     "accounts=none&domain=globex.example&show=shut_out", "user_id=u1", "user_id=u9"]);
 });
 

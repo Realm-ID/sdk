@@ -86,6 +86,8 @@ class SignInDirectoryTest {
         assertEquals("7f3c", d.directoryId());
         assertEquals(-1, d.ready());
         assertEquals(15, d.people());
+        assertEquals(new SignInDomains.Domain("globex.example", true, "microsoft", "7f3c", "x", null, 15, -1, 3, 1, 15), d);
+        assertEquals(new SignInDomains.Members(9, 3, -1, 22, 1, 1), got.members());
         assertNull(got.domains().get(1).accounts());
         assertNull(got.domains().get(1).people());
         assertEquals(new SignInDomains.Ended("x", "platform", "google"), got.domains().get(1).ended());
@@ -120,6 +122,17 @@ class SignInDirectoryTest {
                     () -> realm.tenants().signIn().preview("t1", "globex.example", "google"));
             assertEquals(ErrorCode.SERVER_ERROR, e.getCode());
         }
+    }
+
+    @Test
+    void aCountThatDidNotComeIsUnknownNeverZero() {
+        record("GET /tenants/t1/sign-in/domains", "GET /tenants/t1/sign-in/domains/globex.example/preview");
+        answer = "{\"available\":[],\"domains\":[],\"members\":{\"ready\":2,\"exceptions\":null}}";
+        assertEquals(new SignInDomains.Members(2, -1, -1, -1, -1, -1), realm.tenants().signIn().domains("t1").members());
+        answer = "{\"domain\":\"globex.example\"}";
+        SignInPreview p = realm.tenants().signIn().preview("t1", "globex.example", "none");
+        assertEquals(-1, p.people());
+        assertEquals(-1, p.shutOutElsewhere());
     }
 
     @Test
@@ -240,11 +253,12 @@ class SignInDirectoryTest {
         assertEquals("c1", s.membersToClear("t1").stream().toList().get(0).contactId());
         s.membersToClear("t1", "de.globex.example").stream().toList();
         assertEquals("no_choice", s.membersWithOtherWays("t1").stream().toList().get(0).why());
+        s.membersWithOtherWays("t1", "de.globex.example").stream().toList();
         assertEquals("dana@de.globex.example",
                 s.membersShutOut("t1", "globex.example", "none").stream().toList().get(0).address());
         assertTrue(s.member("t1", "u1").orElseThrow().covered());
         assertTrue(s.member("t1", "u9").isEmpty());
-        assertEquals(List.of("show=to_clear", "show=to_clear&domain=de.globex.example", "show=other_ways",
+        assertEquals(List.of("show=to_clear", "show=to_clear&domain=de.globex.example", "show=other_ways", "show=other_ways&domain=de.globex.example",
                 "show=shut_out&domain=globex.example&accounts=none", "user_id=u1", "user_id=u9"),
                 queries.stream().map(q -> q.replaceAll("&limit=\\d+", "")).toList());
     }

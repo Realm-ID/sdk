@@ -1,5 +1,6 @@
 package dev.realmid.sdk.tenants;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
@@ -19,8 +20,9 @@ public record SignInDomains(
 
     /**
      * One domain the organization holds. {@code accounts} is {@code company}, {@code google} or
-     * {@code microsoft}, and null without a choice: nobody joins by the domain and nobody is bound
-     * by it. The five numbers are null for the platform's side; -1 means "could not count", never
+     * {@code microsoft}, and null without a choice: nobody is bound by the domain. Where choices can
+     * be made ({@code available} is not empty) nobody joins by it either; elsewhere joining works as
+     * before. A domain that has had a choice stays closed for joining. The five numbers are null for the platform's side; -1 means "could not count", never
      * "none".
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -49,5 +51,21 @@ public record SignInDomains(
             @JsonProperty("not_known") int notKnown,
             @JsonProperty("outside_address") int outsideAddress,
             @JsonProperty("no_address") int noAddress,
-            int exceptions) {}
+            int exceptions) {
+
+        /** A count that did not come is -1: unknown, never "none". */
+        @JsonCreator
+        static Members fromWire(
+                @JsonProperty("ready") Integer ready,
+                @JsonProperty("other_account") Integer otherAccount,
+                @JsonProperty("not_known") Integer notKnown,
+                @JsonProperty("outside_address") Integer outsideAddress,
+                @JsonProperty("no_address") Integer noAddress,
+                @JsonProperty("exceptions") Integer exceptions) {
+            return new Members(known(ready), known(otherAccount), known(notKnown), known(outsideAddress),
+                    known(noAddress), known(exceptions));
+        }
+
+        private static int known(Integer n) { return n == null ? -1 : n; }
+    }
 }

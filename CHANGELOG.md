@@ -11,7 +11,8 @@ that affect every SDK at once are recorded under a shared heading.
 - Added: sign-in answers carry a mark on an organization the session cannot open, and `not_opened`; the middlewares and `web-bff-realmid` pass them on in snake_case.
 - Added: an invitation answers `joins_by_domain` and `domain` for a role that waits.
 - Added (web-admin): `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; a grant may carry `proven_elsewhere` and `owner_notified`.
-- **Removed (ts, web-admin):** `self_asserted` is no longer in `SSO_DOMAIN_METHODS`.
+- **Removed (ts, web-admin):** `self_asserted` leaves `SSO_DOMAIN_METHODS`; released issuers still accept and send it.
+- **Release order:** publish these versions only after the issuer that has SPEC §18 is released.
 - Changed (`@realm-id/web`): a 403 `directory_sign_in_required` keeps its own code instead of `forbidden`.
 - Source level: the Java enum `ErrorCode` and the TS union `ErrorCode` have new constants (an exhaustive switch without a default stops compiling); Go `Session`, `TenantRef` and `Invitation` and the Java records `Session`, `Session.TenantRef` and `Invitation` have new fields (unkeyed Go literals and Java record patterns change).
 - Changed (`@realm-id/web`): the Firebase app is named per project, app and `authDomain`.

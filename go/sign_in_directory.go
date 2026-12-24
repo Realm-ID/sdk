@@ -2,6 +2,7 @@ package realmid
 
 import (
 	ctxpkg "context"
+	"encoding/json"
 	"errors"
 	"net/url"
 )
@@ -27,13 +28,25 @@ type SignInMemberCounts struct {
 	Exceptions     int `json:"exceptions"`
 }
 
+// UnmarshalJSON keeps a count that did not come at -1: unknown, never "none".
+func (m *SignInMemberCounts) UnmarshalJSON(b []byte) error {
+	type plain SignInMemberCounts
+	out := plain{Ready: -1, OtherAccount: -1, NotKnown: -1, OutsideAddress: -1, NoAddress: -1, Exceptions: -1}
+	if err := json.Unmarshal(b, &out); err != nil {
+		return err
+	}
+	*m = SignInMemberCounts(out)
+	return nil
+}
+
 // SignInDomain is one domain the organization holds, with its choice (SPEC §18.1).
 type SignInDomain struct {
 	Domain string `json:"domain"`
 	// Checked: proven or approved.
 	Checked bool `json:"checked"`
-	// Accounts is "company", "google" or "microsoft"; empty without a choice, when nobody joins
-	// by the domain and nobody is bound by it.
+	// Accounts is "company", "google" or "microsoft"; empty without a choice, when nobody is bound
+	// by the domain. Where choices can be made (Available is not empty) nobody joins by it either;
+	// elsewhere joining works as before. A domain that has had a choice stays closed for joining.
 	Accounts string `json:"accounts,omitempty"`
 	// DirectoryID is set only for "microsoft".
 	DirectoryID string `json:"directory_id,omitempty"`
@@ -86,6 +99,17 @@ type SignInPreview struct {
 	// "locks_you_out" or "sign_in_again".
 	LocksYouOut bool   `json:"locks_you_out,omitempty"`
 	Reason      string `json:"reason,omitempty"`
+}
+
+// UnmarshalJSON keeps People and ShutOutElsewhere at -1 when they did not come.
+func (p *SignInPreview) UnmarshalJSON(b []byte) error {
+	type plain SignInPreview
+	out := plain{People: -1, ShutOutElsewhere: -1}
+	if err := json.Unmarshal(b, &out); err != nil {
+		return err
+	}
+	*p = SignInPreview(out)
+	return nil
 }
 
 // SignInChoice is the body of SetDomain.

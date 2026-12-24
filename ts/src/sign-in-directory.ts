@@ -33,7 +33,11 @@ export interface SignInDomain {
   domain: string;
   /** Proven or approved. */
   checked: boolean;
-  /** Absent without a choice: nobody joins by the domain and nobody is bound by it. */
+  /**
+   * Absent without a choice: nobody is bound by the domain. Where choices can be made
+   * (`available` is not empty) nobody joins by it either; elsewhere joining works as before. A
+   * domain that has had a choice stays closed for joining.
+   */
   accounts?: SignInAccounts;
   /** For `microsoft` only. */
   directory_id?: string;

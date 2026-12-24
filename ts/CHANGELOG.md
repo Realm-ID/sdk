@@ -7,7 +7,8 @@ cross-cutting items affecting every SDK at once.
 ## Unreleased (0.72.0): customer workload links and sign-in (SPEC §17; ADR-057 amendment 2026-12-23)
 
 - Added: a sign-in choice per domain (SPEC §18; needs an issuer with these routes; none is released yet): `tenants.signIn` (`domains`, `preview`, `setDomain`, `removeChoice`, exceptions, lists of names, `clearOwnerLink`), `DirectorySignInRequiredError` (`provider` may be `undefined`) and the other §18.3 codes, marks and `notOpened`, `Invitation.joins_by_domain` and `domain`. The middleware sends the marks and `not_opened` to the browser in snake_case.
-- **Removed:** `self_asserted` from `SSO_DOMAIN_METHODS`. The server no longer has this method.
+- **Removed:** `self_asserted` from `SSO_DOMAIN_METHODS`. The coming issuer release drops this method; released issuers still accept and send it.
+- **Release order:** publish this version only after the issuer that has SPEC §18 is released, and do not upgrade before it.
 - Added: `auth.workloadLogin`, `tenants.federationBindings.list` / `revoke`, `target` on the federation binding types, `updateUserRole(..., { confirmLinks })`.
 - Changed: `LoginMintError.session` is a getter over a private field, so `JSON.stringify` and `console.error` no longer print the session's tokens. Reading `error.session` is unchanged; a copy of the error by spread or `Object.keys` no longer carries it.
 - Added: `binding_refused`, `binding_owner_only`, `binding_managers_only` and `service_account_has_links` are registered codes.

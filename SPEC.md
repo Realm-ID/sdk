@@ -3168,7 +3168,7 @@ stable `id` up front; the identifier is held as an unverified
   fails `RealmError(already_member)` (409).
 - `delete(tenantId, invitationId)` — revoke a pending invite.
 
-An address that can join by its domain answers `joins_by_domain` and `domain` (§18.5).
+An address that can join by its domain answers `joins_by_domain` and `domain` (§18.5, not released).
 
 ### 6.3 Users — `realm.tenants.users.*`
 
@@ -8482,7 +8482,8 @@ helper, example or default may state a value for a link until it is answered. Th
 
 ## 18. An organization chooses, per domain, which company accounts open it (ADDED 2026-12-24, UNRELEASED)
 
-**No released server has these routes yet.** A call today answers `404`. This section is the whole definition
+**No released server has the `/sign-in` routes yet.** A call to them today answers `404`; what §18.5 adds to
+existing routes is ignored or absent today, as it says there. This section is the whole definition
 of what the SDKs send and read; once the issuer's OpenAPI document carries a route, it wins where the two
 disagree. The issuer builds the four calls of §18.1 first; the calls of §18.2 have no server route yet.
 
@@ -8491,13 +8492,16 @@ one choice by the organization's owner:
 
 | `accounts` | Who may open the organization with an address at that domain |
 |---|---|
-| none (the field is absent) | no rule: nobody joins by this domain and nobody is bound by it |
+| none (the field is absent) | no rule: nobody is bound by this domain (see below for joining) |
 | `company` | any company account (Google or Microsoft) |
 | `google` | a company account at Google |
 | `microsoft` | a company account of the domain's Microsoft directory |
 
 A person with an address at a domain with a choice must sign in that way; everybody else is unaffected. The
 owner can name exceptions. The platform can take a choice away, never make one.
+
+Without a choice, where choices can be made (`available` is not empty) nobody joins by the domain either;
+elsewhere joining works as before. A domain that has had a choice stays closed for joining.
 
 ### 18.1 The domains and their choices: `realm.tenants.signIn.*`
 
@@ -8540,7 +8544,8 @@ away, or removing the domain, would do.
 | `reason` | with `locks_you_out` | `locks_you_out` or `sign_in_again` |
 
 - `-1` in any count means "could not count" and is handed on unchanged: never read it as none.
-- A number that is absent is absent, not zero: the platform's side gets no numbers and no `members`.
+- A number that is absent is absent, not zero: the platform's side gets no numbers and no `members`. In go and
+  java a count of `members`, `people` or `shut_out_elsewhere` that did not come reads `-1` (unknown).
 - **`directory_id` in `SetDomain`** is only compared with what the server looks up, never stored. When it
   differs, the call answers `409 directory_not_available` with `directory_moved`.
 - **Fresh second factor.** `SetDomain` (except `company` for a domain without a choice), `RemoveChoice` and
@@ -8629,7 +8634,11 @@ unknown value as "not available".
   level. `@realm-id/web` and `web-bff-realmid` read only that spelling; a field is absent when it does not apply,
   never `false`, `null` or an empty list.
 
-### 18.5 The domain requests, and invitations
+### 18.5 The domain requests, and invitations (not released)
+
+**Not released.** An issuer without this section ignores `requested_at` (the yes or no goes through even when
+the request was renewed meanwhile) and sends no `answered`; no server sends `joins_by_domain` or
+`proven_elsewhere` yet.
 
 - **A yes or no names the request it answers** (web-admin `ssoDomains`): `approve(grantId, {requestedAt?})` and
   `reject(grantId, reason?, {requestedAt?})` send `requested_at` as the row showed it. When the request was
@@ -8639,7 +8648,8 @@ unknown value as "not available".
   domain.
 - Removing a domain that has a choice answers `409 sign_in_choice_set` on the organization's side: take the
   choice away first. The platform's removal or rejection takes the choice with it.
-- `self_asserted` is not a domain method.
+- `self_asserted` is not a domain method of an issuer with this section. Released issuers still accept and
+  send it: do not upgrade to an SDK without it before that issuer is released.
 - **A role that waits.** For an address that can join by its domain, an invitation answers `joins_by_domain:
   true` and `domain`, as do the items of the list (go `JoinsByDomain`, `Domain`; ts `joins_by_domain`,
   `domain`; java `joinsByDomain()`, `domain()`). No mail is sent and `expires_at` is `0`, which means "no

@@ -131,8 +131,9 @@ export interface SSODomainVerifyResult {
 
 /**
  * The answer of approve and reject: the grant, and what the call did. `request`: the domain was
- * waiting; `domain`: a no took an active one away; `nothing`: nothing was written.
+ * waiting; `domain`: it was not waiting; `nothing`: nothing was written. `answered` is absent from
+ * an issuer without SPEC §18.5 (not released).
  */
 export interface SSODomainAnswer extends SSODomainGrant {
-  answered: "request" | "domain" | "nothing";
+  answered?: "request" | "domain" | "nothing";
 }

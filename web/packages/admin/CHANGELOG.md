@@ -4,6 +4,10 @@
 
 **Added.** `admin.tenants.signIn` (inherited from the bundled `@realm-id/sdk`: `domains`, `preview`, `setDomain`, `removeChoice`, exceptions, lists of names, `clearOwnerLink`) with its types and `DirectorySignInRequiredError`. `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; `SSODomainAnswer`, `proven_elsewhere`, `owner_notified`. Needs an issuer with these routes; none is released yet.
 
+**Removed.** `self_asserted` from the re-exported `SSO_DOMAIN_METHODS`. The coming issuer release drops this method; released issuers still accept and send it.
+
+**Release order.** Publish this version only after the issuer that has SPEC §18 is released, and do not upgrade before it. An issuer without it ignores `requestedAt` and sends no `answered`.
+
 ## 0.32.0 — `me.search`; permission words re-exported; bundles `@realm-id/sdk` 0.71.0 (2026-12-21)
 
 **Added.** `MeClient.search(q, { limit? })` over `GET /me/search` (SPEC §7.5) with `MeSearchItem` / `MeSearchResponse`; the response is returned as the issuer sent it. `PERMISSION_GROUPS`, `PERMISSION_WORDS`, `describePermissions`, `permissionSentence` (SPEC §6.3) are re-exported from `@realm-id/sdk` next to `confersAuthority`.

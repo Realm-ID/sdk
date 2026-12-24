@@ -49,7 +49,7 @@ export interface ListPlatformSSODomainsOpts {
 export interface SSODomainAnswerOpts {
   /**
    * `requested_at` as the row showed it. When the request was answered or renewed meanwhile:
-   * `409 request_changed`, nothing written.
+   * `409 request_changed`, nothing written. Not released: an issuer without SPEC §18.5 ignores it.
    */
   requestedAt?: string;
 }
@@ -118,7 +118,9 @@ export class SSODomainsClient {
 
   /**
    * Give up (or take away) a grant. Starts a 7-day re-claim cooldown. On the organization's side a
-   * domain with a sign-in choice answers `409 sign_in_choice_set` (SPEC §18.5).
+   * domain with a sign-in choice answers `409 sign_in_choice_set`. From the platform's side such a
+   * domain loses its choice with the removal, which then needs a signed-in person and a fresh second
+   * factor (`403 actor_required`, `412 mfa_required`) (SPEC §18.5, not released).
    */
   async revoke(tenantId: string, domain: string): Promise<SSODomainGrant> {
     return this.http.request<SSODomainGrant>({

@@ -58,6 +58,13 @@ func TestSPEC18_calls_domains(t *testing.T) {
 		d[0].Ready == nil || *d[0].Ready != -1 || *d[0].People != 15 || d[0].Ended != nil {
 		t.Fatalf("state = %+v", got)
 	}
+	if !d[0].Checked || d[0].Domain != "globex.example" || d[0].Since != "2027-01-03T10:00:00Z" || *d[0].WithPassword != 3 ||
+		*d[0].ToClear != 1 || *d[0].PeopleOnlyHere != 15 {
+		t.Fatalf("domain = %+v", d[0])
+	}
+	if *got.Members != (SignInMemberCounts{Ready: 9, OtherAccount: 3, NotKnown: -1, OutsideAddress: 22, NoAddress: 1, Exceptions: 1}) {
+		t.Fatalf("members = %+v", *got.Members)
+	}
 	if d[1].Accounts != "" || d[1].People != nil || d[1].Ended == nil || *d[1].Ended != (SignInEnded{At: "2027-01-05T09:00:00Z", Side: "platform", From: "google"}) {
 		t.Fatalf("ended = %+v", d[1])
 	}
@@ -146,6 +153,29 @@ func TestSPEC18_calls_preview(t *testing.T) {
 	}
 }
 
+// SPEC18_calls: a count that did not come is "could not count" (-1), never 0.
+func TestSPEC18_calls_missing_count_is_unknown(t *testing.T) {
+	var seen []string
+	status, answer := 200, `{"available":[],"domains":[],"members":{"ready":2,"exceptions":null}}`
+	h := record(&seen, &status, &answer)
+	r := signInRealm(t, map[string]http.HandlerFunc{
+		"/tenants/t1/sign-in/domains":                        h,
+		"/tenants/t1/sign-in/domains/globex.example/preview": h,
+	})
+	got, err := r.Tenants.SignIn.Domains(ctxpkg.Background(), "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *got.Members != (SignInMemberCounts{Ready: 2, OtherAccount: -1, NotKnown: -1, OutsideAddress: -1, NoAddress: -1, Exceptions: -1}) {
+		t.Fatalf("members = %+v", *got.Members)
+	}
+	answer = `{"domain":"globex.example"}`
+	p, err := r.Tenants.SignIn.Preview(ctxpkg.Background(), "t1", "globex.example", "none")
+	if err != nil || p.People != -1 || p.ShutOutElsewhere != -1 {
+		t.Fatalf("preview = %+v %v", p, err)
+	}
+}
+
 // SPEC18_calls: the platform clears the owner's old link.
 func TestSPEC18_calls_owner_link_clear(t *testing.T) {
 	var seen []string
@@ -187,7 +217,7 @@ func TestSPEC18_calls_exceptions_and_members(t *testing.T) {
 				_, _ = w.Write([]byte(`{"user_id":"u2","name":"Priya","other_ways":[]}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"items":[{"user_id":"u1","other_ways":["password"]},{"user_id":"u3","other_ways":null}],"next_cursor":null}`))
+			_, _ = w.Write([]byte(`{"items":[{"user_id":"u1","name":"Dana","added_at":"2027-01-02T09:00:00Z","added_by":{"id":"u2","name":"Priya"},"other_ways":["password"]},{"user_id":"u3","other_ways":null}],"next_cursor":null}`))
 		},
 		"/tenants/t1/sign-in/exceptions/u2": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"status":"removed"}`))
@@ -220,6 +250,11 @@ func TestSPEC18_calls_exceptions_and_members(t *testing.T) {
 	if len(page.Items) != 2 || len(page.Items[0].OtherWays) != 1 || page.Items[1].OtherWays != nil {
 		t.Fatalf("exceptions = %+v", page.Items)
 	}
+	first := page.Items[0]
+	if first.UserID != "u1" || first.Name != "Dana" || first.AddedAt != "2027-01-02T09:00:00Z" || first.AddedBy == nil ||
+		*first.AddedBy != (SignInActor{ID: "u2", Name: "Priya"}) || first.OtherWays[0] != "password" {
+		t.Fatalf("exception = %+v", first)
+	}
 	added, err := s.AddException(ctx, "t1", "u2")
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +267,7 @@ func TestSPEC18_calls_exceptions_and_members(t *testing.T) {
 		t.Fatalf("removed = %+v %v", removed, err)
 	}
 	clear, err := s.MembersToClear(ctx, "t1", "").Page(ctx, nil)
-	if err != nil || len(clear.Items) != 1 || clear.Items[0].ContactID != "c1" || clear.Items[0].Account != "not_known" {
+	if err != nil || len(clear.Items) != 1 || clear.Items[0].ContactID != "c1" || clear.Items[0] != (SignInMemberToClear{UserID: "u1", Name: "Dana", ContactID: "c1", Address: "dana@globex.example", Method: "google", Account: "not_known"}) {
 		t.Fatalf("to_clear = %+v %v", clear, err)
 	}
 	if _, err := s.MembersToClear(ctx, "t1", "de.globex.example").Page(ctx, nil); err != nil {
@@ -241,6 +276,9 @@ func TestSPEC18_calls_exceptions_and_members(t *testing.T) {
 	other, err := s.MembersWithOtherWays(ctx, "t1", "").Page(ctx, nil)
 	if err != nil || len(other.Items) != 1 || other.Items[0].Why != "no_choice" || other.Items[0].Domain != "de.globex.example" {
 		t.Fatalf("other_ways = %+v %v", other, err)
+	}
+	if _, err := s.MembersWithOtherWays(ctx, "t1", "de.globex.example").Page(ctx, nil); err != nil {
+		t.Fatal(err)
 	}
 	shut, err := s.MembersShutOut(ctx, "t1", "globex.example", "none").Page(ctx, nil)
 	if err != nil || len(shut.Items) != 1 || shut.Items[0].Address != "dana@de.globex.example" {
@@ -253,7 +291,7 @@ func TestSPEC18_calls_exceptions_and_members(t *testing.T) {
 	if none, err := s.Member(ctx, "t1", "u9"); err != nil || none != nil {
 		t.Fatalf("no item = %+v %v", none, err)
 	}
-	want := []string{"show=to_clear", "domain=de.globex.example&show=to_clear", "show=other_ways",
+	want := []string{"show=to_clear", "domain=de.globex.example&show=to_clear", "show=other_ways", "domain=de.globex.example&show=other_ways",
 		"accounts=none&domain=globex.example&show=shut_out", "user_id=u1", "user_id=u9"}
 	if fmt.Sprint(queries) != fmt.Sprint(want) {
 		t.Fatalf("queries = %v", queries)
