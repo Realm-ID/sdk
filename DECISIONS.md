@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-236 entries total — 181 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+237 entries total — 182 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-25 — A role that waits and an owner who changed: the names the SDKs did not know (RCA)](#2026-12-25--a-role-that-waits-and-an-owner-who-changed-the-names-the-sdks-did-not-know-rca)
 - [2026-12-25 — Who can open: the numbers and names after a choice come from the server; claim always answers a grant (RCA)](#2026-12-25--who-can-open-the-numbers-and-names-after-a-choice-come-from-the-server-claim-always-answers-a-grant-rca)
 - [2026-12-25 — Firebase sentence in the sign-in card; own exception refusal; GET /me without a user stays signed out](#2026-12-25--firebase-sentence-in-the-sign-in-card-own-exception-refusal-get-me-without-a-user-stays-signed-out)
 - [2026-12-25 — Who can open: cancel really cancels, and the numbers before a yes are the ones after it (RCA)](#2026-12-25--who-can-open-cancel-really-cancels-and-the-numbers-before-a-yes-are-the-ones-after-it-rca)
@@ -248,6 +249,12 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-25 — A role that waits and an owner who changed: the names the SDKs did not know (RCA)
+
+**What and why.** SPEC §6.3, §18.2, §18.3, §18.5. go, ts and java register `not_signed_in_yet` and `owner_changed` and know the bulk outcomes `refused_not_signed_in_yet` and `refused_platform_bot`; web-admin exports the outcome types. The error reference has rows for both codes and for `missing_user_id`, which stays unregistered: only a faulty client meets it. web-admin goes to 0.33.2, because its tarball bundles the changed ts SDK and the console vendors it by file name. The other web packages have the same content and keep their versions.
+
+**RCA.** Symptom: a refused status write on a waiting role, and a transfer that met another change, arrived as the general code `conflict`; two bulk outcomes were missing from the types (Java read them as `UNKNOWN`). Root cause: the SDK's section was written before the contract gained the three names; `refused_platform_bot` is older and was never copied. Why not caught: the parity check compares the three SDKs with each other, not with the OpenAPI document. Fix: as above, compared by hand with the final document. Prevention: tests per language name both codes and all outcomes; a check of the SDK enums against the OpenAPI document does not exist and is noted in `TODO.md`.
 
 ## 2026-12-25 — Who can open: the numbers and names after a choice come from the server; claim always answers a grant (RCA)
 

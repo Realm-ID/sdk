@@ -168,12 +168,20 @@ test("SPEC18_calls: an invitation of a role that waits", async () => {
 });
 
 test("SPEC18_refusal: the codes are registered, the ones of the dropped calls are not", () => {
-  for (const code of ["directory_sign_in_required", "directory_not_available", "directory_lookup_failed", "invalid_accounts", "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed", "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain"]) {
+  for (const code of ["directory_sign_in_required", "directory_not_available", "directory_lookup_failed", "invalid_accounts", "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed", "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain", "not_signed_in_yet", "owner_changed"]) {
     assert.ok(isKnownCode(code), code);
   }
   for (const code of ["directory_changed", "directory_already_named", "directory_not_found", "domain_not_includable", "domain_required"]) {
     assert.equal(isKnownCode(code), false, code);
   }
+});
+
+test("SPEC18_refusal: a status write on a role that waits, and a transfer beside another change, keep their code", async () => {
+  const { realm } = realmWith((url) =>
+    json(409, { error: { code: url.pathname.endsWith("/status") ? "not_signed_in_yet" : "owner_changed", message: "m" } }));
+  const code = (want: string) => (e: unknown) => e instanceof RealmError && e.code === want;
+  await assert.rejects(realm.tenants.users.updateStatus("t1", "u1", "suspended"), code("not_signed_in_yet"));
+  await assert.rejects(realm.tenants.transferOwner("t1", "u2"), code("owner_changed"));
 });
 
 test("SPEC18_refusal: typed with its fields, with and without a provider", async () => {

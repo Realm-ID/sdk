@@ -339,7 +339,7 @@ export type {
 } from "@realm-id/sdk/internal";
 
 export { RealmError } from "@realm-id/sdk";
-export type { ErrorCode } from "@realm-id/sdk";
+export type { ErrorCode, BulkStatusOutcome, BulkStatusResult } from "@realm-id/sdk";
 
 /**
  * ADR-081 / ADR-101 role predicates, re-exported from `@realm-id/sdk` so a

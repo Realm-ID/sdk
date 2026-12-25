@@ -85,7 +85,7 @@ func TestUsersBulkUpdateStatus(t *testing.T) {
 		method = r.Method
 		b, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(b, &got)
-		_, _ = w.Write([]byte(`{"results":[{"user_id":"u1","outcome":"updated"},{"user_id":"u2","outcome":"refused_owner"}]}`))
+		_, _ = w.Write([]byte(`{"results":[{"user_id":"u1","outcome":"updated"},{"user_id":"u2","outcome":"refused_owner"},{"user_id":"u3","outcome":"refused_platform_bot"},{"user_id":"u4","outcome":"refused_not_signed_in_yet"}]}`))
 	})
 	r := joinedViaRealm(t, mux)
 	res, err := r.Tenants.Users.BulkUpdateStatus(context.Background(), "t1", []string{"u1", "u2"}, UserStatusSuspended)
@@ -99,7 +99,8 @@ func TestUsersBulkUpdateStatus(t *testing.T) {
 	if len(ids) != 2 || got["status"] != "suspended" {
 		t.Errorf("body %v", got)
 	}
-	if len(res.Results) != 2 || res.Results[0].UserID != "u1" || res.Results[0].Outcome != BulkOutcomeUpdated || res.Results[1].Outcome != BulkOutcomeRefusedOwner {
+	if len(res.Results) != 4 || res.Results[0].UserID != "u1" || res.Results[0].Outcome != BulkOutcomeUpdated || res.Results[1].Outcome != BulkOutcomeRefusedOwner ||
+		res.Results[2].Outcome != BulkOutcomeRefusedPlatformBot || res.Results[3].Outcome != BulkOutcomeRefusedNotSignedInYet {
 		t.Errorf("results %+v", res)
 	}
 	if _, err := r.Tenants.Users.BulkUpdateStatus(context.Background(), "t1", nil, UserStatusSuspended); err == nil {

@@ -251,6 +251,8 @@ public enum ErrorCode {
     DIRECTORY_ADDRESS_RESTRICTED("directory_address_restricted"),
     OWNER_LINK_NOT_CLEARABLE("owner_link_not_clearable"),
     JOINS_BY_DOMAIN("joins_by_domain"),
+    NOT_SIGNED_IN_YET("not_signed_in_yet"),
+    OWNER_CHANGED("owner_changed"),
     METHOD_VIOLATES_KIND("method_violates_kind"),
     SOURCE_NOT_FOUND("source_not_found"),
     USER_NOT_FOUND("user_not_found"),

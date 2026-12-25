@@ -257,6 +257,8 @@ in the same repo.
 
 - [ ] `<WhoCanOpen/>`: a person whose only second factor is a passkey cannot give the fresh code unless the realm has a `stepUpPrompt`; `@realm-id/web` exports no way to fetch the passkey options for a given challenge (`web/packages/react/src/whoCanOpenParts.tsx`).
 
+- [ ] No check compares the closed value sets of the SDKs (for example the bulk status outcomes) with the issuer's OpenAPI document; `refused_platform_bot` was missing for that reason (`scripts/taxonomy-parity.py` compares only the three SDKs with each other).
+
 - [ ] Flaky: "another tab's switch never makes a marked organization current here" failed once in the whole web suite at its positive control (the other tab's message had not arrived after 30 ms) and passed 5 of 5 alone and on the next full run; wait for the state, not for a time (`web/packages/core/src/directory-round2.test.ts`).
 
 ## Drift gates and test infra

@@ -20,6 +20,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -294,7 +295,9 @@ class SignInDirectoryTest {
     void theCodesAreRegisteredAndTheDroppedOnesAreNot() {
         for (String code : List.of("directory_sign_in_required", "directory_not_available", "directory_lookup_failed",
                 "invalid_accounts", "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed",
-                "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain")) {
+                "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain", "not_signed_in_yet",
+                "owner_changed")) {
+            assertNotNull(ErrorCode.fromWire(code), code);
             assertEquals(code, ErrorCode.fromWire(code).wire());
         }
         for (String code : List.of("directory_changed", "directory_already_named", "directory_not_found",

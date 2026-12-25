@@ -601,6 +601,10 @@ const (
 	BulkOutcomeUnchanged    BulkOutcome = "unchanged"
 	BulkOutcomeNotFound     BulkOutcome = "not_found"
 	BulkOutcomeRefusedOwner BulkOutcome = "refused_owner"
+	// BulkOutcomeRefusedPlatformBot: the realm's own service account; its status cannot be changed.
+	BulkOutcomeRefusedPlatformBot BulkOutcome = "refused_platform_bot"
+	// BulkOutcomeRefusedNotSignedInYet: a role that waits for the first sign-in (SPEC §18.5); revoke the invitation instead.
+	BulkOutcomeRefusedNotSignedInYet BulkOutcome = "refused_not_signed_in_yet"
 )
 
 // BulkStatusResult is one row of BulkStatusResponse.Results.

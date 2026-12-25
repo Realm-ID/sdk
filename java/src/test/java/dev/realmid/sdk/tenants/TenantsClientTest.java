@@ -106,15 +106,19 @@ class TenantsClientTest {
             return FakeServer.Reply.json(200, Map.of("results", List.of(
                     Map.of("user_id", "u1", "outcome", "updated"),
                     Map.of("user_id", "u2", "outcome", "refused_owner"),
-                    Map.of("user_id", "u3", "outcome", "brand_new"))));
+                    Map.of("user_id", "u3", "outcome", "brand_new"),
+                    Map.of("user_id", "u4", "outcome", "refused_platform_bot"),
+                    Map.of("user_id", "u5", "outcome", "refused_not_signed_in_yet"))));
         });
         BulkStatusResult r = realm.tenants().users().bulkUpdateStatus("t1", List.of("u1", "u2"), BulkStatus.SUSPENDED);
-        assertEquals(3, r.results().size());
+        assertEquals(5, r.results().size());
         assertEquals("u1", r.results().get(0).userId());
         assertEquals("updated", r.results().get(0).outcome());
         assertEquals(BulkStatusOutcome.UPDATED, r.results().get(0).outcomeKind());
         assertEquals(BulkStatusOutcome.REFUSED_OWNER, r.results().get(1).outcomeKind());
         assertEquals(BulkStatusOutcome.UNKNOWN, r.results().get(2).outcomeKind());
+        assertEquals("REFUSED_PLATFORM_BOT", r.results().get(3).outcomeKind().name());
+        assertEquals("REFUSED_NOT_SIGNED_IN_YET", r.results().get(4).outcomeKind().name());
     }
 
     @Test

@@ -185,7 +185,9 @@ export type JoinedVia =
   | "admin" | "owner" | "service" | "unknown";
 
 /** Per-id outcome of {@link UsersClient.bulkStatus}. */
-export type BulkStatusOutcome = "updated" | "unchanged" | "not_found" | "refused_owner";
+export type BulkStatusOutcome =
+  | "updated" | "unchanged" | "not_found" | "refused_owner"
+  | "refused_platform_bot" | "refused_not_signed_in_yet";
 
 export interface BulkStatusResult {
   results: Array<{ user_id: string; outcome: BulkStatusOutcome }>;
@@ -407,7 +409,9 @@ export class UsersClient {
   /**
    * Suspend or deactivate up to 500 members in one call:
    * `POST /tenants/{id}/users/bulk-status`. Each id gets its own outcome in `results`;
-   * one refused id does not fail the call (the tenant owner is `refused_owner`).
+   * one refused id does not fail the call (the tenant owner is `refused_owner`,
+   * the realm's own service account `refused_platform_bot`, a role that waits for the first
+   * sign-in `refused_not_signed_in_yet`).
    * No session is ended. Gate: `users:manage`.
    */
   async bulkStatus(tenantId: string, userIds: string[], status: "suspended" | "deactivated"): Promise<BulkStatusResult> {

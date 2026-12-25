@@ -464,6 +464,10 @@ const (
 	// ErrCodeOwnerLinkNotClearable is 409; the reason is in RealmError.Details["reason"].
 	ErrCodeOwnerLinkNotClearable ErrorCode = "owner_link_not_clearable"
 	ErrCodeJoinsByDomain         ErrorCode = "joins_by_domain"
+	// ErrCodeNotSignedInYet is 409: a status write on a role that waits for the first sign-in.
+	ErrCodeNotSignedInYet ErrorCode = "not_signed_in_yet"
+	// ErrCodeOwnerChanged is 409 on a transfer or an address change: nothing was written; read again, then retry.
+	ErrCodeOwnerChanged ErrorCode = "owner_changed"
 )
 
 // Typed passkey errors (SPEC §3.1). Each is the Cause of the decoded RealmError for its code, so
@@ -821,6 +825,7 @@ var knownCodes = map[ErrorCode]struct{}{
 	ErrCodeDirectorySignInRequired: {}, ErrCodeDirectoryNotAvailable: {}, ErrCodeDirectoryLookupFailed: {},
 	ErrCodeInvalidAccounts: {}, ErrCodeSignInChoiceSet: {}, ErrCodeAdminOrganization: {}, ErrCodeInvalidShow: {},
 	ErrCodeRequestChanged: {}, ErrCodeDirectoryAddressRestricted: {}, ErrCodeOwnerLinkNotClearable: {}, ErrCodeJoinsByDomain: {},
+	ErrCodeNotSignedInYet: {}, ErrCodeOwnerChanged: {},
 }
 
 func isKnownCode(s string) bool {

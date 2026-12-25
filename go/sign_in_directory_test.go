@@ -311,11 +311,34 @@ func TestSPEC18_calls_invitation_joins_by_domain(t *testing.T) {
 	}
 }
 
+// SPEC18_refusal: a status write on a role that waits, and a transfer beside another change (SPEC §18.5).
+func TestSPEC18_refusal_waiting_role_and_owner_changed(t *testing.T) {
+	conflict := func(code string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(409)
+			_, _ = w.Write([]byte(`{"error":{"code":"` + code + `","message":"m"}}`))
+		}
+	}
+	r := signInRealm(t, map[string]http.HandlerFunc{
+		"/tenants/t1/users/u1/status": conflict("not_signed_in_yet"),
+		"/tenants/t1/owner":           conflict("owner_changed"),
+	})
+	ctx := ctxpkg.Background()
+	_, statusErr := r.Tenants.Users.UpdateStatus(ctx, "t1", "u1", UserStatusSuspended)
+	_, transferErr := r.Tenants.TransferOwner(ctx, "t1", "u2", nil)
+	for want, err := range map[ErrorCode]error{ErrCodeNotSignedInYet: statusErr, ErrCodeOwnerChanged: transferErr} {
+		var re *RealmError
+		if !errors.As(err, &re) || re.Code != want {
+			t.Errorf("%s: got %v", want, err)
+		}
+	}
+}
+
 // SPEC18_refusal: the codes of §18.3 are registered, the ones of the dropped calls are not.
 func TestSPEC18_refusal_codes(t *testing.T) {
 	for _, code := range []string{"directory_sign_in_required", "directory_not_available", "directory_lookup_failed",
 		"invalid_accounts", "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed",
-		"directory_address_restricted", "owner_link_not_clearable", "joins_by_domain"} {
+		"directory_address_restricted", "owner_link_not_clearable", "joins_by_domain", "not_signed_in_yet", "owner_changed"} {
 		if !isKnownCode(code) {
 			t.Errorf("%s not registered", code)
 		}

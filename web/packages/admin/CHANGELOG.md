@@ -1,6 +1,8 @@
 # @realm-id/web-admin — changelog
 
-## Unreleased (0.33.1) — a sign-in choice per domain (SPEC §18)
+## Unreleased (0.33.2) — a sign-in choice per domain (SPEC §18)
+
+**Added (0.33.2).** The types `BulkStatusOutcome` and `BulkStatusResult`; the bundled SDK knows `not_signed_in_yet`, `owner_changed` and the outcomes `refused_not_signed_in_yet` and `refused_platform_bot`.
 
 **Fixed (0.33.1).** `ssoDomains.claim` answers `{grant}` also when the server sends the bare row of an active domain. **Added.** `membersNotReady`, `accounts` on the lists of names, `other_ways` in the preview (from the bundled SDK).
 

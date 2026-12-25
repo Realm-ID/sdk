@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { AdminTenantsClient } from "./tenants.js";
 import { SSODomainsClient } from "./sso-domains.js";
+import { realmFetchAsHttpClient, type BulkStatusOutcome, type BulkStatusResult } from "./index.js";
 import type { RequestOptions } from "@realm-id/sdk/internal";
 
 function recording(answer: (opts: RequestOptions) => unknown) {
@@ -41,6 +42,23 @@ describe("admin.tenants.signIn (SPEC §18.1)", () => {
     const got = await new AdminTenantsClient(http, "r-1").signIn.clearOwnerLink("t1");
     assert.deepEqual(got.providers, ["microsoft"]);
     assert.deepEqual(calls, [["POST", "/tenants/t1/sign-in/owner-link/clear", undefined]]);
+  });
+});
+
+describe("a role that waits, and an owner who changed meanwhile (SPEC §18.5)", () => {
+  it("SPEC18_refusal: the bulk outcomes are typed and handed on", async () => {
+    const { http } = recording(() => ({ results: [{ user_id: "u1", outcome: "refused_not_signed_in_yet" }, { user_id: "u2", outcome: "refused_platform_bot" }] }));
+    const want: BulkStatusOutcome[] = ["refused_not_signed_in_yet", "refused_platform_bot"];
+    const out: BulkStatusResult = await new AdminTenantsClient(http, "r-1").users.bulkStatus("t1", ["u1", "u2"], "suspended");
+    assert.deepEqual(out.results.map((r) => r.outcome), want);
+  });
+
+  it("SPEC18_refusal: both codes survive the browser transport", async () => {
+    for (const code of ["not_signed_in_yet", "owner_changed"]) {
+      const realm = { fetch: async () => new Response(JSON.stringify({ error: { code, message: "m" } }), { status: 409, headers: { "content-type": "application/json" } }) };
+      const http = realmFetchAsHttpClient(realm as never, { baseUrl: "https://bff.test" });
+      await assert.rejects(http.request({ method: "PATCH", path: "/x" }), (e: unknown) => (e as { code?: string }).code === code);
+    }
   });
 });
 

@@ -314,6 +314,8 @@ export type ErrorCode =
   | "directory_address_restricted"
   | "owner_link_not_clearable"
   | "joins_by_domain"
+  | "not_signed_in_yet"
+  | "owner_changed"
   // BFF-only (SPEC §3.1 amendment 2026-12-03): 400 on the passkey enrol-options route; the issuer never sends it.
   | "tenant_mismatch"
   // SPEC §16.1 delink / contact-change reason
@@ -645,6 +647,7 @@ const KNOWN_CODES = new Set<ErrorCode>([
   "directory_sign_in_required", "directory_not_available", "directory_lookup_failed", "invalid_accounts",
   "sign_in_choice_set", "admin_organization", "invalid_show", "request_changed",
   "directory_address_restricted", "owner_link_not_clearable", "joins_by_domain",
+  "not_signed_in_yet", "owner_changed",
 ]);
 
 export function isKnownCode(s: string | undefined): s is ErrorCode {

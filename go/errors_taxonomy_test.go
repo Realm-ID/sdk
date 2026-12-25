@@ -153,7 +153,7 @@ func TestEveryDeclaredCodeIsKnown(t *testing.T) {
 		ErrCodeDirectorySignInRequired, ErrCodeDirectoryNotAvailable, ErrCodeDirectoryLookupFailed,
 		ErrCodeInvalidAccounts, ErrCodeSignInChoiceSet, ErrCodeAdminOrganization, ErrCodeInvalidShow,
 		ErrCodeRequestChanged, ErrCodeDirectoryAddressRestricted, ErrCodeOwnerLinkNotClearable,
-		ErrCodeJoinsByDomain,
+		ErrCodeJoinsByDomain, ErrCodeNotSignedInYet, ErrCodeOwnerChanged,
 	}
 	// This list is hand-written and so could itself rot — but it can only rot
 	// SHORT, and a short list is caught here: taxonomy-parity.py reads the

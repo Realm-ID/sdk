@@ -6,16 +6,17 @@ that affect every SDK at once are recorded under a shared heading.
 
 ## Unreleased: a sign-in choice per domain (SPEC §18; no released issuer has these routes yet)
 
-- Added (go, ts, java; web-admin by inheritance): `tenants.signIn`: the organization's domains with their choice (`domains`), `preview`, `setDomain`, `removeChoice`; also exceptions, the lists of names and `clearOwnerLink`, which have no server route yet.
+- Added (go, ts, java; web-admin by inheritance): `tenants.signIn`: the organization's domains with their choice (`domains`), `preview`, `setDomain`, `removeChoice`; also exceptions, the lists of names and `clearOwnerLink`.
 - Added: `directory_sign_in_required` as a typed error, with `provider` absent when any company account of the domain will do; the codes `directory_not_available`, `directory_lookup_failed`, `invalid_accounts`, `sign_in_choice_set`, `admin_organization`, `invalid_show`, `request_changed`, `directory_address_restricted`, `owner_link_not_clearable`, `joins_by_domain`.
 - Added: sign-in answers carry a mark on an organization the session cannot open, and `not_opened`; the middlewares and `web-bff-realmid` pass them on in snake_case.
+- Added (go, ts, java; web-admin by inheritance): the codes `not_signed_in_yet` (a status write on a role that waits) and `owner_changed` (a transfer or an address change met another change), and the bulk outcomes `refused_not_signed_in_yet` and `refused_platform_bot`.
 - Added: an invitation answers `joins_by_domain` and `domain` for a role that waits.
 - Added (go, ts, java; web-admin by inheritance): `other_ways` in the preview, the list of people without a fitting account (`membersNotReady`), and `accounts` on the lists of names, for the list after a choice that is not made yet. The card takes both from the server.
 - Fixed (web-admin): `ssoDomains.claim` answers `{grant}` for the bare row of an active domain.
 - Added (web-react): `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7), with the optional stylesheet `@realm-id/web-react/who-can-open.css`.
 - Added (go, ts, java): the state of `signIn.domains` has `firebase_sign_in`; the card then says what "any company account" cannot tell apart there.
 - Documented (SPEC §18.5): on a domain that is active by platform approval, `claim` with `dns_txt` answers `instructions`, so that the organization can prove it too.
-- Versions, none published: web `0.17.0`, web-admin `0.33.1`, web-bff-realmid `0.11.0`, web-react `0.8.1`, web-firebase `0.6.7`, web-google `0.6.7`; the peer ranges accept web 0.17.
+- Versions, none published: web `0.17.0`, web-admin `0.33.2`, web-bff-realmid `0.11.0`, web-react `0.8.1`, web-firebase `0.6.7`, web-google `0.6.7`; the peer ranges accept web 0.17.
 - Added (web-admin): `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; a grant may carry `proven_elsewhere` and `owner_notified`.
 - **Removed (ts, web-admin):** `self_asserted` leaves `SSO_DOMAIN_METHODS`; released issuers still accept and send it.
 - **Release order:** publish these versions only after the issuer that has SPEC §18 is released.

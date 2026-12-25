@@ -348,6 +348,8 @@ test("tenants.users.bulkStatus: POSTs user_ids+status, returns per-row outcomes"
     return new Response(JSON.stringify({ results: [
       { user_id: "u1", outcome: "updated" },
       { user_id: "u2", outcome: "refused_owner" },
+      { user_id: "u3", outcome: "refused_platform_bot" },
+      { user_id: "u4", outcome: "refused_not_signed_in_yet" },
     ] }), { status: 200, headers: { "content-type": "application/json" } });
   });
   const realm = createRealm({ sessionStore: createMemorySessionStore(), realmId: "r", apiKey: "rk_live_x", baseUrl: "https://auth.test", fetch });
@@ -357,4 +359,10 @@ test("tenants.users.bulkStatus: POSTs user_ids+status, returns per-row outcomes"
   assert.deepEqual(hitBody, { user_ids: ["u1", "u2"], status: "suspended" });
   assert.equal(out.results[0]!.outcome, "updated");
   assert.equal(out.results[1]!.outcome, "refused_owner");
+  // Compared through the type: a missing name does not compile.
+  const rest: Array<"refused_platform_bot" | "refused_not_signed_in_yet"> = [];
+  for (const { outcome } of out.results) {
+    if (outcome === "refused_platform_bot" || outcome === "refused_not_signed_in_yet") rest.push(outcome);
+  }
+  assert.deepEqual(rest, ["refused_platform_bot", "refused_not_signed_in_yet"]);
 });

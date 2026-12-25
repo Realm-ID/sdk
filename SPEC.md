@@ -3210,9 +3210,10 @@ the invitee accepts → user record is provisioned.
 - `bulkUpdateStatus(tenantId, userIds, status)` — `POST
   /tenants/{id}/users/bulk-status`; 1..500 ids, `status` is `"suspended" |
   "deactivated"` (no default). Returns `{ results: [{ userId, outcome }] }` with
-  `outcome` one of `updated | unchanged | not_found | refused_owner`; one refused
-  id does not fail the call, and the tenant owner is `refused_owner`. No session is
-  ended. Go: `Tenants.Users.BulkUpdateStatus(ctx, tenantID, userIDs, status)`.
+  `outcome` one of `updated | unchanged | not_found | refused_owner | refused_platform_bot |
+  refused_not_signed_in_yet`; one refused id does not fail the call. The tenant owner is
+  `refused_owner`, the realm's own service account `refused_platform_bot`, a role that waits
+  for the first sign-in `refused_not_signed_in_yet` (§18.5, not released). No session is ended. Go: `Tenants.Users.BulkUpdateStatus(ctx, tenantID, userIDs, status)`.
 - Detach (DELETE, `?sign_out=true` only when set; the default signs nobody out):
   tenant custom domain, Go `Tenants.DetachDomain(ctx, platformID, tenantID, domain,
   *DetachOptions)`; realm SPA origin, Go `Origins.Delete(ctx, realmID, originID,
@@ -3222,7 +3223,7 @@ the invitee accepts → user record is provisioned.
   `"active" | "suspended" | "deactivated"`. Deactivating cascades:
   the user's contacts are released and their verifications revoked.
   The sole remaining `owner` cannot be deactivated → `RealmError(last_owner)`
-  (409).
+  (409). A role that waits has no member yet → `RealmError(not_signed_in_yet)` (409, §18.5).
 - `updateContact(tenantId, userId, { email?, phone? })` — change a
   user's email and/or phone (at least one required). Soft-releases the
   previous contact of that kind and issues a fresh unverified
@@ -8485,8 +8486,7 @@ helper, example or default may state a value for a link until it is answered. Th
 **No released server has the `/sign-in` routes yet.** A call to them today answers `404`; what §18.5 adds to
 existing routes is ignored or absent today, as it says there. This section is the whole definition
 of what the SDKs send and read; once the issuer's OpenAPI document carries a route, it wins where the two
-disagree. The issuer builds the four calls of §18.1 first; the calls of §18.2 have no server route yet.
-
+disagree.
 **What it is for.** Each domain that an organization has proven, or that the platform has approved for it, has
 one choice by the organization's owner:
 
@@ -8556,7 +8556,7 @@ away, or removing the domain, would do.
   The SDK does not run that loop. A personal API key is refused.
 - **Every success answer is bare JSON, never inside `data`.** The SDKs do not unwrap one.
 
-### 18.2 Exceptions, names and the owner's old link (no server route yet)
+### 18.2 Exceptions, names and the owner's old link
 
 | Go | ts and java | Wire |
 |---|---|---|
@@ -8614,8 +8614,8 @@ organization off the session and offer the others.
 Codes registered in go, ts and java: `directory_sign_in_required`, `directory_not_available` (409, `reason`),
 `directory_lookup_failed` (503), `invalid_accounts` (400), `sign_in_choice_set` (409), `admin_organization`
 (403), `invalid_show` (400), `request_changed` (409), `directory_address_restricted` (403),
-`owner_link_not_clearable` (409, `reason`: `rule_is_on`, `not_turned_off_by_platform` or `changed`) and
-`joins_by_domain` (409).
+`owner_link_not_clearable` (409, `reason`: `rule_is_on`, `not_turned_off_by_platform` or `changed`),
+`joins_by_domain` (409), `not_signed_in_yet` (409) and `owner_changed` (409).
 
 `reason` of `directory_not_available` is text whose set may grow: `not_open_yet`, `domain_not_held`,
 `domain_not_checked`, `directory_not_found`, `directory_moved`, `locks_you_out`, `sign_in_again`. Treat an
@@ -8670,7 +8670,12 @@ the request was renewed meanwhile) and sends no `answered`; no server sends `joi
 - **A role that waits.** For an address that can join by its domain, an invitation answers `joins_by_domain:
   true` and `domain`, as do the items of the list (go `JoinsByDomain`, `Domain`; ts `joins_by_domain`,
   `domain`; java `joinsByDomain()`, `domain()`). No mail is sent and `expires_at` is `0`, which means "no
-  date". Resending it answers `409 joins_by_domain`.
+  date". Resending it answers `409 joins_by_domain`. There is no member yet, so a status write on it answers
+  `409 not_signed_in_yet`, and a bulk status change reports `refused_not_signed_in_yet` for it: revoke the
+  invitation instead.
+- **The owner changed meanwhile.** A transfer of ownership, and a change of a person's address from outside the
+  organization, answer `409 owner_changed` when the owner or an address changed at the same moment. Nothing was
+  written: read the organization again, then decide again.
 
 ### 18.6 Tests each SDK MUST carry (red first)
 
