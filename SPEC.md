@@ -8683,7 +8683,7 @@ SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the previe
 SPEC18_refusal (typed, with and without `provider`, also after a replayed refresh outcome), SPEC18_marks
 (marks and `not_opened` decoded and relayed, with and without `provider`).
 
-### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.3, unreleased)
+### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.4, unreleased)
 
 The card "Who can open <organization>", built on the calls of §18.1 and §18.2. It keeps no rule of its own:
 the server decides, and the card shows what it answered.
@@ -8711,7 +8711,7 @@ the server decides, and the card shows what it answered.
 | `joiningByDomain`, `domainsHref` | required on the organization's side |
 | `provenElsewhere` | the domains marked `proven_elsewhere` |
 | `approvalAllowed` | used in one sentence |
-| `accessTokenMinutes` | the platform's access-token time. Give it only when the page knows it; without it the dialog says "within the time Acme has set, usually 15 minutes" |
+| `accessTokenMinutes` | the platform's access-token time. Give it only when the page knows it; without it the dialogs for a choice and for removing an exception say "within the time Acme has set, usually 15 minutes" |
 | `users` | `delinkContact`; without it there is no "Clear old sign-in" |
 | `searchPeople` | finds members; without it no exception can be added from the card |
 | `currentUserId` | the person's user ID in this organization; default: the realm's current user |

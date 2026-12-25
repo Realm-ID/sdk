@@ -13,6 +13,9 @@ export const COUNT_FAILED = "We could not count the people this concerns.";
 const OWNER_ONLY = "Only the owner of this organization can see and change this.";
 
 export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+/** When a change reaches an open session. The number only where the page knows the platform's setting. */
+export const tokenTime = (n: Names, minutes?: number) =>
+  minutes ? `within ${minutes} minutes` : `within the time ${n.platform} has set, usually 15 minutes`;
 /** "a", "a or b", "a, b or c". */
 export const anyOf = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;

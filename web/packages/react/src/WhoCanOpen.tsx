@@ -9,7 +9,7 @@ import { useRealm } from "./index.js";
 import { Button, Dialog, PagedList, useAll, useDomId, useFreshCode, type Loaded } from "./whoCanOpenParts.js";
 import {
   COUNT_FAILED, WAYS, anyOf, choiceLabel, codeOf, counted, day, have, lockoutText, people, providerWord,
-  ownerOnly, reasonOf, refusalText, firebaseText, OWN_EXCEPTION_NEEDED, type Names,
+  ownerOnly, reasonOf, refusalText, tokenTime, firebaseText, OWN_EXCEPTION_NEEDED, type Names,
 } from "./whoCanOpenText.js";
 import type {
   WhoCanOpenAccounts, WhoCanOpenClient, WhoCanOpenDomain, WhoCanOpenException, WhoCanOpenNotReady, WhoCanOpenOtherWay, WhoCanOpenPreview,
@@ -336,7 +336,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
         <AddException signIn={signIn} tenantId={tenantId} search={props.searchPeople} names={names} enrollHref={props.enrollHref} onClose={close} onDone={() => done()} />
       )}
       {open?.kind === "removeException" && (
-        <RemoveException signIn={signIn} tenantId={tenantId} row={open.row} names={names} enrollHref={props.enrollHref} onClose={close} onDone={() => done()} />
+        <RemoveException signIn={signIn} tenantId={tenantId} row={open.row} names={names} accessTokenMinutes={props.side === "platform" ? undefined : props.accessTokenMinutes} enrollHref={props.enrollHref} onClose={close} onDone={() => done()} />
       )}
       {open?.kind === "ownerLink" && props.side === "platform" && (
         <OwnerLink signIn={signIn} tenantId={tenantId} from={open.from} owner={props.ownerName} names={names} enrollHref={props.enrollHref} onClose={close} />
@@ -524,7 +524,7 @@ function Choose(props: OrganizationProps & {
               None of these {people(p.people)} has used {accounts === "company" ? "a company account" : `a ${word} account of your company`} here yet. If your company has none, do not choose: they could not open {names.org} any more.
             </p>
           )}
-          <p>Their passwords, codes and passkeys stop opening {names.org} {props.accessTokenMinutes ? `within ${props.accessTokenMinutes} minutes` : `within the time ${names.platform} has set, usually 15 minutes`}.</p>
+          <p>Their passwords, codes and passkeys stop opening {names.org} {tokenTime(names, props.accessTokenMinutes)}.</p>
           <p>
             {props.provenElsewhere?.includes(domain) ? provenText(domain, names)
               : joiningByDomain ? `From now on people with such an address can join ${names.org} by themselves.`
@@ -869,14 +869,15 @@ function AddException({ signIn, tenantId, search, names, enrollHref, onClose, on
   );
 }
 
-function RemoveException({ signIn, tenantId, row, names, enrollHref, onClose, onDone }: {
-  signIn: WhoCanOpenClient; tenantId: string; row: WhoCanOpenException; names: Names; enrollHref?: string; onClose: () => void; onDone: () => void;
+function RemoveException({ signIn, tenantId, row, names, accessTokenMinutes, enrollHref, onClose, onDone }: {
+  signIn: WhoCanOpenClient; tenantId: string; row: WhoCanOpenException; names: Names; accessTokenMinutes?: number; enrollHref?: string; onClose: () => void; onDone: () => void;
 }) {
   const w = useWrite(names, "", false, enrollHref, OWN_EXCEPTION_NEEDED(names));
   const who = row.name ?? row.user_id;
+  const when = tokenTime(names, accessTokenMinutes);
   return (
     <Dialog title={`Remove the exception of ${who}?`} onClose={onClose}>
-      <p>From their next token on, {who} opens {names.org} only with an account that meets the choice of their domain.</p>
+      <p>{when[0]!.toUpperCase() + when.slice(1)}, {who} opens {names.org} only with an account that meets the choice of their domain.</p>
       {w.message}
       {w.prompt}
       {actions(

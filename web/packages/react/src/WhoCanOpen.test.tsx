@@ -617,6 +617,18 @@ test("platform: an owner who got no email about the cleared sign-in is said", as
   has(m, "We could not email Globex's owner. Tell them yourself.");
 });
 
+test("exceptions: removing one says when it counts, with the platform's token time where the page knows it", async () => {
+  for (const [props, when] of [
+    [{}, "Within the time Acme has set, usually 15 minutes"],
+    [{ accessTokenMinutes: 15 }, "Within 15 minutes"],
+  ] as const) {
+    const m = await show(fake().signIn, props);
+    await click(btn(m, "Remove the exception of Priya Shah"));
+    has(m, `${when}, Priya Shah opens Globex only with an account that meets the choice of their domain.`);
+    await m.unmount(); open.splice(0);
+  }
+});
+
 // ---- keyboard and screen reader ----
 
 test("dialog: named, takes the focus, Escape closes it and the focus goes back", async () => {
