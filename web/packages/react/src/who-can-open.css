@@ -11,18 +11,31 @@
   padding: calc(var(--realmid-gap, 12px) * 2);
 }
 
+/* A page may style bare labels, fields and messages for its own background; the card has its own. */
+.realmid-signin p { margin: 0 0 var(--realmid-gap, 12px); }
+
+.realmid-signin [role="alert"],
+.realmid-signin [role="status"] {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--realmid-gap, 12px);
+  font: inherit;
+  color: inherit;
+}
+
 .realmid-signin__title,
 .realmid-signin__dialog-title {
   margin: 0 0 var(--realmid-gap, 12px);
   font-size: 1.25rem;
 }
 
-.realmid-signin__muted { color: var(--realmid-muted, #666666); }
+.realmid-signin .realmid-signin__muted { color: var(--realmid-muted, #666666); }
 
-.realmid-signin__error { color: var(--realmid-danger, #b91c1c); }
+.realmid-signin .realmid-signin__error { color: var(--realmid-danger, #b91c1c); }
 
-.realmid-signin__waiting,
-.realmid-signin__warning {
+.realmid-signin .realmid-signin__waiting,
+.realmid-signin .realmid-signin__warning {
   border-left: 3px solid var(--realmid-danger, #b91c1c);
   padding-left: var(--realmid-gap, 12px);
   margin: 0 0 var(--realmid-gap, 12px);
@@ -40,6 +53,10 @@
   padding: var(--realmid-gap, 12px) 0;
 }
 
+.realmid-signin__domain > .realmid-signin__domain-head { margin-bottom: var(--realmid-gap, 12px); }
+
+.realmid-signin .realmid-signin__domain > :last-child { margin-bottom: 0; }
+
 .realmid-signin__domain-head,
 .realmid-signin__row,
 .realmid-signin__pager,
@@ -50,12 +67,26 @@
   gap: var(--realmid-gap, 12px);
 }
 
+.realmid-signin .realmid-signin__pager [role="status"] {
+  margin: 0;
+  color: var(--realmid-muted, #666666);
+}
+
 .realmid-signin__row {
   justify-content: space-between;
   min-height: 36px;
 }
 
 .realmid-signin__actions { margin-top: var(--realmid-gap, 12px); }
+
+/* A dialog taller than the window scrolls; its buttons stay in sight. */
+.realmid-signin__dialog > .realmid-signin__actions {
+  position: sticky;
+  bottom: 0;
+  padding: var(--realmid-gap, 12px) 0 calc(var(--realmid-gap, 12px) * 2);
+  background: var(--realmid-surface, #ffffff);
+  border-top: 1px solid var(--realmid-border, #d9d9d9);
+}
 
 .realmid-signin__overlay {
   position: fixed;
@@ -67,24 +98,28 @@
   z-index: 1000;
 }
 
+/* Black, not a property of the theme: in a dark theme every one of them would make the page lighter or hide nothing. */
 .realmid-signin__overlay::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--realmid-text, #1a1a1a);
-  opacity: 0.5;
+  background: black;
+  opacity: 0.6;
 }
 
 .realmid-signin__dialog {
   position: relative;
   background: var(--realmid-surface, #ffffff);
   color: var(--realmid-text, #1a1a1a);
+  border: 1px solid var(--realmid-border, #d9d9d9);
   border-radius: var(--realmid-radius, 8px);
-  padding: calc(var(--realmid-gap, 12px) * 2);
+  padding: calc(var(--realmid-gap, 12px) * 2) calc(var(--realmid-gap, 12px) * 2) 0;
   width: 36rem;
   max-width: 100%;
   max-height: 100%;
   overflow: auto;
+  /* Room for the buttons at the bottom when the focus moves down. */
+  scroll-padding-bottom: 5rem;
 }
 
 .realmid-signin__choices {
@@ -93,17 +128,32 @@
   padding: 0;
 }
 
-.realmid-signin .realmid-signin__choices label {
+.realmid-signin .realmid-signin__choices label,
+.realmid-signin .realmid-signin__code label {
   display: block;
+  font: inherit;
+  color: var(--realmid-text, #1a1a1a);
+  margin: 0;
   padding: 2px 0;
 }
 
-.realmid-signin__search,
+.realmid-signin .realmid-signin__choices label { margin: 0 0 calc(var(--realmid-gap, 12px) / 2); }
+
+.realmid-signin .realmid-signin__search,
 .realmid-signin .realmid-signin__code input {
+  display: block;
+  margin: var(--realmid-gap, 12px) 0;
   font: inherit;
+  color: var(--realmid-text, #1a1a1a);
+  background: var(--realmid-surface, #ffffff);
   padding: 6px 8px;
   border: 1px solid var(--realmid-border, #d9d9d9);
   border-radius: var(--realmid-radius, 8px);
+}
+
+.realmid-signin .realmid-signin__search::placeholder {
+  color: var(--realmid-muted, #666666);
+  opacity: 1;
 }
 
 .realmid-signin__button {
@@ -123,8 +173,11 @@
   color: var(--realmid-accent-contrast, #ffffff);
 }
 
-.realmid-signin__button:disabled {
+.realmid-signin .realmid-signin__button:disabled {
+  background: var(--realmid-surface, #ffffff);
+  border-color: var(--realmid-border, #d9d9d9);
   color: var(--realmid-muted, #666666);
+  opacity: 1;
   cursor: default;
 }
 
@@ -143,8 +196,9 @@
   border-radius: var(--realmid-radius, 8px);
 }
 
-.realmid-signin__sr {
+.realmid-signin .realmid-signin__sr {
   position: absolute;
+  margin: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;

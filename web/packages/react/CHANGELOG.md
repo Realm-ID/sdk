@@ -13,10 +13,13 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
-## Unreleased (0.8.1) — `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7)
+## Unreleased (0.8.2) — `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7)
 
 Needs an issuer with the routes of SPEC §18; none is released yet.
 
+- Fixed: in a dark theme labels, the search box and messages kept the page's colours on the card's background, and the page behind a dialog became lighter. The stylesheet now sets them all, and a disabled button stays readable.
+- Fixed: `side="platform"` no longer says "your company": it names the organization.
+- Fixed: the buttons of a dialog stay in sight when it is taller than the window; no empty gap under the card's first sentence.
 - Added: where the state says `firebase_sign_in`, the card says under "Any company account" what that choice cannot tell apart there.
 - Changed: a refused removal of one's own exception no longer advises to name oneself as an exception.
 - Added: `<WhoCanOpen/>`: per domain, which company accounts open the organization, with the preview before a yes, the fresh second-factor code, exceptions, the lists of names and "Clear old sign-in"; `side="platform"` shows the choices and can only take one away. Optional stylesheet `@realm-id/web-react/who-can-open.css`.

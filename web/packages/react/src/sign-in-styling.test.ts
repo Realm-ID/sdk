@@ -25,6 +25,58 @@ test("who-can-open.css: documented properties with fallbacks, no own colour or f
   }
 });
 
+/** The declarations of every rule whose selector list holds this selector. */
+function rule(selector: string): string {
+  const css = read("who-can-open.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => m[1]!.split(",").map((s) => s.trim()).includes(selector)).map((m) => m[2]!);
+  assert.ok(found.length > 0, `no rule for ${selector}`);
+  return found.join(";");
+}
+
+test("the card brings its own colours where a page styles bare labels, fields and messages", () => {
+  for (const s of [".realmid-signin .realmid-signin__choices label", ".realmid-signin .realmid-signin__code label"]) {
+    assert.match(rule(s), /color: var\(--realmid-text,/, s);
+    assert.match(rule(s), /font: inherit/, s);
+  }
+  for (const s of [".realmid-signin .realmid-signin__search", ".realmid-signin .realmid-signin__code input"]) {
+    assert.match(rule(s), /color: var\(--realmid-text,/, s);
+    assert.match(rule(s), /background: var\(--realmid-surface,/, s);
+  }
+  assert.match(rule(".realmid-signin .realmid-signin__search::placeholder"), /color: var\(--realmid-muted,[^;]*;\s*opacity: 1/);
+  for (const s of ['.realmid-signin [role="alert"]', '.realmid-signin [role="status"]']) {
+    assert.match(rule(s), /background: none/, s);
+    assert.match(rule(s), /padding: 0/, s);
+  }
+  assert.match(rule(".realmid-signin p"), /margin: 0 0 var\(--realmid-gap,/);
+});
+
+test("a disabled button stays readable, also the main one", () => {
+  const r = rule(".realmid-signin .realmid-signin__button:disabled");
+  assert.match(r, /background: var\(--realmid-surface,/);
+  assert.match(r, /color: var\(--realmid-muted,/);
+  assert.match(r, /opacity: 1/);
+});
+
+test("what lies behind a dialog gets darker under every theme", () => {
+  const r = rule(".realmid-signin__overlay::before");
+  assert.doesNotMatch(r, /var\(/, "a colour of the theme is light in a dark theme");
+  assert.match(r, /background: black/);
+  assert.match(rule(".realmid-signin__dialog"), /border: 1px solid var\(--realmid-border,/);
+});
+
+test("a dialog taller than the window scrolls and keeps its buttons in sight", () => {
+  assert.match(rule(".realmid-signin__dialog"), /max-height: 100%/);
+  assert.match(rule(".realmid-signin__dialog"), /overflow: auto/);
+  // The row brings the room below it: with a padding of the dialog under it, the last lines stay hidden behind the row.
+  assert.match(rule(".realmid-signin__dialog"), /padding: [^;]* 0;/);
+  const r = rule(".realmid-signin__dialog > .realmid-signin__actions");
+  assert.doesNotMatch(r, /margin-bottom/);
+  assert.match(r, /position: sticky/);
+  assert.match(r, /bottom: 0/);
+  assert.match(r, /background: var\(--realmid-surface,/);
+});
+
 test("the stylesheet is exported and built", () => {
   const j = JSON.parse(read("../package.json"));
   assert.equal(j.exports["./who-can-open.css"], "./dist/who-can-open.css");

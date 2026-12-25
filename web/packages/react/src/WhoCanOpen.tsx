@@ -8,8 +8,8 @@ import { useCallback, useEffect, useRef, useState, Fragment, type ReactNode } fr
 import { useRealm } from "./index.js";
 import { Button, Dialog, PagedList, useAll, useDomId, useFreshCode, type Loaded } from "./whoCanOpenParts.js";
 import {
-  COUNT_FAILED, OWNER_ONLY, WAYS, choiceLabel, codeOf, counted, day, have, lockoutText, people, providerWord,
-  reasonOf, refusalText, firebaseText, OWN_EXCEPTION_NEEDED, type Names,
+  COUNT_FAILED, WAYS, choiceLabel, codeOf, counted, day, have, lockoutText, people, providerWord,
+  ownerOnly, reasonOf, refusalText, firebaseText, OWN_EXCEPTION_NEEDED, type Names,
 } from "./whoCanOpenText.js";
 import type {
   WhoCanOpenAccounts, WhoCanOpenClient, WhoCanOpenDomain, WhoCanOpenException, WhoCanOpenNotReady, WhoCanOpenOtherWay, WhoCanOpenPreview,
@@ -68,9 +68,9 @@ type Open =
 
 export function WhoCanOpen(props: WhoCanOpenProps) {
   const { signIn, tenantId, organizationName: org, platformName: platform } = props;
-  const names: Names = { org, platform };
-  const allowed = props.canManage !== false;
   const organization = props.side !== "platform";
+  const names: Names = { org, platform, side: organization ? "organization" : "platform" };
+  const allowed = props.canManage !== false;
   const headingId = useDomId("realmid-signin-heading");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [open, setOpen] = useState<Open | null>(null);
@@ -115,7 +115,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
   );
   const muted = (text: string) => <p className="realmid-signin__muted">{text}</p>;
 
-  if (!allowed || load.kind === "refused") return card(muted(OWNER_ONLY));
+  if (!allowed || load.kind === "refused") return card(muted(ownerOnly(names)));
   if (load.kind === "loading") {
     return card(
       <div className="realmid-signin__skeleton" aria-busy="true" role="status">
@@ -186,7 +186,7 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
     <li key={d.domain} className="realmid-signin__domain">
       <div className="realmid-signin__domain-head">
         <strong>{d.domain}</strong>
-        <span>{d.accounts ? choiceLabel(d.accounts) : d.checked ? "Nothing chosen yet" : "Not proven or approved yet"}</span>
+        <span>{d.accounts ? choiceLabel(d.accounts, names) : d.checked ? "Nothing chosen yet" : "Not proven or approved yet"}</span>
         {!d.checked && domainsHref && (
           <a className="realmid-signin__button" href={domainsHref} aria-label={`Prove it: ${d.domain}`}>Prove it</a>
         )}
@@ -236,7 +236,8 @@ export function WhoCanOpen(props: WhoCanOpenProps) {
       <p className="realmid-signin__muted">
         {organization ? `Choose, for each of your domains, which accounts open ${org}.` : `Which accounts open ${org}, per domain.`}
       </p>
-      <p role="status" className="realmid-signin__muted">{notice}</p>
+      {/* Always there, so that a screen reader hears it; without a text it takes no room. */}
+      <p role="status" className={notice ? "realmid-signin__muted" : "realmid-signin__sr"}>{notice}</p>
       {organization && state.available.length === 0 && muted("Company accounts only is not available yet.")}
       {props.side !== "platform" && state.domains.length > 0 && muted(`Joining by domain is ${props.joiningByDomain ? "on" : "off"}`)}
 
@@ -586,7 +587,7 @@ function Choose(props: OrganizationProps & {
         {state.available.map((a) => (
           <Fragment key={a}>
             <label>
-              <input type="radio" name={radio} value={a} checked={accounts === a} onChange={() => pick(a)} /> {choiceLabel(a)}
+              <input type="radio" name={radio} value={a} checked={accounts === a} onChange={() => pick(a)} /> {choiceLabel(a, names)}
             </label>
             {a === "company" && state.firebase_sign_in && <p className="realmid-signin__warning">{firebaseText(names, state.available)}</p>}
           </Fragment>
@@ -595,7 +596,7 @@ function Choose(props: OrganizationProps & {
       {body}
       {saidByPreview(asked, w.failure) ? null : w.message}
       {w.prompt}
-      {actions(<span key="c">{confirm}</span>, <Button key="x" onClick={props.onClose}>Cancel</Button>)}
+      {actions(<Fragment key="c">{confirm}</Fragment>, <Button key="x" onClick={props.onClose}>Cancel</Button>)}
     </Dialog>
   );
 }

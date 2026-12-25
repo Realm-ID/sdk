@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-237 entries total — 182 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+238 entries total — 183 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-25 — Who can open: the card in a dark page, the platform's words, buttons in sight (RCA)](#2026-12-25--who-can-open-the-card-in-a-dark-page-the-platforms-words-buttons-in-sight-rca)
 - [2026-12-25 — A role that waits and an owner who changed: the names the SDKs did not know (RCA)](#2026-12-25--a-role-that-waits-and-an-owner-who-changed-the-names-the-sdks-did-not-know-rca)
 - [2026-12-25 — Who can open: the numbers and names after a choice come from the server; claim always answers a grant (RCA)](#2026-12-25--who-can-open-the-numbers-and-names-after-a-choice-come-from-the-server-claim-always-answers-a-grant-rca)
 - [2026-12-25 — Firebase sentence in the sign-in card; own exception refusal; GET /me without a user stays signed out](#2026-12-25--firebase-sentence-in-the-sign-in-card-own-exception-refusal-get-me-without-a-user-stays-signed-out)
@@ -249,6 +250,14 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-25 — Who can open: the card in a dark page, the platform's words, buttons in sight (RCA)
+
+**What and why.** SPEC §18.7. Pictures of the card inside a dark console showed it white, with pale labels, a dark search box, and dialog buttons below the edge of the window. The host sets the ten documented properties; what those cannot reach is fixed in `who-can-open.css`. web-react goes to 0.8.2, because the console vendors the tarball by file name.
+
+**RCA.** Symptom: labels at about 2.5 to 1 on white, a search box dark on white, a light veil behind a dialog in a dark theme, "accounts of your company" said to the platform's staff, a gap under the first sentence, the button to confirm out of sight. Root cause: the stylesheet set the text colour on the card only, so a page's rules for bare `label`, `input`, `[role=alert]` and `[role=status]` won; the veil was drawn in the text colour; one label function served both sides; the empty line for news was a paragraph. Why not caught: the style test looked at names and fallbacks, and nobody had looked at the card inside a page with styles of its own. Fix: own colours for each of these, black behind a dialog, a side in the texts, sticky buttons. Prevention: tests hold each rule and go through every text of the platform's side for "your".
+
+**Choice.** Black behind a dialog is the one colour that is not a property: in a dark theme each property would lighten the page or hide nothing.
 
 ## 2026-12-25 — A role that waits and an owner who changed: the names the SDKs did not know (RCA)
 

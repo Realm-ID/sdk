@@ -533,6 +533,44 @@ test("platform: choices and Take away only; no names, no numbers, no Choose", as
   assert.deepEqual(f.calls.map((c) => c[0]), ["domains", "removeChoice"]);
 });
 
+test("platform: every text names Globex; nothing speaks to Acme as if it were the company", async () => {
+  const f = fake({
+    domains: async () => ({ available: ["company"], domains: [
+      { domain: "globex.com", checked: true, accounts: "microsoft", since: "2027-01-03T10:00:00Z" },
+      { domain: "globex.de", checked: true, accounts: "google", since: "2027-01-03T10:00:00Z" },
+    ] }),
+    removeChoice: async () => { throw fail("directory_not_available", 409, { reason: "domain_not_held" }); },
+  });
+  const m = await show(f.signIn, { side: "platform" });
+  has(m, "Only Microsoft accounts of Globex");
+  has(m, "Only Google accounts of Globex");
+  assert.doesNotMatch(m.text(), /\byours?\b/i);
+  await click(btn(m, "Take away from globex.com"));
+  assert.doesNotMatch(dtext(m), /\byours?\b/i);
+  await click(confirmButton(m));
+  has(m, "globex.com is not one of Globex's domains.");
+  const refused = await show(fake({ domains: async () => { throw fail("forbidden", 403); } }).signIn, { side: "platform" });
+  has(refused, "You need the right to manage domains at Acme to see and change this.");
+  lacks(refused, "Only the owner of this organization");
+});
+
+test("the place for news takes no room while there is none", async () => {
+  const m = await show(fake().signIn);
+  const news = all(m, 'section > p[role="status"]');
+  assert.equal(news.length, 1);
+  assert.equal(news[0]!.textContent, "");
+  assert.equal(news[0]!.className, "realmid-signin__sr");
+});
+
+test("choose: without a button to confirm the row starts with Cancel, with nothing before it", async () => {
+  const m = await show(fake().signIn);
+  await click(btn(m, "Choose for globex.de"));
+  const row = dialog(m)!.querySelector(".realmid-signin__actions")!;
+  assert.deepEqual(Array.from(row.children).map(nameOf), ["Cancel"]);
+  await pick(m, "google");
+  assert.deepEqual(Array.from(dialog(m)!.querySelector(".realmid-signin__actions")!.children).map(nameOf), ["Yes, choose this", "Cancel"]);
+});
+
 test("platform: clear the owner's old sign-in only after it took a choice away", async () => {
   const gone = { domain: "globex.com", checked: true, ended: { at: "2027-01-05T09:00:00Z", side: "platform", from: "microsoft" } };
   const f = fake({ domains: async () => ({ available: ["company"], domains: [gone] }) });

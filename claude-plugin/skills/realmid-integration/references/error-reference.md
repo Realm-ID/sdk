@@ -741,7 +741,7 @@ No released server has these routes yet. HTTP status is in brackets.
 | `admin_organization` | [403] A platform's own admin organization can choose only "any company account". | Offer what `available` lists. |
 | `invalid_show` | [400] The list of names was asked for with a wrong `show`, or with both or neither of `show` and `user_id`. | A fault of the client. |
 | `request_changed` | [409] A yes or no to a domain request that was answered or renewed meanwhile. | Read the list again. |
-| `directory_address_restricted` | [403] The new address would put a person under company accounts only, and the caller may not name exceptions. | Only the organization's owner can do it; the platform takes the choice away first. |
+| `directory_address_restricted` | [403] The new address would put a person under company accounts only, and the caller may not name exceptions. From the platform's side also: the change would take an address at a domain with a choice away from a person. | Only the organization's owner can do it; the platform takes the choice away first. |
 | `owner_link_not_clearable` | [409] `details.reason`: `rule_is_on`, `not_turned_off_by_platform` or `changed`. | `rule_is_on`: take the choice away first. `not_turned_off_by_platform`: possible only after the platform took it away. `changed`: look at the page again. |
 | `joins_by_domain` | [409] Resending an invitation to somebody who joins by their domain. | No invitation is needed: the person signs in with the company account. |
 | `not_signed_in_yet` | [409] A status write on a role that waits for the person's first sign-in: there is no member to change. The bulk call reports `refused_not_signed_in_yet` for that id instead. | Revoke the invitation. |

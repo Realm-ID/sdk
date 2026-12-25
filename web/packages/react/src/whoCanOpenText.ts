@@ -5,10 +5,12 @@ import type { WhoCanOpenAccounts } from "./whoCanOpenClient.js";
 export interface Names {
   org: string;
   platform: string;
+  /** Who reads: the platform's staff are not "your company". */
+  side: "organization" | "platform";
 }
 
 export const COUNT_FAILED = "We could not count the people this concerns.";
-export const OWNER_ONLY = "Only the owner of this organization can see and change this.";
+const OWNER_ONLY = "Only the owner of this organization can see and change this.";
 
 export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
 export const have = (n: number) => (n === 1 ? "has" : "have");
@@ -19,8 +21,12 @@ export const counted = (...n: Array<number | undefined>) => n.every((v) => typeo
 export const providerWord = (a: string | undefined) =>
   a === "google" ? "Google" : a === "microsoft" ? "Microsoft" : "company";
 
-export const choiceLabel = (a: WhoCanOpenAccounts) =>
-  a === "company" ? "Any Google or Microsoft company account" : `Only ${providerWord(a)} accounts of your company`;
+export const ownerOnly = (n: Names) =>
+  n.side === "platform" ? `You need the right to manage domains at ${n.platform} to see and change this.` : OWNER_ONLY;
+
+export const choiceLabel = (a: WhoCanOpenAccounts, n: Names) =>
+  a === "company" ? "Any Google or Microsoft company account"
+    : `Only ${providerWord(a)} accounts of ${n.side === "platform" ? n.org : "your company"}`;
 
 export const WAYS: Record<string, string> = {
   password: "password",
@@ -76,7 +82,7 @@ export function refusalText(e: unknown, domain: string, n: Names, approvalAllowe
   const reason = reasonOf(e);
   switch (codeOf(e)) {
     case "forbidden":
-      return OWNER_ONLY;
+      return ownerOnly(n);
     case "directory_lookup_failed":
       return "We could not ask Microsoft.";
     case "admin_organization":
@@ -94,7 +100,7 @@ export function refusalText(e: unknown, domain: string, n: Names, approvalAllowe
         case "not_open_yet":
           return "Company accounts only is not available yet.";
         case "domain_not_held":
-          return `${domain} is not one of your domains.`;
+          return `${domain} is not one of ${n.side === "platform" ? `${n.org}'s` : "your"} domains.`;
         case "domain_not_checked":
           return `Prove ${domain}${approvalAllowed ? ` or ask ${n.platform} to approve it` : ""} first.`;
         case "directory_not_found":

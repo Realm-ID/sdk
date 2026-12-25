@@ -16,7 +16,7 @@ that affect every SDK at once are recorded under a shared heading.
 - Added (web-react): `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7), with the optional stylesheet `@realm-id/web-react/who-can-open.css`.
 - Added (go, ts, java): the state of `signIn.domains` has `firebase_sign_in`; the card then says what "any company account" cannot tell apart there.
 - Documented (SPEC §18.5): on a domain that is active by platform approval, `claim` with `dns_txt` answers `instructions`, so that the organization can prove it too.
-- Versions, none published: web `0.17.0`, web-admin `0.33.2`, web-bff-realmid `0.11.0`, web-react `0.8.1`, web-firebase `0.6.7`, web-google `0.6.7`; the peer ranges accept web 0.17.
+- Versions, none published: web `0.17.0`, web-admin `0.33.2`, web-bff-realmid `0.11.0`, web-react `0.8.2`, web-firebase `0.6.7`, web-google `0.6.7`; the peer ranges accept web 0.17.
 - Added (web-admin): `ssoDomains.approve` and `reject` take `{ requestedAt }` and answer `answered`; a grant may carry `proven_elsewhere` and `owner_notified`.
 - **Removed (ts, web-admin):** `self_asserted` leaves `SSO_DOMAIN_METHODS`; released issuers still accept and send it.
 - **Release order:** publish these versions only after the issuer that has SPEC §18 is released.
