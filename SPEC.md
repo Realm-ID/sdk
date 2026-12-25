@@ -8540,6 +8540,7 @@ away, or removing the domain, would do.
 |---|---|---|
 | `domain`, `people`, `shut_out_elsewhere` | always | `shut_out_elsewhere`: active people without an address in this domain who are ready now and would not be. An answer without `domain` is an error |
 | `accounts`, `ready`, `with_password`, `to_clear` | not with `none` | as in the state |
+| `other_ways` | not with `none` | how many active people can still sign in another way **after** this choice; their names are `show=other_ways` with the same `domain` and `accounts` (go `OtherWays`, java `otherWays()`: `nil`/`null` when absent) |
 | `directory_id` | `microsoft` | the ID the server looked up; hand it to `SetDomain` |
 | `locks_you_out` | only as `true` | the caller's session would no longer open the organization |
 | `reason` | with `locks_you_out` | `locks_you_out` or `sign_in_again` |
@@ -8562,8 +8563,9 @@ away, or removing the domain, would do.
 | `Exceptions(ctx, tenantID)` (pager) | `exceptions(tenantId)`; ts also takes `opts?` | `GET .../sign-in/exceptions` |
 | `AddException(ctx, tenantID, userID)` | `addException(tenantId, userId)` | `POST`, body `{user_id}` |
 | `RemoveException(ctx, tenantID, userID)` | `removeException(tenantId, userId)` | `DELETE .../exceptions/{uid}` |
-| `MembersToClear(ctx, tenantID, domain)` (pager; `""`: all) | `membersToClear(tenantId[, domain])`; ts `membersToClear(tenantId, {domain?, ...opts})` | `GET .../sign-in/directory-members?show=to_clear[&domain=]` |
-| `MembersWithOtherWays(ctx, tenantID, domain)` (pager) | `membersWithOtherWays`, same forms | `...?show=other_ways[&domain=]` |
+| `MembersToClear(ctx, tenantID, domain[, accounts])` (pager; `""`: all) | java `membersToClear(tenantId[, domain[, accounts]])`; ts `membersToClear(tenantId, {domain?, accounts?, ...opts})` | `GET .../sign-in/directory-members?show=to_clear[&domain=][&accounts=]` |
+| `MembersWithOtherWays(ctx, tenantID, domain[, accounts])` (pager) | `membersWithOtherWays`, same forms | `...?show=other_ways[&domain=][&accounts=]` |
+| `MembersNotReady(ctx, tenantID, domain[, accounts])` (pager) | java `membersNotReady(tenantId, domain[, accounts])`; ts `membersNotReady(tenantId, domain, {accounts?, ...opts})` | `...?show=not_ready&domain=[&accounts=]` |
 | `MembersShutOut(ctx, tenantID, domain, accounts)` (pager) | `membersShutOut(tenantId, domain, accounts)`; ts also takes `opts?` | `...?show=shut_out&domain=&accounts=` |
 | `Member(ctx, tenantID, userID)` (nil when no item) | `member(tenantId, userId)` (undefined / empty) | `...?user_id=` |
 | `ClearOwnerLink(ctx, tenantID)` | `clearOwnerLink(tenantId)` | `POST .../sign-in/owner-link/clear`, no body |
@@ -8574,6 +8576,12 @@ away, or removing the domain, would do.
   `not_known`. A row of `other_ways` is `{user_id, name, why, domain}`, `why` `exception`, `no_choice`
   (`domain` names it), `outside_address` or `no_address`. A row of `shut_out` is `{user_id, name,
   address}`. `Member` answers `{user_id, name, standing, covered}`.
+- A row of `not_ready` is `{user_id, name, address, with_password, exception}`: the people behind `people` minus
+  `ready` of `domain`. `address` is one at that domain; `exception` is sent only as `true`: this person goes
+  on getting in.
+- `accounts` (`company`, `google` or `microsoft`, always with `domain`) asks for the list after that choice
+  for the domain, before it is made, with the refusals of the preview. `to_clear` and `not_ready` still name
+  the people of the domain; `other_ways` then names everybody who has another way in.
 - `clearOwnerLink` is the platform's way back when the organization's directory itself is new: after the
   platform took the choice away, it clears the owner's old link. It names nobody. It answers
   `{status: "cleared", providers}` or `{status: "nothing_to_clear"}`, with `owner_notified` only as
@@ -8651,7 +8659,10 @@ the request was renewed meanwhile) and sends no `answered`; no server sends `joi
   `platform_approval` answers `{grant, instructions}`; the grant is unchanged, and the approval holds while the
   record is not there (`verify` answers `verified: false`). Once it is found, the grant has `method: "dns_txt"`,
   `verified: true`, `verified_at` and the earlier `approved_at`, and no other organization's DNS proof takes the
-  domain. With `html_file` or `meta_tag` the claim answers the grant without instructions, as before.
+  domain, as long as the record stays in place: when it has been missing for seven days, the domain is held by
+  the approval alone again. With `html_file` or `meta_tag` the server answers the bare grant, as before, and
+  so does a claim on a domain that is already proven; web-admin `claim` hands it on as `{grant}`, without
+  instructions.
 - Removing a domain that has a choice answers `409 sign_in_choice_set` on the organization's side: take the
   choice away first. The platform's removal or rejection takes the choice with it.
 - `self_asserted` is not a domain method of an issuer with this section. Released issuers still accept and
@@ -8667,7 +8678,7 @@ SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the previe
 SPEC18_refusal (typed, with and without `provider`, also after a replayed refresh outcome), SPEC18_marks
 (marks and `not_opened` decoded and relayed, with and without `provider`).
 
-### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.0, unreleased)
+### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.1, unreleased)
 
 The card "Who can open <organization>", built on the calls of §18.1 and §18.2. It keeps no rule of its own:
 the server decides, and the card shows what it answered.
@@ -8709,10 +8720,12 @@ the server decides, and the card shows what it answered.
   there. When `available` has a stricter choice, it says that Google only and Microsoft only do not.
 - **Removing one's own exception** can be refused with `locks_you_out`: the card then says to sign in with a
   company account and remove it after that, not to add an exception.
-- **Other ways in:** the preview has no number for after a choice, so the dialog takes it from the list of
-  `membersWithOtherWays`, without those who have nothing chosen at the domain being chosen, and names them
-  before the yes. When that list cannot be read it says the number is today's. The card names those at a
-  domain with nothing chosen apart from those outside the domains.
+- **The numbers and names after a choice come from the server:** the dialog shows the preview's `other_ways`
+  and asks each list with the choice that is picked (the people without a fitting account, those with another way
+  in, the old sign-ins to clear afterwards). A preview without `other_ways` is a count that failed.
+- **"No fitting account yet"** (`show=not_ready`) is behind "Show" beside a domain's numbers, beside a waiting
+  domain, and beside the preview's numbers.
+- The card's own line names those at a domain with nothing chosen apart from those outside the domains.
 - **Cancel** ends a write that still waits for its fresh code: nothing is sent afterwards.
 - **Fresh second factor:** on `412 mfa_required` the card asks for the authenticator code, verifies it through
   the realm and sends the same request once more. A passkey is asked only when the realm has a

@@ -122,3 +122,15 @@ test("the ADR-094 vocabularies come from @realm-id/sdk, not a local copy", () =>
     "an owner's attestation is NOT proof and must never set `verified`");
   assert.equal(SSO_DOMAIN_PROOF_METHODS.length, 3);
 });
+
+test("claim: the bare row of a domain that needs no new record is answered as {grant} (SPEC §18.5)", async () => {
+  const row = { id: "g1", domain: "globex.com", status: "active", method: "platform_approval" };
+  const { http } = spy(row);
+  assert.deepEqual(await new SSODomainsClient(http, "p1").claim("t1", "globex.com", "html_file"), { grant: row });
+});
+
+test("claim: an answer with instructions is handed on as it came", async () => {
+  const answer = { grant: { id: "g1" }, instructions: { dns_record_name: "_x", dns_record_value: "y" } };
+  const { http } = spy(answer);
+  assert.deepEqual(await new SSODomainsClient(http, "p1").claim("t1", "globex.com"), answer);
+});

@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-235 entries total — 180 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+236 entries total — 181 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-25 — Who can open: the numbers and names after a choice come from the server; claim always answers a grant (RCA)](#2026-12-25--who-can-open-the-numbers-and-names-after-a-choice-come-from-the-server-claim-always-answers-a-grant-rca)
 - [2026-12-25 — Firebase sentence in the sign-in card; own exception refusal; GET /me without a user stays signed out](#2026-12-25--firebase-sentence-in-the-sign-in-card-own-exception-refusal-get-me-without-a-user-stays-signed-out)
 - [2026-12-25 — Who can open: cancel really cancels, and the numbers before a yes are the ones after it (RCA)](#2026-12-25--who-can-open-cancel-really-cancels-and-the-numbers-before-a-yes-are-the-ones-after-it-rca)
 - [2026-12-24 — Who can open an organization: the React card (SPEC §18.7) and the web versions](#2026-12-24--who-can-open-an-organization-the-react-card-spec-187-and-the-web-versions)
@@ -248,9 +249,17 @@ Newest first.
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
 
+## 2026-12-25 — Who can open: the numbers and names after a choice come from the server; claim always answers a grant (RCA)
+
+**What and why.** SPEC §18.1, §18.2, §18.5, §18.7. The three SDKs type the preview's `other_ways`, the list of people without a fitting account (`show=not_ready`) and `accounts` on the lists of names; the card takes its number and names after a choice from the server and no longer works them out from two lists. web-react goes to 0.8.1 and web-admin to 0.33.1: the console vendors both by file name, so changed content needs a new version. go adds `accounts` as a variadic argument, so existing calls still compile.
+
+**RCA, the number before a choice.** Symptom: at a first choice with people at a second checked domain, the card showed a smaller number "besides the people at your other domains", and offered no list beside "15 people have an address there". Root cause: the SDK unit was written before the contract added the field, the list and the parameter, seven minutes earlier. Why not caught: no test named the three additions, and TODO.md described the gap as a server limit. Fix: as above. Prevention: tests T81 to T83 of the plan are now in the card's tests.
+
+**RCA, claim.** Symptom: `claim` on an active domain answered an object without `grant`, against its type. Root cause: the server answers the bare row there and the client passed it through. Why not caught: a type assertion is not a check, and no test used the bare row. Fix: the client wraps it. Prevention: a test with the bare row.
+
 ## 2026-12-25 — Firebase sentence in the sign-in card; own exception refusal; GET /me without a user stays signed out
 
-**What and why.** SPEC §18.1, §18.5, §18.7. `signIn.domains` answers `firebase_sign_in` when Firebase is switched on for people of the organization, and the card says that "any company account" cannot tell a company account from a private Google account linked to a Firebase account. The choice is still offered there. The card shows the sentence on the organization's side only: it speaks of "your company's Google", and the platform's side has no dialog to choose in. A refused removal of one's own exception (`locks_you_out`) has its own text, because "name yourself as an exception" contradicts the press it answers. web-firebase and web-google go to 0.6.7: their peer range accepts web 0.17, so their published 0.6.6 cannot be republished.
+**What and why.** SPEC §18.1, §18.5, §18.7. `signIn.domains` answers `firebase_sign_in` when Firebase is switched on for people of the organization, and the card says that "any company account" cannot tell a company account from a private Google account linked to a Firebase account. The choice is still offered there. The card shows the sentence on the organization's side only: it speaks of "your company's Google", and the platform's side has no dialog to choose in. A refused removal of one's own exception (`locks_you_out`) has its own text, because "name yourself as an exception" contradicts the press it answers. web-firebase and web-google go to 0.6.7: their peer range accepts web 0.17. They are not on npm; the console vendors them by file name, so changed content needs a new version.
 
 A claim on a domain that is active by platform approval needs no code: `claim` already passes `instructions` through. Only SPEC and a doc comment changed.
 

@@ -1,7 +1,5 @@
 # TODO — sdk/ (go · ts · java · web)
 
-- [ ] `<WhoCanOpen/>` (`web/packages/react/src/WhoCanOpen.tsx`) does not show the sentence for platforms that sign people in through Firebase (`firebase_sign_in` is not in its state type).
-- [ ] `<WhoCanOpen/>` offers no list of the people at a domain before the first choice, because the list routes return none for it then; the preview also has no number of who can sign in another way after a choice.
 
 > **Open and actionable only.** Work that is decided-but-not-now lives in
 > [`BACKLOG.md`](BACKLOG.md); anything needing an ADR or an owner ruling lives
@@ -257,7 +255,6 @@ in the same repo.
 - [ ] `web/packages/core/src/transport.ts` — the gate-matched path passes `{...payload, raw}` as `body` while the generic path keeps `parsed` on `body`: decide whether `raw` belongs there (out of scope of the 2026-12-04 details fix, SPEC §3.4).
 - [ ] `web/packages/core` — four `RealmError` throw sites do not go through `errorDetails` (SPEC §3.4 says EVERY non-2xx): `stepup.ts` (passes `parsed`, no details), `bff-call.ts` and `password-reset.ts` (put `{code, message, details, raw}` inside `body`, `.details` unset), `realm.ts` `unconfiguredMfaGate` (rebuilds the error and drops details); `realm.ts` raw-fetch path passes `env.details` but no `server_code`. Route each through `errorDetails` or amend §3.4, with a test per site.
 
-- [ ] `<WhoCanOpen/>`: the line with a chosen domain's counts has no "Show"; no list of the sign-in routes names who is not ready or uses a password (`web/packages/react/src/WhoCanOpen.tsx`).
 - [ ] `<WhoCanOpen/>`: a person whose only second factor is a passkey cannot give the fresh code unless the realm has a `stepUpPrompt`; `@realm-id/web` exports no way to fetch the passkey options for a given challenge (`web/packages/react/src/whoCanOpenParts.tsx`).
 
 - [ ] Flaky: "another tab's switch never makes a marked organization current here" failed once in the whole web suite at its positive control (the other tab's message had not arrived after 30 ms) and passed 5 of 5 alone and on the next full run; wait for the state, not for a time (`web/packages/core/src/directory-round2.test.ts`).

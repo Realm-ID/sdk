@@ -80,6 +80,11 @@ export interface SignInPreview {
   to_clear?: number;
   /** People without an address in this domain who are ready now and would not be. */
   shut_out_elsewhere: number;
+  /**
+   * How many can still sign in another way after this choice; absent for `none`. Their names:
+   * `membersWithOtherWays` with the same `domain` and `accounts`.
+   */
+  other_ways?: number;
   /** The caller's session would no longer open the organization. Sent only when true. */
   locks_you_out?: true;
   reason?: "locks_you_out" | "sign_in_again";
@@ -141,8 +146,22 @@ export interface SignInOwnerLinkCleared {
   owner_notified?: boolean;
 }
 
-/** Narrows a list of names to one domain. */
-export type SignInMembersOpts = PageOpts & { domain?: string };
+/**
+ * Narrows a list of names to one domain. `accounts`, always together with `domain`, asks for the list
+ * after that choice for the domain, before it is made.
+ */
+export type SignInMembersOpts = PageOpts & { domain?: string; accounts?: SignInAccounts };
+
+/** A person of a domain without a fitting account. */
+export interface SignInMemberNotReady {
+  user_id: string;
+  name?: string;
+  /** One at this domain. */
+  address: string;
+  with_password: boolean;
+  /** Sent only when true: this person goes on getting in. */
+  exception?: true;
+}
 
 /**
  * Which company accounts open an organization, per domain (SPEC §18). No released server has these
@@ -243,11 +262,23 @@ export class TenantSignInClient {
   }
 
   membersToClear(tenantId: string, opts?: SignInMembersOpts): Paginated<SignInMemberToClear> {
-    return this.pager(this.path(tenantId, "directory-members"), { show: "to_clear", domain: opts?.domain }, opts);
+    const query = { show: "to_clear", domain: opts?.domain, accounts: opts?.accounts };
+    return this.pager(this.path(tenantId, "directory-members"), query, opts);
+  }
+
+  /** The people behind `people` minus `ready` of `domain`, as it is or after `opts.accounts`. */
+  membersNotReady(
+    tenantId: string,
+    domain: string,
+    opts?: PageOpts & { accounts?: SignInAccounts },
+  ): Paginated<SignInMemberNotReady> {
+    const query = { show: "not_ready", domain, accounts: opts?.accounts };
+    return this.pager(this.path(tenantId, "directory-members"), query, opts);
   }
 
   membersWithOtherWays(tenantId: string, opts?: SignInMembersOpts): Paginated<SignInMemberOtherWay> {
-    return this.pager(this.path(tenantId, "directory-members"), { show: "other_ways", domain: opts?.domain }, opts);
+    const query = { show: "other_ways", domain: opts?.domain, accounts: opts?.accounts };
+    return this.pager(this.path(tenantId, "directory-members"), query, opts);
   }
 
   /** The people behind `SignInPreview.shut_out_elsewhere`: `domain` and `accounts` are the preview's. */

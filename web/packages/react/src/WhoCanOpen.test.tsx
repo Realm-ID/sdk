@@ -28,7 +28,7 @@ const state = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const preview = (over: Record<string, unknown> = {}) => ({
-  domain: "globex.de", accounts: "google", people: 15, ready: 3, with_password: 12, to_clear: 2, shut_out_elsewhere: 0, ...over,
+  domain: "globex.de", accounts: "google", people: 15, ready: 3, with_password: 12, to_clear: 2, shut_out_elsewhere: 0, other_ways: 9, ...over,
 });
 
 const paged = (rows: () => any[] | Promise<any[]>) => ({
@@ -64,12 +64,13 @@ function fake(over: Record<string, any> = {}) {
     membersToClear: () => [],
     membersWithOtherWays: otherWays,
     membersShutOut: () => [],
+    membersNotReady: () => [],
     addException: async () => ({ user_id: "u-omar", name: "Omar", other_ways: [] }),
     removeException: async () => ({ status: "removed" }),
     clearOwnerLink: async () => ({ status: "cleared", providers: ["microsoft"] }),
     ...over,
   };
-  const lists = ["exceptions", "membersToClear", "membersWithOtherWays", "membersShutOut"];
+  const lists = ["exceptions", "membersToClear", "membersWithOtherWays", "membersShutOut", "membersNotReady"];
   const signIn: Record<string, any> = {};
   for (const [k, fn] of Object.entries(base)) {
     signIn[k] = (...a: any[]) => {
@@ -208,10 +209,7 @@ test("choose: only what is available; no button until the preview answers; names
   const f = fake({
     domains: async () => state({ available: ["company", "google"] }),
     preview: () => new Promise((r) => { answer = r; }),
-    membersWithOtherWays: (_t: string, o: { domain?: string } = {}) => [
-      { user_id: "u-hans", name: "Hans", why: "no_choice", domain: "globex.de" },
-      ...(o.domain ? [] : [{ user_id: "u-sam", name: "Sam", why: "outside_address" }]),
-    ],
+    membersNotReady: () => [{ user_id: "u-hans", name: "Hans", address: "hans@globex.de", with_password: true }],
   });
   const m = await show(f.signIn);
   await click(btn(m, "Choose for globex.de"));
@@ -219,7 +217,7 @@ test("choose: only what is available; no button until the preview answers; names
   assert.equal(f.named("preview").length, 0);
   await pick(m, "google");
   assert.equal(confirmButton(m), null, "no confirm before the preview");
-  await act(async () => { answer(preview()); });
+  await act(async () => { answer(preview({ other_ways: 1 })); });
   await settle();
   assert.equal(dialog(m)!.querySelector("h3")?.textContent, "Who may open Globex with an address at globex.de?");
   has(m, "Only Google accounts of your company.");
@@ -231,7 +229,7 @@ test("choose: only what is available; no button until the preview answers; names
   assert.match(dtext(m), /1 exception/);
   has(m, "Does your company use more than one domain at Google?");
   await click(btn(m, "Show the people at globex.de"));
-  assert.ok(f.named("membersWithOtherWays").some((c) => c[2]?.domain === "globex.de"));
+  assert.deepEqual(f.named("membersNotReady")[0]?.slice(1), ["t1", "globex.de", { accounts: "google" }]);
   has(m, "Hans");
   await click(confirmButton(m));
   assert.deepEqual(f.named("setDomain")[0]?.slice(1), ["t1", "globex.de", { accounts: "google", directoryId: undefined }]);
@@ -571,43 +569,105 @@ const CSS_ID = (id: string | null) => (id ?? "none").replace(/:/g, "\\:");
 
 // ---- what the dialog says about other ways in ----
 
-test("choose: who can still sign in another way is counted for after the choice, and named", async () => {
-  const m = await show(fake().signIn);
+test("choose: the number of other ways is the preview's, and its names are those after the choice (T81)", async () => {
+  const f = fake();
+  const m = await show(f.signIn);
   await choose(m);
   has(m, "9 people can still sign in another way. 1 exception.");
+  // nothing is worked out here: no list was read for the number
+  assert.ok(f.named("membersWithOtherWays").every((c) => c[2] === undefined));
   await click(btn(m, "Show who can still sign in another way"));
-  has(m, "1–");
-  has(m, "of 9");
-  await type(dialog(m)!.querySelector('input[type="search"]'), "priya");
-  has(m, "Priya Shah: exception");
+  assert.deepEqual(f.named("membersWithOtherWays").at(-1)?.slice(1), ["t1", { domain: "globex.de", accounts: "google" }]);
 });
 
-test("change: the names of who can still sign in another way are offered too", async () => {
-  const m = await show(fake({ preview: async () => preview({ domain: "globex.com", accounts: "company" }) }).signIn);
+test("change: the number and the names of who can still sign in another way are offered too", async () => {
+  const m = await show(fake({ preview: async () => preview({ domain: "globex.com", accounts: "company", other_ways: 24 }) }).signIn);
   await click(btn(m, "Change for globex.com"));
   await pick(m, "company");
   has(m, "24 people can still sign in another way.");
   assert.ok(btn(m, "Show who can still sign in another way"));
 });
 
-test("choose: without the list the number is said to be today's", async () => {
+test("choose: a list of names that fails leaves the number and the button", async () => {
   const m = await show(fake({ membersWithOtherWays: () => { throw fail("server_error", 500); } }).signIn);
   await choose(m);
-  has(m, "Today 24 people can sign in another way. People at globex.de may be among them.");
-  has(m, "22 with no address at a domain that has a choice, 1 without an address, 1 exception.");
-  lacks(m, "can still sign in another way");
+  has(m, "9 people can still sign in another way.");
+  await click(btn(m, "Show who can still sign in another way"));
+  has(m, "We could not load this list.");
   assert.ok(confirmButton(m));
 });
 
-test("first choice: the other domains are named beside the number, and no list of the domain is offered", async () => {
+test("choose: another number of other ways that could not be counted, or did not come, means no button", async () => {
+  for (const other_ways of [-1, undefined]) {
+    const m = await show(fake({ preview: async () => preview({ other_ways }) }).signIn);
+    await choose(m);
+    has(m, "We could not count the people this concerns.");
+    assert.equal(confirmButton(m), null, String(other_ways));
+  }
+});
+
+test("first choice: the number is the server's and the people of the domain are offered (T83)", async () => {
   const f = fake({
     domains: async () => state({ domains: [de(), { ...de(), domain: "globex.com" }] }),
     membersWithOtherWays: () => [],
   });
   const m = await show(f.signIn);
   await choose(m);
-  has(m, "0 people can still sign in another way, besides the people at your other domains.");
-  assert.equal(btn(m, "Show the people at globex.de"), null);
+  has(m, "9 people can still sign in another way.");
+  lacks(m, "besides the people at your other domains");
+  await click(btn(m, "Show the people at globex.de"));
+  assert.deepEqual(f.named("membersNotReady")[0]?.slice(1), ["t1", "globex.de", { accounts: "google" }]);
+  has(m, "No fitting account yet");
+  has(m, "Everybody has a fitting account.");
+});
+
+test("choose: the old sign-ins to clear afterwards are named, without a button to clear yet", async () => {
+  const f = fake({ membersToClear: () => [{ user_id: "d", name: "Dana", contact_id: "c", address: "dana@globex.de", method: "google", account: "other" }] });
+  const m = await show(f.signIn, { users: { delinkContact: async () => ({}) } });
+  await choose(m);
+  await click(btn(m, "Show the old sign-ins to clear afterwards"));
+  assert.deepEqual(f.named("membersToClear")[0]?.slice(1), ["t1", { domain: "globex.de", accounts: "google" }]);
+  has(m, "Dana, dana@globex.de, old Google sign-in");
+  assert.equal(btn(m, "Clear old sign-in of Dana"), null);
+});
+
+test("the lines: [Show] beside the numbers and beside a waiting domain names who has no fitting account (T82)", async () => {
+  const f = fake({
+    membersNotReady: () => [
+      { user_id: "h", name: "Hans Weber", address: "hans@globex.com", with_password: true },
+      { user_id: "o", name: "Omar", address: "omar@globex.com", with_password: false },
+      { user_id: "p", name: "Priya Shah", address: "priya@globex.com", with_password: false, exception: true },
+    ],
+  });
+  const m = await show(f.signIn);
+  await click(btn(m, "Show who has no fitting account at globex.com"));
+  assert.deepEqual(f.named("membersNotReady")[0]?.slice(1), ["t1", "globex.com"]);
+  has(m, "No fitting account yet");
+  has(m, "Hans Weber, hans@globex.com, has a password");
+  has(m, "Omar, omar@globex.com, has not signed in with a company account yet");
+  has(m, "Priya Shah, priya@globex.com, exception, gets in as before");
+  await click(btn(m, "Close"));
+  await click(btn(m, "Show who has no fitting account at globex.de"));
+  assert.deepEqual(f.named("membersNotReady").at(-1)?.slice(1), ["t1", "globex.de"]);
+});
+
+test("platform side: the Firebase sentence is the organization's own, not said to the platform", async () => {
+  const m = await show(fake({ domains: async () => ({ available: ["company"], firebase_sign_in: true, domains: [{ domain: "globex.com", checked: true, accounts: "company" }] }) }).signIn, { side: "platform" });
+  has(m, "globex.com");
+  lacks(m, "Firebase");
+});
+
+test("remove one's own exception: another refusal keeps its own words", async () => {
+  for (const [error, words] of [
+    [fail("directory_not_available", 409, { reason: "sign_in_again" }), "Sign out and in again with your company account"],
+    [fail("server_error", 500), "Something went wrong. Try again."],
+  ] as const) {
+    const m = await show(fake({ removeException: async () => { throw error; } }).signIn);
+    await click(btn(m, "Remove the exception of Priya Shah"));
+    await click(confirmButton(m));
+    assert.ok(dtext(m).includes(words), dtext(m));
+    assert.ok(!dtext(m).includes("Sign in with a company account that will"), dtext(m));
+  }
 });
 
 test("choose: two picks whose answers arrive in the other order keep the later one", async () => {

@@ -1,6 +1,8 @@
 # @realm-id/web-admin — changelog
 
-## Unreleased (0.33.0) — a sign-in choice per domain (SPEC §18)
+## Unreleased (0.33.1) — a sign-in choice per domain (SPEC §18)
+
+**Fixed (0.33.1).** `ssoDomains.claim` answers `{grant}` also when the server sends the bare row of an active domain. **Added.** `membersNotReady`, `accounts` on the lists of names, `other_ways` in the preview (from the bundled SDK).
 
 **Changed.** The `@realm-id/web` peer range accepts 0.17.
 

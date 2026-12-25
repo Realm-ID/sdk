@@ -45,6 +45,8 @@ export interface WhoCanOpenPreview {
   with_password?: number;
   to_clear?: number;
   shut_out_elsewhere: number;
+  /** How many can still sign in another way after this choice; absent for `none`. */
+  other_ways?: number;
   locks_you_out?: true;
   reason?: "locks_you_out" | "sign_in_again";
 }
@@ -71,6 +73,14 @@ export interface WhoCanOpenOtherWay {
   domain?: string;
 }
 
+export interface WhoCanOpenNotReady {
+  user_id: string;
+  name?: string;
+  address: string;
+  with_password: boolean;
+  exception?: true;
+}
+
 export interface WhoCanOpenShutOut {
   user_id: string;
   name?: string;
@@ -85,8 +95,9 @@ export interface WhoCanOpenClient {
   exceptions(tenantId: string): AsyncIterable<WhoCanOpenException>;
   addException(tenantId: string, userId: string): Promise<unknown>;
   removeException(tenantId: string, userId: string): Promise<unknown>;
-  membersToClear(tenantId: string, opts?: { domain?: string }): AsyncIterable<WhoCanOpenToClear>;
-  membersWithOtherWays(tenantId: string, opts?: { domain?: string }): AsyncIterable<WhoCanOpenOtherWay>;
+  membersToClear(tenantId: string, opts?: { domain?: string; accounts?: WhoCanOpenAccounts }): AsyncIterable<WhoCanOpenToClear>;
+  membersWithOtherWays(tenantId: string, opts?: { domain?: string; accounts?: WhoCanOpenAccounts }): AsyncIterable<WhoCanOpenOtherWay>;
+  membersNotReady(tenantId: string, domain: string, opts?: { accounts?: WhoCanOpenAccounts }): AsyncIterable<WhoCanOpenNotReady>;
   membersShutOut(tenantId: string, domain: string, accounts: WhoCanOpenAccounts | "none"): AsyncIterable<WhoCanOpenShutOut>;
   clearOwnerLink(tenantId: string): Promise<{ status: "cleared" | "nothing_to_clear"; owner_notified?: boolean }>;
 }

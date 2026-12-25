@@ -233,6 +233,7 @@ export type {
   SignInPreview,
   SignInChoice,
   SignInMembersOpts,
+  SignInMemberNotReady,
   SignInMemberShutOut,
   SignInException,
   SignInMemberToClear,

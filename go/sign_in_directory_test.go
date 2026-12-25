@@ -456,3 +456,59 @@ func TestSPEC18_refusalTypedErrorNeverPrintsOrSerialisesAToken(t *testing.T) {
 		}
 	}
 }
+
+// SPEC18_calls: the preview's number of other ways in, and the names after a choice not made yet.
+func TestSPEC18_calls_names_after_a_choice(t *testing.T) {
+	var seen []string
+	answer := `{"domain":"globex.example","accounts":"google","people":15,"shut_out_elsewhere":0,"other_ways":9}`
+	r := signInRealm(t, map[string]http.HandlerFunc{
+		"/tenants/t1/sign-in/domains/globex.example/preview": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(answer))
+		},
+		"/tenants/t1/sign-in/directory-members": func(w http.ResponseWriter, req *http.Request) {
+			q := req.URL.Query()
+			q.Del("limit")
+			seen = append(seen, q.Encode())
+			item := ""
+			if q.Get("show") == "not_ready" {
+				item = `{"user_id":"u1","name":"Hans","address":"hans@globex.example","with_password":true,"exception":true}`
+			}
+			_, _ = w.Write([]byte(`{"items":[` + item + `],"next_cursor":null}`))
+		},
+	})
+	ctx := ctxpkg.Background()
+	s := r.Tenants.SignIn
+	p, err := s.Preview(ctx, "t1", "globex.example", "google")
+	if err != nil || p.OtherWays == nil || *p.OtherWays != 9 {
+		t.Fatalf("preview = %+v %v", p, err)
+	}
+	answer = `{"domain":"globex.example","people":15,"shut_out_elsewhere":0}`
+	if p, err = s.Preview(ctx, "t1", "globex.example", "none"); err != nil || p.OtherWays != nil {
+		t.Fatalf("none = %+v %v", p, err)
+	}
+	page, err := s.MembersNotReady(ctx, "t1", "globex.example").Page(ctx, nil)
+	if err != nil || len(page.Items) != 1 ||
+		page.Items[0] != (SignInMemberNotReady{UserID: "u1", Name: "Hans", Address: "hans@globex.example", WithPassword: true, Exception: true}) {
+		t.Fatalf("not_ready = %+v %v", page, err)
+	}
+	for _, pager := range []func() error{
+		func() error {
+			_, e := s.MembersNotReady(ctx, "t1", "globex.example", "google").Page(ctx, nil)
+			return e
+		},
+		func() error { _, e := s.MembersToClear(ctx, "t1", "globex.example", "google").Page(ctx, nil); return e },
+		func() error {
+			_, e := s.MembersWithOtherWays(ctx, "t1", "globex.example", "google").Page(ctx, nil)
+			return e
+		},
+	} {
+		if err := pager(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"domain=globex.example&show=not_ready", "accounts=google&domain=globex.example&show=not_ready",
+		"accounts=google&domain=globex.example&show=to_clear", "accounts=google&domain=globex.example&show=other_ways"}
+	if fmt.Sprint(seen) != fmt.Sprint(want) {
+		t.Fatalf("seen = %v", seen)
+	}
+}

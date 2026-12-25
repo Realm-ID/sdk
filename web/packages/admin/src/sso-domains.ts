@@ -89,11 +89,13 @@ export class SSODomainsClient {
     domain: string,
     method?: SSODomainMethod,
   ): Promise<SSODomainClaimResult> {
-    return this.http.request<SSODomainClaimResult>({
+    // A domain that is active and needs no new record is answered as the bare row.
+    const out = await this.http.request<SSODomainClaimResult | SSODomainGrant>({
       method: "POST",
       path: this.orgBase(tenantId),
       body: method ? { domain, method } : { domain },
     });
+    return "grant" in out ? (out as SSODomainClaimResult) : { grant: out };
   }
 
   /**

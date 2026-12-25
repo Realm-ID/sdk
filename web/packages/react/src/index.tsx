@@ -139,6 +139,7 @@ export type {
   WhoCanOpenClient,
   WhoCanOpenDomain,
   WhoCanOpenException,
+  WhoCanOpenNotReady,
   WhoCanOpenOtherWay,
   WhoCanOpenPreview,
   WhoCanOpenShutOut,

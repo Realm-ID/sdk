@@ -102,6 +102,9 @@ type SignInPreview struct {
 	// "locks_you_out" or "sign_in_again".
 	LocksYouOut bool   `json:"locks_you_out,omitempty"`
 	Reason      string `json:"reason,omitempty"`
+	// OtherWays counts the people who can still sign in another way after this choice. -1 means
+	// "could not count"; nil for "none".
+	OtherWays *int `json:"other_ways,omitempty"`
 }
 
 // UnmarshalJSON keeps People and ShutOutElsewhere at -1 when they did not come.
@@ -164,6 +167,16 @@ type SignInMemberShutOut struct {
 	UserID  string `json:"user_id"`
 	Name    string `json:"name,omitempty"`
 	Address string `json:"address"`
+}
+
+// SignInMemberNotReady is a person of a domain without a fitting account. Address is one at that
+// domain; Exception means the person goes on getting in.
+type SignInMemberNotReady struct {
+	UserID       string `json:"user_id"`
+	Name         string `json:"name,omitempty"`
+	Address      string `json:"address"`
+	WithPassword bool   `json:"with_password"`
+	Exception    bool   `json:"exception,omitempty"`
 }
 
 // SignInMemberStanding is where one person stands. Standing is one of the six bucket names of
@@ -290,25 +303,36 @@ func (c *TenantSignInClient) RemoveException(ctx ctxpkg.Context, tenantID, userI
 }
 
 // MembersToClear paginates the people whose old sign-in may need clearing; domain "" means all.
-func (c *TenantSignInClient) MembersToClear(ctx ctxpkg.Context, tenantID, domain string) *Paginated[SignInMemberToClear] {
-	return signInPager[SignInMemberToClear](c.realm, signInMembersPath(tenantID, "to_clear", domain))
+// accounts, when given, asks for the list after a choice for domain that is not made yet.
+func (c *TenantSignInClient) MembersToClear(ctx ctxpkg.Context, tenantID, domain string, accounts ...string) *Paginated[SignInMemberToClear] {
+	return signInPager[SignInMemberToClear](c.realm, signInMembersPath(tenantID, "to_clear", domain, accounts...))
 }
 
 // MembersWithOtherWays paginates the people who can sign in another way; domain "" means all.
-func (c *TenantSignInClient) MembersWithOtherWays(ctx ctxpkg.Context, tenantID, domain string) *Paginated[SignInMemberOtherWay] {
-	return signInPager[SignInMemberOtherWay](c.realm, signInMembersPath(tenantID, "other_ways", domain))
+// With accounts, everybody who still can after that choice for domain (SignInPreview.OtherWays).
+func (c *TenantSignInClient) MembersWithOtherWays(ctx ctxpkg.Context, tenantID, domain string, accounts ...string) *Paginated[SignInMemberOtherWay] {
+	return signInPager[SignInMemberOtherWay](c.realm, signInMembersPath(tenantID, "other_ways", domain, accounts...))
+}
+
+// MembersNotReady paginates the people of domain without a fitting account: those behind "people"
+// minus "ready". domain is required; accounts, when given, is the choice that is not made yet.
+func (c *TenantSignInClient) MembersNotReady(ctx ctxpkg.Context, tenantID, domain string, accounts ...string) *Paginated[SignInMemberNotReady] {
+	return signInPager[SignInMemberNotReady](c.realm, signInMembersPath(tenantID, "not_ready", domain, accounts...))
 }
 
 // MembersShutOut paginates the people behind SignInPreview.ShutOutElsewhere: domain and accounts
 // are those of the preview.
 func (c *TenantSignInClient) MembersShutOut(ctx ctxpkg.Context, tenantID, domain, accounts string) *Paginated[SignInMemberShutOut] {
-	return signInPager[SignInMemberShutOut](c.realm, signInMembersPath(tenantID, "shut_out", domain)+"&accounts="+url.QueryEscape(accounts))
+	return signInPager[SignInMemberShutOut](c.realm, signInMembersPath(tenantID, "shut_out", domain, accounts))
 }
 
-func signInMembersPath(tenantID, show, domain string) string {
+func signInMembersPath(tenantID, show, domain string, accounts ...string) string {
 	path := signInPath(tenantID, "directory-members?show="+show)
 	if domain != "" {
 		path += "&domain=" + url.QueryEscape(domain)
+	}
+	if len(accounts) > 0 && accounts[0] != "" {
+		path += "&accounts=" + url.QueryEscape(accounts[0])
 	}
 	return path
 }

@@ -1,6 +1,6 @@
 {
   "name": "@realm-id/web-react",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "React bindings for @realm-id/web — provider, useRealm, useUser, useTenant.",
   "homepage": "https://realmid.dev",
   "repository": {

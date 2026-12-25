@@ -153,7 +153,7 @@ class SignInDirectoryTest {
                 + "\"reason\":\"locks_you_out\"}";
         SignInPreview p = realm.tenants().signIn().preview("t1", "globex.example", "microsoft");
         assertEquals(new SignInPreview("globex.example", "microsoft", "91ab", 15, 3, 12, -1, -1, true,
-                "locks_you_out"), p);
+                "locks_you_out", null), p);
         answer = "{\"domain\":\"globex.example\",\"people\":15,\"shut_out_elsewhere\":15}";
         SignInPreview none = realm.tenants().signIn().preview("t1", "globex.example", "none");
         assertNull(none.ready());
@@ -322,4 +322,33 @@ class SignInDirectoryTest {
         assertEquals(1, s.withoutAccessToken().notOpened().size());
         assertEquals(1, s.withRevokedSids(List.of()).notOpened().size());
     }
+
+    @Test
+    void thePreviewsOtherWaysAndTheNamesAfterAChoiceNotMadeYet() {
+        record("GET /tenants/t1/sign-in/domains/globex.example/preview");
+        TenantSignInClient s = realm.tenants().signIn();
+        answer = "{\"domain\":\"globex.example\",\"people\":15,\"shut_out_elsewhere\":0,\"other_ways\":9}";
+        assertEquals(9, s.preview("t1", "globex.example", "google").otherWays());
+        answer = "{\"domain\":\"globex.example\",\"people\":15,\"shut_out_elsewhere\":0}";
+        assertNull(s.preview("t1", "globex.example", "none").otherWays());
+        List<String> queries = new ArrayList<>();
+        fs.on("GET /tenants/t1/sign-in/directory-members", (ex, b) -> {
+            String q = ex.getRequestURI().getRawQuery();
+            queries.add(q.replaceAll("&limit=\\d+", ""));
+            String item = q.contains("show=not_ready")
+                    ? "{\"user_id\":\"u1\",\"name\":\"Hans\",\"address\":\"hans@globex.example\",\"with_password\":true}"
+                    : "";
+            return raw(200, "{\"items\":[" + item + "],\"next_cursor\":null}");
+        });
+        assertEquals(new SignInMemberNotReady("u1", "Hans", "hans@globex.example", true, false),
+                s.membersNotReady("t1", "globex.example").stream().toList().get(0));
+        s.membersNotReady("t1", "globex.example", "google").stream().toList();
+        s.membersToClear("t1", "globex.example", "google").stream().toList();
+        s.membersWithOtherWays("t1", "globex.example", "google").stream().toList();
+        assertEquals(List.of("show=not_ready&domain=globex.example",
+                "show=not_ready&domain=globex.example&accounts=google",
+                "show=to_clear&domain=globex.example&accounts=google",
+                "show=other_ways&domain=globex.example&accounts=google"), queries);
+    }
+
 }

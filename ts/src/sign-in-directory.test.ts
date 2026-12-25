@@ -255,3 +255,27 @@ test("SPEC18_marks: the sign-in answer's marks and not_opened", async () => {
   assert.deepEqual(out.tenants[2]!.directory, { domain: "globex.example" });
   assert.deepEqual(out.notOpened, [{ tenantId: "t3", displayName: "Initech", code: "contact_admin_required" }]);
 });
+
+test("SPEC18_calls: the preview's other_ways, and the names after a choice not made yet", async () => {
+  let preview: unknown = { domain: "globex.example", accounts: "google", people: 15, shut_out_elsewhere: 0, other_ways: 9 };
+  const row = { user_id: "u1", name: "Hans", address: "hans@globex.example", with_password: true, exception: true };
+  const { realm, seen } = realmWith((url) =>
+    url.pathname.endsWith("/preview") ? json(200, preview)
+      : json(200, { items: url.searchParams.get("show") === "not_ready" ? [row] : [], next_cursor: null }));
+  const s = realm.tenants.signIn;
+  assert.equal((await s.preview("t1", "globex.example", "google")).other_ways, 9);
+  preview = { domain: "globex.example", people: 15, shut_out_elsewhere: 0 };
+  assert.equal((await s.preview("t1", "globex.example", "none")).other_ways, undefined);
+  assert.deepEqual((await s.membersNotReady("t1", "globex.example").page()).items, [row]);
+  await s.membersNotReady("t1", "globex.example", { accounts: "google" }).page();
+  await s.membersToClear("t1", { domain: "globex.example", accounts: "google" }).page();
+  await s.membersWithOtherWays("t1", { domain: "globex.example", accounts: "google" }).page();
+  const queries = seen.filter((x) => x.url.includes("directory-members")).map((x) => {
+    const q = new URL(x.url).searchParams;
+    q.delete("limit");
+    q.sort();
+    return q.toString();
+  });
+  assert.deepEqual(queries, ["domain=globex.example&show=not_ready", "accounts=google&domain=globex.example&show=not_ready",
+    "accounts=google&domain=globex.example&show=to_clear", "accounts=google&domain=globex.example&show=other_ways"]);
+});

@@ -105,6 +105,21 @@ public final class TenantSignInClient {
         return members(tenantId, "to_clear", domain, null, SignInMemberToClear.class);
     }
 
+    /** As above, the list after the choice {@code accounts} for {@code domain}, not made yet. */
+    public Paginated<SignInMemberToClear> membersToClear(String tenantId, String domain, String accounts) {
+        return members(tenantId, "to_clear", domain, accounts, SignInMemberToClear.class);
+    }
+
+    /** The people of {@code domain} without a fitting account. */
+    public Paginated<SignInMemberNotReady> membersNotReady(String tenantId, String domain) {
+        return membersNotReady(tenantId, domain, null);
+    }
+
+    /** As above, after the choice {@code accounts} for {@code domain}, not made yet. */
+    public Paginated<SignInMemberNotReady> membersNotReady(String tenantId, String domain, String accounts) {
+        return members(tenantId, "not_ready", domain, accounts, SignInMemberNotReady.class);
+    }
+
     public Paginated<SignInMemberOtherWay> membersWithOtherWays(String tenantId) {
         return membersWithOtherWays(tenantId, null);
     }
@@ -112,6 +127,11 @@ public final class TenantSignInClient {
     /** As above, only the people of {@code domain}. */
     public Paginated<SignInMemberOtherWay> membersWithOtherWays(String tenantId, String domain) {
         return members(tenantId, "other_ways", domain, null, SignInMemberOtherWay.class);
+    }
+
+    /** Everybody who can still sign in another way after the choice {@code accounts} for {@code domain}. */
+    public Paginated<SignInMemberOtherWay> membersWithOtherWays(String tenantId, String domain, String accounts) {
+        return members(tenantId, "other_ways", domain, accounts, SignInMemberOtherWay.class);
     }
 
     /** The people behind {@code shutOutElsewhere}: {@code domain} and {@code accounts} are the preview's. */
