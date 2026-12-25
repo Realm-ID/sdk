@@ -565,6 +565,7 @@ function Choose(props: OrganizationProps & {
           <Button
             primary
             confirm
+            danger={nobodyReady}
             disabled={w.saving}
             onClick={() => void w.write(
               () => signIn.setDomain(tenantId, domain, { accounts, directoryId: p.directory_id }),
@@ -665,7 +666,7 @@ function TakeAway(props: WhoCanOpenProps & {
       {w.prompt}
       {actions(
         ready ? (
-          <Button key="c" primary confirm disabled={w.saving} onClick={() => void w.write(
+          <Button key="c" primary confirm danger disabled={w.saving} onClick={() => void w.write(
             () => signIn.removeChoice(tenantId, domain),
             props.onDone,
             (e) => { if (!platform && codeOf(e) === "directory_not_available") void ask("none"); },
@@ -707,6 +708,7 @@ function ConfirmClear({ tenantId, domain, names, users, target, enrollHref, onBa
           key="c"
           primary
           confirm
+          danger
           disabled={w.saving}
           onClick={() => void w.write(
             () => users!.delinkContact(tenantId, target.userId, target.contactId, { reason: "not_this_person", method }),
@@ -912,7 +914,7 @@ function OwnerLink({ signIn, tenantId, from, owner, names, enrollHref, onClose }
       {w.prompt}
       {actions(
         result ? null : (
-          <Button key="c" primary confirm disabled={w.saving} onClick={() => void w.write(() => signIn.clearOwnerLink(tenantId), setResult)}>
+          <Button key="c" primary confirm danger disabled={w.saving} onClick={() => void w.write(() => signIn.clearOwnerLink(tenantId), setResult)}>
             Clear the old sign-in
           </Button>
         ),

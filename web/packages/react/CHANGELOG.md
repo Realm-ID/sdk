@@ -13,12 +13,13 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
-## Unreleased (0.8.4) — `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7)
+## Unreleased (0.8.5) — `<WhoCanOpen/>`, the card "Who can open …" (SPEC §18.7)
 
 Needs an issuer with the routes of SPEC §18; none is released yet.
 
 - Fixed: in a dark theme labels, the search box and messages kept the page's colours on the card's background, and the page behind a dialog became lighter. The stylesheet now sets them all, and a disabled button stays readable.
 - Fixed: `side="platform"` no longer says "your company": it names the organization.
+- Changed: the buttons that take a choice away, clear an old sign-in or shut people out are filled in the danger colour; new custom property `--realmid-danger-fill` (default `#b91c1c`).
 - Changed: removing an exception says from when it counts in minutes, not "from their next token on".
 - Changed: without `accessTokenMinutes` the dialog says "within the time Acme has set, usually 15 minutes" and no longer claims 15 minutes.
 - Fixed: `side="platform"`, "Take away": every other domain with a choice is named, not only the first.

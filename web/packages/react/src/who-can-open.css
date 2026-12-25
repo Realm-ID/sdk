@@ -173,6 +173,13 @@
   color: var(--realmid-accent-contrast, #ffffff);
 }
 
+/* Its own property: --realmid-danger is the colour of a text, in a dark theme too light to carry one. */
+.realmid-signin__button--danger {
+  background: var(--realmid-danger-fill, #b91c1c);
+  border-color: var(--realmid-danger-fill, #b91c1c);
+  color: var(--realmid-accent-contrast, #ffffff);
+}
+
 .realmid-signin .realmid-signin__button:disabled {
   background: var(--realmid-surface, #ffffff);
   border-color: var(--realmid-border, #d9d9d9);

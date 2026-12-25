@@ -15,7 +15,7 @@ test("who-can-open.css: documented properties with fallbacks, no own colour or f
   const used = [...css.matchAll(/var\((--[a-z-]+), ([^()]*)\)/g)];
   assert.ok(used.length > 0);
   for (const [, name, fallback] of used) {
-    assert.match(name, /^--realmid-(accent|accent-contrast|text|muted|surface|border|danger|radius|font|gap)$/);
+    assert.match(name, /^--realmid-(accent|accent-contrast|text|muted|surface|border|danger|danger-fill|radius|font|gap)$/);
     if (tokens.has(name)) assert.equal(fallback, tokens.get(name), `${name} has another fallback than in the device card`);
   }
   const rest = css.replace(/var\([^()]*\)/g, "");
@@ -49,6 +49,12 @@ test("the card brings its own colours where a page styles bare labels, fields an
     assert.match(rule(s), /padding: 0/, s);
   }
   assert.match(rule(".realmid-signin p"), /margin: 0 0 var\(--realmid-gap,/);
+});
+
+test("a button that takes something away or shuts people out is filled in the danger colour", () => {
+  const r = rule(".realmid-signin__button--danger");
+  assert.match(r, /background: var\(--realmid-danger-fill, #b91c1c\)/);
+  assert.match(r, /color: var\(--realmid-accent-contrast, #ffffff\)/);
 });
 
 test("a disabled button stays readable, also the main one", () => {

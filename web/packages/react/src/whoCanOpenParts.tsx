@@ -18,12 +18,14 @@ export function Button(props: {
   primary?: boolean;
   disabled?: boolean;
   confirm?: boolean;
+  /** Takes something away or shuts people out: the main button in the danger colour. */
+  danger?: boolean;
   type?: "button" | "submit";
 }) {
   return (
     <button
       type={props.type ?? "button"}
-      className={`realmid-signin__button${props.primary ? " realmid-signin__button--primary" : ""}`}
+      className={`realmid-signin__button${props.primary ? " realmid-signin__button--primary" : ""}${props.danger ? " realmid-signin__button--danger" : ""}`}
       aria-label={props.label}
       aria-busy={props.disabled && props.confirm ? "true" : undefined}
       data-confirm={props.confirm ? "true" : undefined}

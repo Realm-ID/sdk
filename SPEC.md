@@ -8683,7 +8683,7 @@ SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the previe
 SPEC18_refusal (typed, with and without `provider`, also after a replayed refresh outcome), SPEC18_marks
 (marks and `not_opened` decoded and relayed, with and without `provider`).
 
-### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.4, unreleased)
+### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.5, unreleased)
 
 The card "Who can open <organization>", built on the calls of §18.1 and §18.2. It keeps no rule of its own:
 the server decides, and the card shows what it answered.
@@ -8740,7 +8740,7 @@ the server decides, and the card shows what it answered.
 - **Keyboard and screen reader:** dialogs are named, take the focus, keep Tab inside, close on Escape and give
   the focus back; errors are announced.
 - **Styling:** optional `@realm-id/web-react/who-can-open.css`, driven by the same custom properties as
-  `device-approval.css`; classes start with `realmid-signin`. The card and its dialogs have the background
+  `device-approval.css` and by `--realmid-danger-fill`, the fill of a button that takes something away or shuts people out; classes start with `realmid-signin`. The card and its dialogs have the background
   `--realmid-surface` and set their own text colours on labels, fields and messages, so a page's rules for bare
   elements do not reach in. The page behind a dialog is darkened with black under every theme. A dialog taller
   than the window scrolls, and its buttons stay in sight.

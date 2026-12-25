@@ -231,6 +231,7 @@ test("choose: only what is available; no button until the preview answers; names
   await click(btn(m, "Show the people at globex.de"));
   assert.deepEqual(f.named("membersNotReady")[0]?.slice(1), ["t1", "globex.de", { accounts: "google" }]);
   has(m, "Hans");
+  assert.ok(!confirmButton(m)?.className.includes("--danger"), "an ordinary yes is not red");
   await click(confirmButton(m));
   assert.deepEqual(f.named("setDomain")[0]?.slice(1), ["t1", "globex.de", { accounts: "google", directoryId: undefined }]);
   assert.equal(dialog(m), null);
@@ -270,6 +271,7 @@ test("choose: nobody ready yet, the button says whom it shuts out and stays", as
   await choose(m);
   has(m, "None of these 15 people has used a Google account of your company here yet. If your company has none, do not choose: they could not open Globex any more.");
   assert.equal(confirmButton(m)?.textContent, "Shut out 15 people until they use such an account");
+  assert.ok(confirmButton(m)?.className.includes("realmid-signin__button--danger"), "red");
   assert.equal(confirmButton(m)?.disabled, false);
 });
 
@@ -420,6 +422,7 @@ test("take away: asks the preview with none, says what follows, then removes the
   has(m, "Let people with an address at globex.com into Globex any way they like again?");
   has(m, "Nobody can join through globex.com until you choose again.");
   has(m, "2 people at your other domains would be shut out too");
+  assert.ok(confirmButton(m)?.className.includes("realmid-signin__button--danger"), "red");
   await click(confirmButton(m));
   assert.deepEqual(f.named("removeChoice")[0]?.slice(1), ["t1", "globex.com"]);
 });
@@ -485,6 +488,7 @@ test("clear old sign-in: the row, the dialog, the call; unknown people stand apa
   has(m, "Clear Dana's old Google sign-in? Dana is signed out of all organizations at Acme.");
   has(m, "All their personal API keys for Globex end.");
   assert.equal(cleared.length, 0, "nothing before the yes");
+  assert.ok(confirmButton(m)?.className.includes("realmid-signin__button--danger"), "red");
   await click(confirmButton(m));
   assert.deepEqual(cleared, [["t1", "u-dana", "c1", { reason: "not_this_person", method: "google" }]]);
   has(m, "Nobody. No old sign-in stands in the way.");
@@ -586,6 +590,7 @@ test("platform: clear the owner's old sign-in only after it took a choice away",
   await click(btn(m, "Clear the owner's old sign-in"));
   has(m, "Clear Priya Shah's old Microsoft sign-in for Globex?");
   assert.equal(f.named("clearOwnerLink").length, 0);
+  assert.ok(confirmButton(m)?.className.includes("realmid-signin__button--danger"), "red");
   await click(confirmButton(m));
   has(m, "Cleared. Ask Priya Shah to sign in with their new account.");
   await m.unmount(); open.splice(0);
