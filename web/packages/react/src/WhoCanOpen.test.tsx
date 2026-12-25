@@ -222,7 +222,7 @@ test("choose: only what is available; no button until the preview answers; names
   assert.equal(dialog(m)!.querySelector("h3")?.textContent, "Who may open Globex with an address at globex.de?");
   has(m, "Only Google accounts of your company.");
   has(m, "15 people have an address there: 3 are ready, 12 use a password.");
-  has(m, "Their passwords, codes and passkeys stop opening Globex within 15 minutes.");
+  has(m, "Their passwords, codes and passkeys stop opening Globex within the time Acme has set, usually 15 minutes.");
   has(m, "From now on people with such an address can join Globex by themselves.");
   has(m, "2 old sign-ins must be cleared afterwards.");
   assert.match(dtext(m), /1 person can still sign in another way/);
@@ -234,6 +234,13 @@ test("choose: only what is available; no button until the preview answers; names
   await click(confirmButton(m));
   assert.deepEqual(f.named("setDomain")[0]?.slice(1), ["t1", "globex.de", { accounts: "google", directoryId: undefined }]);
   assert.equal(dialog(m), null);
+});
+
+test("choose: a page that knows the platform's token time has it said", async () => {
+  const m = await show(fake().signIn, { accessTokenMinutes: 5 });
+  await click(btn(m, "Choose for globex.de"));
+  await pick(m, "google");
+  has(m, "Their passwords, codes and passkeys stop opening Globex within 5 minutes.");
 });
 
 test("choose: joining off is said instead of the sentence about joining", async () => {
@@ -584,6 +591,30 @@ test("platform: clear the owner's old sign-in only after it took a choice away",
   await m.unmount(); open.splice(0);
   const on = await show(fake().signIn, { side: "platform" });
   assert.equal(btn(on, "Clear the owner's old sign-in"), null);
+});
+
+test("platform: take away names every other domain with a choice", async () => {
+  const bound = (domain: string) => ({ domain, checked: true, accounts: "google" });
+  for (const [others, words] of [
+    [["globex.de", "globex.fr"], "globex.de or globex.fr"],
+    [["globex.de", "globex.fr", "globex.it"], "globex.de, globex.fr or globex.it"],
+  ] as const) {
+    const domains = [bound("globex.com"), ...others.map(bound), { domain: "globex.es", checked: true }];
+    const m = await show(fake({ domains: async () => ({ available: ["company"], domains }) }).signIn, { side: "platform" });
+    await click(btn(m, "Take away from globex.com"));
+    has(m, `Whoever also has an address at ${words} still needs an account that fits the choice there.`);
+    await m.unmount(); open.splice(0);
+  }
+});
+
+test("platform: an owner who got no email about the cleared sign-in is said", async () => {
+  const gone = { domain: "globex.com", checked: true, ended: { at: "2027-01-05T09:00:00Z", side: "platform", from: "microsoft" } };
+  const clearOwnerLink = async () => ({ status: "cleared", providers: ["microsoft"], owner_notified: false });
+  const m = await show(fake({ domains: async () => ({ available: ["company"], domains: [gone] }), clearOwnerLink }).signIn, { side: "platform", ownerName: "Priya Shah" });
+  await click(btn(m, "Clear the owner's old sign-in"));
+  await click(confirmButton(m));
+  has(m, "Cleared. Ask Priya Shah to sign in with their new account.");
+  has(m, "We could not email Globex's owner. Tell them yourself.");
 });
 
 // ---- keyboard and screen reader ----

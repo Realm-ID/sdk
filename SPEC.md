@@ -8683,7 +8683,7 @@ SPEC18_calls (paths, bodies, `-1`, the platform's side, bare answers, the previe
 SPEC18_refusal (typed, with and without `provider`, also after a replayed refresh outcome), SPEC18_marks
 (marks and `not_opened` decoded and relayed, with and without `provider`).
 
-### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.2, unreleased)
+### 18.7 `@realm-id/web-react`: `<WhoCanOpen/>` (0.8.3, unreleased)
 
 The card "Who can open <organization>", built on the calls of §18.1 and §18.2. It keeps no rule of its own:
 the server decides, and the card shows what it answered.
@@ -8710,7 +8710,8 @@ the server decides, and the card shows what it answered.
 | `canManage` | `false`: one sentence, and nothing is called |
 | `joiningByDomain`, `domainsHref` | required on the organization's side |
 | `provenElsewhere` | the domains marked `proven_elsewhere` |
-| `approvalAllowed`, `accessTokenMinutes` (default 15) | used in two sentences |
+| `approvalAllowed` | used in one sentence |
+| `accessTokenMinutes` | the platform's access-token time. Give it only when the page knows it; without it the dialog says "within the time Acme has set, usually 15 minutes" |
 | `users` | `delinkContact`; without it there is no "Clear old sign-in" |
 | `searchPeople` | finds members; without it no exception can be added from the card |
 | `currentUserId` | the person's user ID in this organization; default: the realm's current user |
@@ -8744,5 +8745,5 @@ the server decides, and the card shows what it answered.
   elements do not reach in. The page behind a dialog is darkened with black under every theme. A dialog taller
   than the window scrolls, and its buttons stay in sight.
 - **On the platform's side** the texts name the organization: "Only Google accounts of Globex", not "of your
-  company"; without the right, the card names the right to manage domains at the platform.
+  company"; "Take away" names every other domain that has a choice; without the right, the card names the right to manage domains at the platform.
 

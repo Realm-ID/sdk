@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, Fragment, type ReactNode } fr
 import { useRealm } from "./index.js";
 import { Button, Dialog, PagedList, useAll, useDomId, useFreshCode, type Loaded } from "./whoCanOpenParts.js";
 import {
-  COUNT_FAILED, WAYS, choiceLabel, codeOf, counted, day, have, lockoutText, people, providerWord,
+  COUNT_FAILED, WAYS, anyOf, choiceLabel, codeOf, counted, day, have, lockoutText, people, providerWord,
   ownerOnly, reasonOf, refusalText, firebaseText, OWN_EXCEPTION_NEEDED, type Names,
 } from "./whoCanOpenText.js";
 import type {
@@ -39,7 +39,7 @@ export type WhoCanOpenProps =
       provenElsewhere?: string[];
       /** Whether the platform also approves domains, for the sentence about an unproven one. */
       approvalAllowed?: boolean;
-      /** The platform's access-token lifetime. */
+      /** The platform's access-token lifetime. Absent: "within the time <platform> has set, usually 15 minutes". */
       accessTokenMinutes?: number;
       /** `admin.tenants.users`; absent: no "Clear old sign-in". */
       users?: WhoCanOpenUsers;
@@ -524,7 +524,7 @@ function Choose(props: OrganizationProps & {
               None of these {people(p.people)} has used {accounts === "company" ? "a company account" : `a ${word} account of your company`} here yet. If your company has none, do not choose: they could not open {names.org} any more.
             </p>
           )}
-          <p>Their passwords, codes and passkeys stop opening {names.org} within {props.accessTokenMinutes ?? 15} minutes.</p>
+          <p>Their passwords, codes and passkeys stop opening {names.org} {props.accessTokenMinutes ? `within ${props.accessTokenMinutes} minutes` : `within the time ${names.platform} has set, usually 15 minutes`}.</p>
           <p>
             {props.provenElsewhere?.includes(domain) ? provenText(domain, names)
               : joiningByDomain ? `From now on people with such an address can join ${names.org} by themselves.`
@@ -614,7 +614,7 @@ function TakeAway(props: WhoCanOpenProps & {
   const w = useWrite(names, domain, false, props.enrollHref);
   // The preview belongs to the organization's side.
   useEffect(() => { if (!platform) void ask("none"); }, [platform, ask]);
-  const other = state.domains.find((d) => d.domain !== domain && d.accounts);
+  const others = state.domains.filter((d) => d.domain !== domain && d.accounts).map((d) => d.domain);
   const p = asked.kind === "ok" ? asked.preview : undefined;
   const countsOk = !!p && counted(p.people, p.shut_out_elsewhere);
   const ready = platform || (countsOk && !p!.locks_you_out);
@@ -629,7 +629,7 @@ function TakeAway(props: WhoCanOpenProps & {
       {platform ? (
         <>
           <p>Let people with an address at {domain} into {names.org} any way they like again? {names.org}'s owner gets an email, and it is written in {names.org}'s log.</p>
-          {other && <p>Whoever also has an address at {other.domain} still needs an account that fits the choice there.</p>}
+          {others.length > 0 && <p>Whoever also has an address at {anyOf(others)} still needs an account that fits the choice there.</p>}
         </>
       ) : (
         <p>

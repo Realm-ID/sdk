@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-238 entries total — 183 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+239 entries total — 184 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-25 — Who can open: no invented token time, and every other domain named (RCA)](#2026-12-25--who-can-open-no-invented-token-time-and-every-other-domain-named-rca)
 - [2026-12-25 — Who can open: the card in a dark page, the platform's words, buttons in sight (RCA)](#2026-12-25--who-can-open-the-card-in-a-dark-page-the-platforms-words-buttons-in-sight-rca)
 - [2026-12-25 — A role that waits and an owner who changed: the names the SDKs did not know (RCA)](#2026-12-25--a-role-that-waits-and-an-owner-who-changed-the-names-the-sdks-did-not-know-rca)
 - [2026-12-25 — Who can open: the numbers and names after a choice come from the server; claim always answers a grant (RCA)](#2026-12-25--who-can-open-the-numbers-and-names-after-a-choice-come-from-the-server-claim-always-answers-a-grant-rca)
@@ -251,6 +252,12 @@ Newest first.
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
 
+## 2026-12-25 — Who can open: no invented token time, and every other domain named (RCA)
+
+**What and why.** SPEC §18.7. An organization's owner cannot read the platform's access-token time: the server gives `access_ttl_seconds` only to the platform's side, and the console's session answers do not carry it. So the sentence before a choice says "within the time Acme has set, usually 15 minutes", and the number appears only when the page passes `accessTokenMinutes`. web-react goes to 0.8.3: the console vendors it by file name.
+
+**RCA.** Symptom: the dialog promised 15 minutes at a platform that may have set up to 24 hours; on the platform's side, "Take away" named one other domain with a choice where there were several. Root cause: a default stood in for a value nobody passed, and the sentence used the first match of a search. Why not caught: the tests had the default platform and one other domain. Fix: as above. Prevention: tests without and with the prop, with three and four domains, and for the owner who got no email after "Clear the owner's old sign-in", which no test covered.
+
 ## 2026-12-25 — Who can open: the card in a dark page, the platform's words, buttons in sight (RCA)
 
 **What and why.** SPEC §18.7. Pictures of the card inside a dark console showed it white, with pale labels, a dark search box, and dialog buttons below the edge of the window. The host sets the ten documented properties; what those cannot reach is fixed in `who-can-open.css`. web-react goes to 0.8.2, because the console vendors the tarball by file name.
@@ -269,7 +276,7 @@ Newest first.
 
 **What and why.** SPEC §18.1, §18.2, §18.5, §18.7. The three SDKs type the preview's `other_ways`, the list of people without a fitting account (`show=not_ready`) and `accounts` on the lists of names; the card takes its number and names after a choice from the server and no longer works them out from two lists. web-react goes to 0.8.1 and web-admin to 0.33.1: the console vendors both by file name, so changed content needs a new version. go adds `accounts` as a variadic argument, so existing calls still compile.
 
-**RCA, the number before a choice.** Symptom: at a first choice with people at a second checked domain, the card showed a smaller number "besides the people at your other domains", and offered no list beside "15 people have an address there". Root cause: the SDK unit was written before the contract added the field, the list and the parameter, seven minutes earlier. Why not caught: no test named the three additions, and TODO.md described the gap as a server limit. Fix: as above. Prevention: tests T81 to T83 of the plan are now in the card's tests.
+**RCA, the number before a choice.** Symptom: at a first choice with people at a second checked domain, the card showed a smaller number "besides the people at your other domains", and offered no list beside "15 people have an address there". Root cause: the SDK unit was written before the contract added the field, the list and the parameter, seven minutes earlier. Why not caught: no test named the three additions, and TODO.md described the gap as a server limit. Fix: as above. Prevention: the card's tests now cover the number, the list and the names after a first choice.
 
 **RCA, claim.** Symptom: `claim` on an active domain answered an object without `grant`, against its type. Root cause: the server answers the bare row there and the client passed it through. Why not caught: a type assertion is not a check, and no test used the bare row. Fix: the client wraps it. Prevention: a test with the bare row.
 

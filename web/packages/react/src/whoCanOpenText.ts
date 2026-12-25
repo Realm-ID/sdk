@@ -13,6 +13,9 @@ export const COUNT_FAILED = "We could not count the people this concerns.";
 const OWNER_ONLY = "Only the owner of this organization can see and change this.";
 
 export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+/** "a", "a or b", "a, b or c". */
+export const anyOf = (names: string[]) =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 export const have = (n: number) => (n === 1 ? "has" : "have");
 
 /** `-1` means "could not count"; a number that did not come is unknown too. Neither is ever "none". */
