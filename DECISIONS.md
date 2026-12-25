@@ -20,7 +20,7 @@ Newest first.
 - [2026-12-25 — Who can open: cancel really cancels, and the numbers before a yes are the ones after it (RCA)](#2026-12-25--who-can-open-cancel-really-cancels-and-the-numbers-before-a-yes-are-the-ones-after-it-rca)
 - [2026-12-24 — Who can open an organization: the React card (SPEC §18.7) and the web versions](#2026-12-24--who-can-open-an-organization-the-react-card-spec-187-and-the-web-versions)
 - [2026-12-24 — A sign-in choice per domain: SDK calls (SPEC §18)](#2026-12-24--a-sign-in-choice-per-domain-sdk-calls-spec-18)
-- [2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)](#2026-12-24--an-organization-names-its-directory-sdk-calls-strict-bare-answers-snakecase-marks-firebase-app-per-project-rca)
+- [2026-12-24 — An organization names its directory: SDK calls, strict bare answers, snake_case marks; Firebase app per project (RCA)](#2026-12-24--an-organization-names-its-directory-sdk-calls-strict-bare-answers-snake_case-marks-firebase-app-per-project-rca)
 - [2026-12-24 — web 0.16.1: the one session bearer follows the tenant across tabs](#2026-12-24--web-0161-the-one-session-bearer-follows-the-tenant-across-tabs)
 - [2026-12-23 — Error reference: rows for the four workload-link codes](#2026-12-23--error-reference-rows-for-the-four-workload-link-codes)
 - [2026-12-23 — Customer workload links built: mint codes, actor, Origin and send-once tests (SPEC 17)](#2026-12-23--customer-workload-links-built-mint-codes-actor-origin-and-send-once-tests-spec-17)
