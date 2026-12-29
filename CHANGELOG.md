@@ -27,6 +27,8 @@ that affect every SDK at once are recorded under a shared heading.
 
 ## Unreleased: go `0.85.0`, customer workload links and sign-in (SPEC §17; no released server has them yet)
 
+- Added (go): `PasswordLoginRequest.TenantCode` (`tenant_code`), sign-in by an organization's company code, and `InvitationInspection.TenantCode`.
+- Added (go): `OnBehalfOfIP` on `PasswordLoginRequest`, `OTPLoginRequest` and `AcceptInvitationRequest`, sent as `X-On-Behalf-Of-IP`.
 - Added: `Auth.WorkloadLogin`, `Tenants.FederationBindings` (`List`, `Revoke`), `Target` on the federation binding types, and the confirmation (`Tenants.UpdateUserRoleWithOptions`) for a service account with links.
 - Added: the codes `binding_refused`, `binding_owner_only`, `binding_managers_only` and `service_account_has_links`.
 - Changed (go): `LoginMintError` leaves `Session` out of its JSON form, which held live tokens.

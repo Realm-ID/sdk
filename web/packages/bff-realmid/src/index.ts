@@ -353,7 +353,7 @@ export const realmidBffAdapters: ResponseAdapters = {
 /**
  * Request-shape adapters. The reference BFF expects:
  *
- *   POST /login          { method, token, tenant_id?, realm_id? }
+ *   POST /login          { method, token, tenant_id?, tenant_code?, realm_id? }
  *   POST /token          (no body — bearer-only)
  *   POST /auth/mfa/verify { mfa_challenge_token, code, method? }
  *
@@ -388,6 +388,9 @@ export const realmidBffRequestAdapters: RequestAdapters = {
     // ADR-111 §4.1.8 — change-at-sign-in. This body is built field by field, so
     // an unlisted key is silently dropped and the must-change step would loop.
     if (canonical.newPassword) body.new_password = canonical.newPassword;
+    // Sign-in by organization code. Same reason as above: unlisted is dropped.
+    const tenantCode = (canonical as unknown as { tenantCode?: unknown }).tenantCode;
+    if (typeof tenantCode === "string" && tenantCode) body.tenant_code = tenantCode;
     // SPEC §16.8 passkey sign-in: the BFF field is `method`, never grant_type.
     const pk = canonical as unknown as { ceremonyId?: unknown; credential?: unknown };
     if (pk.ceremonyId) body.ceremony_id = pk.ceremonyId;

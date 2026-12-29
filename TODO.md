@@ -367,6 +367,8 @@ Some items for this repo are tracked in a private tracker.
 
 ## Go SDK only
 
+- [ ] `go/invitations.go`: `InspectInvitation(ctx, token)` has no place for the end user's address, so its calls are counted against the caller's server; adding one changes the signature or needs a second method. (2026-12-29)
+
 - [ ] `go/examples/admin/admin` — a compiled program committed by mistake. Remove it, and ignore it in git, as part of the NEXT Go release (owner, 2026-12-16).
       Not before: any change under `go/` changes the module and needs a new version.
 - [ ] `go/ctexp_dudect_test.go` — `measure()` still times one fixed base for a whole run, the shape fixed for ts (2026-12-14) and java (2026-12-16) in

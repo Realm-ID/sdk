@@ -11,6 +11,9 @@ type InvitationInspection struct {
 	TenantDisplayName string `json:"tenant_display_name"`
 	// ExpiresAt is an RFC 3339 timestamp, as the issuer sends it.
 	ExpiresAt string `json:"expires_at"`
+	// TenantCode is the organization's company code, which you can show the
+	// invited person. Empty when the answer has none.
+	TenantCode string `json:"tenant_code"`
 }
 
 // InspectInvitation checks an invitation sign-up link via
@@ -50,6 +53,9 @@ type AcceptInvitationRequest struct {
 	Password string
 	// Origin overrides the realm's configured Origin, as on PasswordLogin.
 	Origin string
+	// OnBehalfOfIP is the END USER's IP, sent as X-On-Behalf-Of-IP, as on
+	// PasswordLogin. Empty sends no header.
+	OnBehalfOfIP string
 }
 
 // AcceptInvitation creates the username and password for an invited membership
@@ -79,6 +85,9 @@ func (a *AuthClient) AcceptInvitation(ctx ctxpkg.Context, req AcceptInvitationRe
 	}
 	if origin != "" {
 		headers["Origin"] = origin
+	}
+	if req.OnBehalfOfIP != "" {
+		headers["X-On-Behalf-Of-IP"] = req.OnBehalfOfIP
 	}
 	body := map[string]any{
 		"token":    req.Token,

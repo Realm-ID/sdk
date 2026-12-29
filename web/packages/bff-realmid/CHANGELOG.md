@@ -16,13 +16,13 @@ records cross-cutting items affecting every SDK at once.
 > A release can no longer skip this file: `scripts/changelog-hygiene.sh npm`
 > refuses to publish a version with no `## <version>` heading below.
 
-## Unreleased (0.11.0) — a sign-in choice per domain (SPEC §18)
+## Unreleased (0.12.0) — sign in with an organization code; a sign-in choice per domain (SPEC §18)
 
-**Changed.** The `@realm-id/web` peer range accepts 0.17.
+0.11.0 was never published; its changes are listed here.
 
-Needs an issuer with these routes; none is released yet.
-
-- Added: the sign-in and `me` adapters carry `directory_sign_in_required`, `directory` and `not_opened` through to `@realm-id/web`.
+- Added: `login` sends `tenantCode` as `tenant_code`. An empty or missing value sends no key.
+- Changed: the `@realm-id/web` peer range accepts 0.17.
+- Added, for an issuer with the routes of SPEC §18 (none is released yet): the sign-in and `me` adapters carry `directory_sign_in_required`, `directory` and `not_opened` through to `@realm-id/web`.
 
 ## 0.10.2 — peer range accepts `@realm-id/web` 0.16 (2026-12-04)
 

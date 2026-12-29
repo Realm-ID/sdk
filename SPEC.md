@@ -1494,7 +1494,8 @@ work. A hand-mirrored surface with a hole in it is how that hole survived.
 #### 4.1.3 New grants and identifiers
 
 - **`method: "password"`** (ADR-104) — native username/password. Body
-  `{ identifier, presented, tenantId? }`. `identifier` may be an email, an
+  `{ identifier, presented, tenantId?, tenantCode?, onBehalfOfIp? }` (the last
+  two are in **Go only** for now). `identifier` may be an email, an
   E.164 phone, or a **username**; it is classified ONCE, never tried as several
   kinds in turn.
   ⚠️ **Usernames are unique per TENANT, not per realm.** A username login needs
@@ -1505,6 +1506,17 @@ work. A hand-mirrored surface with a hole in it is how that hole survived.
   password. The SDK does not guess a tenant and does not fall back to
   `tenants[0]`.
   `kind=service` accounts may not hold a password.
+  **The organization's company code** (Go only for now):
+  `PasswordLoginRequest.TenantCode`, wire `tenant_code`. Send it in place of
+  `tenantId` when the person typed their company code. The SDK sends what you
+  set and does not trim or check it; sending both answers
+  `400 ambiguous_tenant`. It works on a password sign-in only.
+  **The end user's address** (Go only for now):
+  `PasswordLoginRequest.OnBehalfOfIP`, sent as the `X-On-Behalf-Of-IP` header.
+  Set it to the address your server saw, so the issuer counts its per-address
+  sign-in limits against that person and not against your server.
+  An empty `TenantCode` is left out of the body; an empty `OnBehalfOfIP` sends
+  no header.
   An ADMIN-set password answers `403 password_must_change` (code `forbidden`,
   `details.server_code` = `password_must_change`, §3.1); the remedy is the
   `newPassword` resend in §4.1.8, not a reset flow.
@@ -3169,6 +3181,17 @@ stable `id` up front; the identifier is held as an unverified
 - `delete(tenantId, invitationId)` — revoke a pending invite.
 
 An address that can join by its domain answers `joins_by_domain` and `domain` (§18.5, not released).
+
+**The invited person's two calls**, `auth.inspectInvitation` (`POST
+/auth/invitations/inspect`) and `auth.acceptInvitation` (`POST
+/auth/invitations/accept`), carry two further fields, in **Go only** for now:
+
+- `InvitationInspection.TenantCode` (wire `tenant_code`): the organization's
+  company code, which you can show the person; empty when the answer has none.
+- `AcceptInvitationRequest.OnBehalfOfIP`: the address your server saw, sent as
+  the `X-On-Behalf-Of-IP` header, and no header when empty. The issuer then
+  counts its per-address sign-in limits against that person and not against your
+  server.
 
 ### 6.3 Users — `realm.tenants.users.*`
 
@@ -5806,6 +5829,11 @@ E.164 phone or email; the server resolves it to a tenant-scoped user.
 Response: same shape as `login()`.
 
 This is the PEOPLE path and is unchanged. A SERVICE ACCOUNT does not use it (see X.4b).
+
+**The end user's address** (Go only for now): `OTPLoginRequest.OnBehalfOfIP`,
+sent as the `X-On-Behalf-Of-IP` header, and no header when empty. Set it to the
+address your server saw, so the issuer counts its per-address sign-in limits
+against that person and not against your server.
 
 ### X.4b `auth.serviceAccountOtpLogin(req)` / `Auth.ServiceAccountOTPLogin(...)` — pair a bot (owner ruling Q3, 2026-10-29)
 

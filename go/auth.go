@@ -900,6 +900,10 @@ type OTPLoginRequest struct {
 	Presented  string
 	Origin     string
 	TenantID   string
+	// OnBehalfOfIP is the END USER's IP, sent as X-On-Behalf-Of-IP, so that the
+	// issuer counts its per-address sign-in limits against that person and not
+	// against your server. Empty sends no header.
+	OnBehalfOfIP string
 }
 
 // SendLoginCodeRequest is the input for AuthClient.SendLoginCode (SPEC §X.4a,
@@ -990,6 +994,9 @@ func (a *AuthClient) OTPLogin(ctx ctxpkg.Context, req OTPLoginRequest) (*Session
 	}
 	if origin != "" {
 		headers["Origin"] = origin
+	}
+	if req.OnBehalfOfIP != "" {
+		headers["X-On-Behalf-Of-IP"] = req.OnBehalfOfIP
 	}
 	// ADR-051: canonical grant_type, not the deprecated `method` field.
 	body := map[string]any{
@@ -1190,6 +1197,15 @@ type PasswordLoginRequest struct {
 	// wrong password. The SDK does NOT guess a tenant and does not fall back to
 	// Tenants[0].
 	TenantID string
+	// TenantCode is the organization's company code, for a person who typed it:
+	// send it in place of TenantID. Sent as `tenant_code`, as you set it; empty
+	// is omitted from the wire. The issuer answers `400 ambiguous_tenant` when
+	// both are sent.
+	TenantCode string
+	// OnBehalfOfIP is the END USER's IP, sent as X-On-Behalf-Of-IP, so that the
+	// issuer counts its per-address sign-in limits against that person and not
+	// against your server. Empty sends no header.
+	OnBehalfOfIP string
 }
 
 // PasswordLogin signs a principal in with a native username/password
@@ -1248,6 +1264,12 @@ func (a *AuthClient) PasswordLogin(ctx ctxpkg.Context, req PasswordLoginRequest)
 	}
 	if req.TenantID != "" {
 		body["tenant_id"] = req.TenantID
+	}
+	if req.TenantCode != "" {
+		body["tenant_code"] = req.TenantCode
+	}
+	if req.OnBehalfOfIP != "" {
+		headers["X-On-Behalf-Of-IP"] = req.OnBehalfOfIP
 	}
 	return a.passwordShapedLogin(ctx, "/auth/login", tok, body, headers)
 }

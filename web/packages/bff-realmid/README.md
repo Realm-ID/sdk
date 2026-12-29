@@ -45,8 +45,7 @@ try {
   if (e instanceof RealmError) {
     if (e.code === "tenants_required") {
       // realm.getState().pendingTenants is populated; show picker, then
-      // realm.switchTenant(...)  → preset has switchTenant: null, so
-      // the SDK calls /login again with tenantId.
+      // realm.switchTenant(...)  → the SDK calls /switch-tenant.
     }
     if (e.code === "mfa_required") {
       // body.challengeToken / body.method
@@ -58,6 +57,25 @@ try {
 }
 ```
 
+## Sign in with an organization code
+
+Since 0.12.0, `login` can name the organization by its short code instead of
+its id. Pass `tenantCode`; the preset sends it as `tenant_code`:
+
+```ts
+await realm.login({
+  method: "password",
+  identifier: handle,
+  presented: password,
+  tenantCode: code,
+});
+```
+
+The value is sent as given: the preset does not trim it or change its case. An
+empty or missing `tenantCode` sends no `tenant_code` key. If you pass both
+`tenantId` and `tenantCode`, both are sent and the server decides. Your BFF has
+to accept `tenant_code`, and the server accepts it with a password sign-in only.
+
 ## What the preset configures
 
 | Field | Value |
@@ -68,7 +86,7 @@ try {
 | `adapters.providers` | snake_case provider list → camelCase |
 | `gates` | 412 `mfa_required`, `mfa_registration_required`, `session_limit_reached` |
 | `endpoints.providers` | `/identity-providers` |
-| `endpoints.switchTenant` | `null` (falls back to `/login` with `tenantId`) |
+| `endpoints.switchTenant` | `/switch-tenant` |
 | `endpoints.mfaVerify` | `/auth/mfa/verify` |
 | `refresh` | `{ tokenless: true, sendBearer: true }` |
 | `clientTypeQueryParam` | `platform` (so `realm.providers({clientType:"web"})` → `?platform=web`) |

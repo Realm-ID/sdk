@@ -81,3 +81,26 @@ func TestAuth_MFAVerifyOTP_SendsMethodOTP(t *testing.T) {
 		t.Errorf("code = %v", gotBody["code"])
 	}
 }
+
+// TestAuth_OTPLogin_OnBehalfOfIP: the end user's address rides as
+// X-On-Behalf-Of-IP, and no header is sent when it is empty.
+func TestAuth_OTPLogin_OnBehalfOfIP(t *testing.T) {
+	for _, ip := range []string{"203.0.113.7", ""} {
+		var got []string
+		srv := authTestServer(t, map[string]http.HandlerFunc{
+			"/auth/login": func(w http.ResponseWriter, r *http.Request) {
+				got = r.Header.Values("X-On-Behalf-Of-IP")
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": "mfa_required", "mfa_challenge_token": "mct"})
+			},
+		})
+		r, _ := NewRealm(Config{SessionStore: NewMemorySessionStore(), RealmID: testRealmID, APIKey: "rk", BaseURL: srv.URL})
+		_, err := r.Auth.OTPLogin(context.Background(), OTPLoginRequest{Identifier: "+15551234567", Presented: "123456", OnBehalfOfIP: ip})
+		srv.Close()
+		if err != nil {
+			t.Fatalf("OTPLogin: %v", err)
+		}
+		if ip == "" && len(got) != 0 || ip != "" && (len(got) != 1 || got[0] != ip) {
+			t.Errorf("X-On-Behalf-Of-IP = %q, want %q", got, ip)
+		}
+	}
+}

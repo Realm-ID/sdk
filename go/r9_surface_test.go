@@ -156,6 +156,49 @@ func TestR9_InvitationInspectAndAccept(t *testing.T) {
 	var _ *Session = s
 }
 
+// TestR9_InvitationTenantCode: the company code is read from the inspect answer,
+// and is empty when the answer has none.
+func TestR9_InvitationTenantCode(t *testing.T) {
+	for _, want := range []string{"ACME42", ""} {
+		realm := newR9Realm(t, map[string]http.HandlerFunc{
+			"/auth/invitations/inspect": func(w http.ResponseWriter, r *http.Request) {
+				out := map[string]any{"tenant_id": "t-1"}
+				if want != "" {
+					out["tenant_code"] = want
+				}
+				_ = json.NewEncoder(w).Encode(out)
+			},
+		})
+		in, err := realm.Auth.InspectInvitation(context.Background(), "tok")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if in.TenantCode != want {
+			t.Errorf("TenantCode = %q, want %q", in.TenantCode, want)
+		}
+	}
+}
+
+// TestR9_AcceptInvitationOnBehalfOfIP: the end user's address rides as
+// X-On-Behalf-Of-IP, and no header is sent when it is empty.
+func TestR9_AcceptInvitationOnBehalfOfIP(t *testing.T) {
+	for _, ip := range []string{"203.0.113.7", ""} {
+		var got []string
+		realm := newR9Realm(t, map[string]http.HandlerFunc{
+			"/auth/invitations/accept": func(w http.ResponseWriter, r *http.Request) {
+				got = r.Header.Values("X-On-Behalf-Of-IP")
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": "mfa_required", "mfa_challenge_token": "mct"})
+			},
+		})
+		if _, err := realm.Auth.AcceptInvitation(context.Background(), AcceptInvitationRequest{Token: "tok", OnBehalfOfIP: ip}); err != nil {
+			t.Fatal(err)
+		}
+		if ip == "" && len(got) != 0 || ip != "" && (len(got) != 1 || got[0] != ip) {
+			t.Errorf("X-On-Behalf-Of-IP = %q, want %q", got, ip)
+		}
+	}
+}
+
 func TestR9_InvitationResend(t *testing.T) {
 	var method string
 	realm := newR9Realm(t, map[string]http.HandlerFunc{

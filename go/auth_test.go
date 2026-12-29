@@ -641,3 +641,42 @@ func TestBFFModeRequiresAUserToken(t *testing.T) {
 		t.Error("the request was never issued")
 	}
 }
+
+// TestAuth_PasswordLogin_TenantCodeAndOnBehalfOfIP: each field goes out under its
+// wire name, untouched; an empty one is left out. Both tenant fields are sent as
+// set: the issuer, not the SDK, judges them.
+func TestAuth_PasswordLogin_TenantCodeAndOnBehalfOfIP(t *testing.T) {
+	cases := []struct{ tenantID, code, ip string }{
+		{"", " Acme-42 ", "203.0.113.7"},
+		{"t-1", "ACME42", ""},
+		{"", "", ""},
+	}
+	for _, c := range cases {
+		var body map[string]any
+		var got []string
+		srv := authTestServer(t, map[string]http.HandlerFunc{
+			"/auth/login": func(w http.ResponseWriter, r *http.Request) {
+				body = decodeBody(t, r)
+				got = r.Header.Values("X-On-Behalf-Of-IP")
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": "mfa_required", "mfa_challenge_token": "mct"})
+			},
+		})
+		r, _ := NewRealm(Config{SessionStore: NewMemorySessionStore(), RealmID: testRealmID, APIKey: "rk", BaseURL: srv.URL})
+		_, err := r.Auth.PasswordLogin(context.Background(), PasswordLoginRequest{
+			Identifier: "alice", Presented: "pw", TenantID: c.tenantID, TenantCode: c.code, OnBehalfOfIP: c.ip,
+		})
+		srv.Close()
+		if err != nil {
+			t.Fatalf("PasswordLogin: %v", err)
+		}
+		for key, want := range map[string]string{"tenant_id": c.tenantID, "tenant_code": c.code} {
+			v, present := body[key]
+			if present != (want != "") || present && v != want {
+				t.Errorf("%s = %v (present %v), want %q", key, v, present, want)
+			}
+		}
+		if c.ip == "" && len(got) != 0 || c.ip != "" && (len(got) != 1 || got[0] != c.ip) {
+			t.Errorf("X-On-Behalf-Of-IP = %q, want %q", got, c.ip)
+		}
+	}
+}

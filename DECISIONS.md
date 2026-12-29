@@ -10,8 +10,9 @@ Newest first.
 
 ## Index
 
-239 entries total — 184 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
+241 entries total — 186 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-29 — Company code at sign-in, and the end user's address (go, web-bff-realmid 0.12.0)](#2026-12-29--company-code-at-sign-in-and-the-end-users-address-go-web-bff-realmid-0120)
 - [2026-12-25 — Who can open: no invented token time, and every other domain named (RCA)](#2026-12-25--who-can-open-no-invented-token-time-and-every-other-domain-named-rca)
 - [2026-12-25 — Who can open: the card in a dark page, the platform's words, buttons in sight (RCA)](#2026-12-25--who-can-open-the-card-in-a-dark-page-the-platforms-words-buttons-in-sight-rca)
 - [2026-12-25 — A role that waits and an owner who changed: the names the SDKs did not know (RCA)](#2026-12-25--a-role-that-waits-and-an-owner-who-changed-the-names-the-sdks-did-not-know-rca)
@@ -251,6 +252,15 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-29 — Company code at sign-in, and the end user's address (go, web-bff-realmid 0.12.0)
+
+- **What.** Go: `PasswordLoginRequest.TenantCode`, `InvitationInspection.TenantCode`, and `OnBehalfOfIP` on `PasswordLoginRequest`, `OTPLoginRequest` and `AcceptInvitationRequest`. Browser: `@realm-id/web-bff-realmid` 0.12.0 sends `tenantCode` as `tenant_code`.
+- **Why the code.** A person with a username signs in to one organization, named by its company code. The issuer takes `tenant_code`; no SDK could send it, and the browser adapter builds its body key by key, so an unlisted key disappeared without a word.
+- **Why the address.** The issuer counts sign-ins per calling address. A server that signs people in for them has one address, so without the person's address everybody behind it shares one allowance.
+- **Who judges.** The SDKs send what they are given: no trimming, no check, no choice between the two tenant fields. That rule is the issuer's (`400 ambiguous_tenant`), and a code sign-in takes no company code.
+- **Scope.** Go only for now; SPEC says so at each field. `const Version` stays 0.85.0, which has no tag. 0.12.0 in the browser package, although 0.11.0 was never published, because a consumer already carries a 0.11.0 file and new content under an old version stays hidden.
+- **Corrected on the way.** The README of `web-bff-realmid` said `endpoints.switchTenant` is `null`; the code has `/switch-tenant`.
 
 ## 2026-12-25 — Who can open: no invented token time, and every other domain named (RCA)
 

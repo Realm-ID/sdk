@@ -120,7 +120,9 @@ from this call.
 ```
 
 `method` ∈ `firebase | google | password | otp`. `email`/`password`/`otpCode`
-fields are accepted for password and OTP flows.
+fields are accepted for password and OTP flows. `tenant_code` (optional, password
+flow only) names the organization by its short code; the realmid.dev preset sends
+the SDK's `tenantCode` under this name.
 
 **Response 200** (success)
 
