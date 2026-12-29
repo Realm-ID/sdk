@@ -18,11 +18,14 @@ import (
     "context"
     "errors"
     "log"
+    "os"
 
     realmid "github.com/Realm-ID/sdk/go"
 )
 
 func main() {
+    accessToken := os.Getenv("ACCESS_TOKEN") // the token your request carried
+
     // There is no standalone NewVerifier in the Go SDK — construct the
     // handle and call Verify. A verifier-only handle needs no API key;
     // pass the audience per-call via VerifyOptions so Verify never
@@ -30,6 +33,7 @@ func main() {
     realm, err := realmid.NewRealm(realmid.Config{
         BaseURL: "https://auth.realmid.dev",
         RealmID: "your-realm-id",
+        SessionStore: realmid.NewMemorySessionStore(), // one replica; use a shared store for several
     })
     if err != nil {
         log.Fatal(err)
@@ -48,7 +52,7 @@ func main() {
         return
     }
 
-    // claims.Subject, claims.TenantID, claims.Role, claims.Extra["..."]
+    log.Println(claims.Subject, claims.TenantID, claims.Role) // more in claims.Extra
 }
 ```
 

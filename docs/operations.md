@@ -160,7 +160,10 @@ Most remain on the roadmap; any that have since shipped are marked.
 
   ```
   // Go — no APIKey:
-  realmid.NewRealm(realmid.Config{RealmID: rid})
+  realmid.NewRealm(realmid.Config{
+      RealmID: rid,
+      SessionStore: realmid.NewMemorySessionStore(), // one replica; use a shared store for several
+  })
   ```
 
   Register a trust binding once (RI-side) per workload via

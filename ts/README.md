@@ -75,11 +75,12 @@ verifies bearer tokens on every other route. Mount it once and forget.
 
 ```ts
 import express from "express";
-import { createRealm } from "@realm-id/sdk";
+import { createRealm, createMemorySessionStore } from "@realm-id/sdk";
 
 const realm = createRealm({
   realmId: process.env.REALM_ID!,
   apiKey: process.env.REALM_API_KEY!,
+  sessionStore: createMemorySessionStore(), // one replica; use a shared store for several
   logger: console, // satisfies the Logger interface; pino/bunyan also work
 });
 const app = express();

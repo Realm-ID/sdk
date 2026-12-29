@@ -122,7 +122,9 @@ from this call.
 `method` ∈ `firebase | google | password | otp`. `email`/`password`/`otpCode`
 fields are accepted for password and OTP flows. `tenant_code` (optional, password
 flow only) names the organization by its short code; the realmid.dev preset sends
-the SDK's `tenantCode` under this name.
+the SDK's `tenantCode` under this name (from `@realm-id/web-bff-realmid` 0.12.0,
+which is not released yet; the hosted BFF at `api.realmid.dev` does not read it
+yet).
 
 **Response 200** (success)
 

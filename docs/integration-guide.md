@@ -144,11 +144,12 @@ deploy pipeline.
 
 ```ts
 // node script, run as a realm owner
-import { createRealm } from "@realm-id/sdk";
+import { createRealm, createMemorySessionStore } from "@realm-id/sdk";
 
 const realm = createRealm({
   realmId: process.env.REALM_ID!,
   apiKey:  process.env.REALMID_OPS_API_KEY!,
+  sessionStore: createMemorySessionStore(), // one replica; use a shared store for several
 });
 
 const claim = await realm.domains.claim({ hostname: "partner.example.com" });
@@ -163,6 +164,7 @@ await realm.domains.verify({ claimToken: claim.claim_token! });
 realm, _ := realmid.NewRealm(realmid.Config{
     RealmID: os.Getenv("REALM_ID"),
     APIKey:  os.Getenv("REALMID_OPS_API_KEY"),
+    SessionStore: realmid.NewMemorySessionStore(), // one replica; use a shared store for several
 })
 claim, _ := realm.Domains.Claim(ctx, "partner.example.com")
 fmt.Println("Add this DNS TXT record:", claim.TxtRecord) // {Name, Value}
@@ -338,11 +340,12 @@ The fastest path. One line in your HTTP app.
 // express
 import express from "express";
 import cookieParser from "cookie-parser";
-import { createRealm } from "@realm-id/sdk";
+import { createRealm, createMemorySessionStore } from "@realm-id/sdk";
 
 const realm = createRealm({
   realmId: process.env.REALM_ID!,
   apiKey:  process.env.REALMID_API_KEY!,
+  sessionStore: createMemorySessionStore(), // one replica; use a shared store for several
 });
 
 const app = express();
@@ -419,6 +422,7 @@ const claims = await verifier.verify(token);
 realm, _ := realmid.NewRealm(realmid.Config{
     BaseURL: "https://auth.realmid.dev",
     RealmID: os.Getenv("REALM_ID"),
+    SessionStore: realmid.NewMemorySessionStore(), // one replica; use a shared store for several
 })
 claims, err := realm.Verify(ctx, token, &realmid.VerifyOptions{
     Audience: os.Getenv("REALM_AUDIENCE"),
@@ -581,48 +585,192 @@ the token is the truth.
 ### 3.5 BFF login proxy
 
 The SPA cannot talk to RealmID directly (§1.2 — the requirement is
-unconditional). Your backend proxies. The drop-in
-middleware (§3.1) does this for you. If you have a custom HTTP layer,
-wire the routes by hand:
+unconditional). Your backend proxies.
+
+**Use the drop-in middleware (§3.1) if you can.** It does this for you. It also
+checks the `Origin` header when your realm requires it, and runs only one
+refresh at a time for each refresh token, so two browser tabs cannot end the
+session. The hand-written routes below do not do that last part: two refreshes
+at the same moment with one token end the session.
+
+If you have a custom HTTP layer, wire the routes by hand. The refresh token
+goes into a cookie that page scripts cannot read. It never goes into a response
+body.
 
 ```go
-mux.HandleFunc("POST /auth/login", func(w http.ResponseWriter, r *http.Request) {
-    var req realmid.LoginRequest
-    json.NewDecoder(r.Body).Decode(&req)
-    if req.Origin == "" {
-        req.Origin = r.Header.Get("Origin")
+package main
+
+import (
+    "encoding/json"
+    "errors"
+    "io"
+    "log"
+    "math"
+    "net/http"
+    "strconv"
+    "strings"
+
+    realmid "github.com/Realm-ID/sdk/go"
+)
+
+// The same cookie the middleware uses: name realmid_refresh, path "/",
+// HttpOnly, Secure, SameSite=Lax. For local http only, set CookieInsecure.
+var cookie realmid.MiddlewareOptions
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(status)
+    _ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+    writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
+}
+
+func writeRealmError(w http.ResponseWriter, err error) {
+    var rerr *realmid.RealmError
+    if !errors.As(err, &rerr) || rerr.HTTPStatus == 0 {
+        log.Printf("auth: %v", err)
+        writeError(w, http.StatusBadGateway, "server_error", "sign-in failed")
+        return
     }
-    sess, err := realm.Auth.Login(r.Context(), req)
-    if err != nil { writeRealmError(w, err); return }
-    json.NewEncoder(w).Encode(sess)
-})
+    if rerr.RetryAfter > 0 {
+        w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(rerr.RetryAfter.Seconds()))))
+    }
+    body := map[string]any{}
+    for k, v := range rerr.Details {
+        body[k] = v
+    }
+    body["error"] = map[string]any{"code": rerr.Code, "message": rerr.Message}
+    writeJSON(w, rerr.HTTPStatus, body)
+}
 
-mux.HandleFunc("POST /auth/token", func(w http.ResponseWriter, r *http.Request) {
-    var req realmid.TokenRequest
-    json.NewDecoder(r.Body).Decode(&req)
-    out, err := realm.Auth.Token(r.Context(), req)
-    if err != nil { writeRealmError(w, err); return }
-    json.NewEncoder(w).Encode(out)
-})
+// decode reads a JSON body into v. An empty body is accepted.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+    err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v)
+    if err != nil && !errors.Is(err, io.EOF) {
+        writeError(w, http.StatusBadRequest, "bad_request", "the body is not valid JSON")
+        return false
+    }
+    return true
+}
 
-mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
-    var req realmid.LogoutRequest
-    json.NewDecoder(r.Body).Decode(&req)
-    realm.Auth.Logout(r.Context(), &req)
-    w.WriteHeader(204)
-})
+func authRoutes(mux *http.ServeMux, realm *realmid.Realm) {
+    mux.HandleFunc("POST /auth/login", func(w http.ResponseWriter, r *http.Request) {
+        // Read only the fields a browser may set. Do not decode into
+        // realmid.LoginRequest: it has fields only your server may set.
+        var in struct {
+            Method        realmid.LoginMethod `json:"method"`
+            ProviderToken string              `json:"providerToken"`
+            TenantID      string              `json:"tenantId"`
+        }
+        if !decode(w, r, &in) {
+            return
+        }
+        sess, err := realm.Auth.Login(r.Context(), realmid.LoginRequest{
+            Method:        in.Method,
+            ProviderToken: in.ProviderToken,
+            TenantID:      in.TenantID,
+            Origin:        r.Header.Get("Origin"),
+        })
+        if err != nil {
+            var rerr *realmid.RealmError
+            if errors.As(err, &rerr) && rerr.Code == realmid.ErrCodeMFARequired {
+                methods := rerr.Details["methods"]
+                if methods == nil {
+                    methods = rerr.Details["mfa_methods"]
+                }
+                writeJSON(w, http.StatusOK, map[string]any{
+                    "status":              "mfa_required",
+                    "mfa_challenge_token": rerr.Details["mfa_challenge_token"],
+                    "methods":             methods,
+                })
+                return
+            }
+            writeRealmError(w, err)
+            return
+        }
+        if sess.RefreshToken != "" {
+            realm.SetRefreshCookie(w, cookie, sess.RefreshToken)
+        }
+        writeJSON(w, http.StatusOK, map[string]any{
+            "access_token": sess.AccessToken,
+            "expires_in":   sess.ExpiresIn,
+            "user":         sess.User,
+            "tenants":      sess.Tenants,
+        })
+    })
 
-// /auth/sessions, /auth/mfa/verify, etc. follow the same shape.
+    mux.HandleFunc("POST /auth/token", func(w http.ResponseWriter, r *http.Request) {
+        refresh := realm.ReadRefreshToken(r, cookie)
+        if refresh == "" {
+            writeError(w, http.StatusUnauthorized, "unauthorized", "refresh token missing")
+            return
+        }
+        var in struct {
+            TenantID string `json:"tenantId"`
+        }
+        if !decode(w, r, &in) {
+            return
+        }
+        // Only the tenant comes from the browser. Never take Scope or
+        // CustomClaims from a request body: they grant authority.
+        out, err := realm.Auth.Token(r.Context(), realmid.TokenRequest{
+            RefreshToken: refresh,
+            TenantID:     in.TenantID,
+        })
+        if err != nil {
+            writeRealmError(w, err)
+            return
+        }
+        if out.RefreshToken != "" {
+            realm.SetRefreshCookie(w, cookie, out.RefreshToken)
+        }
+        writeJSON(w, http.StatusOK, map[string]any{
+            "access_token": out.AccessToken,
+            "expires_in":   out.ExpiresIn,
+            "tenant_id":    out.TenantID,
+            "role":         out.Role,
+        })
+    })
+
+    mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
+        var in struct {
+            All bool `json:"all"` // true ends every session of this user
+        }
+        if !decode(w, r, &in) {
+            return
+        }
+        if refresh := realm.ReadRefreshToken(r, cookie); refresh != "" {
+            err := realm.Auth.Logout(r.Context(), &realmid.LogoutRequest{
+                RefreshToken: refresh,
+                AccessToken:  strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "),
+                All:          in.All,
+            })
+            if err != nil {
+                log.Printf("auth: logout: %v", err)
+            }
+        }
+        realm.ClearRefreshCookie(w, cookie)
+        writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+    })
+}
 ```
+
+An MFA verify route follows the same rule: put the refresh token it returns
+into the cookie, not into the body.
 
 `realm.Auth.Login` / `Token` / `Logout` / `MFAVerify` automatically
 attach a cached platform token. You do not need to mint or refresh it
 yourself.
 
-The proxy handlers are pure pass-throughs — request body in, response
-body out, no business logic. Do **not** mutate the response (the SPA
-SDK will fail to parse it). Add your domain-row provisioning (§6) on
-the access-token verification path, not here.
+These handlers do two things the SDK call does not: they keep the refresh token
+in the cookie, and they pass on only the fields a browser may set. Keep both.
+They answer with the middleware's field names (`access_token`, `expires_in`);
+`@realm-id/web` expects camelCase names by default (see `web/README.md`). A
+desktop agent or CLI has no cookie jar, so these routes do not serve it. The
+middleware's `TokenDelivery: "body"` is meant for such clients. Add your
+domain-row provisioning (§6) on the access-token verification path, not here.
 
 ### 3.6 Admin consoles: managing the realm as a user
 
@@ -1228,6 +1376,8 @@ realm, _ := realmid.NewRealm(realmid.Config{
     // token attached. Same as the SPA's setup.
     BaseURL: "https://api.partner.com",
     RealmID: cfg.RealmID,
+    // Required. An agent is one process, so in-memory is enough.
+    SessionStore: realmid.NewMemorySessionStore(),
     // No APIKey — agent operates as a user, not a platform.
     // Your BFF holds the rk_live_…; the agent never touches it.
 })

@@ -107,11 +107,12 @@ branch; GitHub's rule cannot ask for `main`, the tag gate does).
 ## Quick Taste
 
 ```ts
-import { createRealm } from "@realm-id/sdk";
+import { createRealm, createMemorySessionStore } from "@realm-id/sdk";
 
 const realm = createRealm({
   realmId: process.env.REALM_ID!,
   apiKey: process.env.REALMID_API_KEY!,
+  sessionStore: createMemorySessionStore(), // one replica; use a shared store for several
 });
 
 app.use(realm.middleware({ exemptPaths: ["/health", "/public/*"] }));

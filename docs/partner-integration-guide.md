@@ -304,8 +304,10 @@ off our vocabulary, alongside `scope` (§4.2) and your own role→scope map.
 part to get right and the part this guide got wrong until 2026-09-01:
 
 ```ts
-const realm = new Realm({
-  // ...
+const realm = createRealm({
+  realmId: process.env.REALM_ID!,
+  apiKey: process.env.REALMID_API_KEY!,
+  sessionStore: createMemorySessionStore(), // one replica; use a shared store for several
   // Runs at EVERY mint the SDK performs — login, tenant switch and refresh.
   productRoles: async (tenantId, userId) => rolesFor(tenantId, userId),
 });
@@ -1046,6 +1048,7 @@ or expires. If a demotion must take effect at once, end the session instead
 ```ts
 const realm = createRealm({
   realmId, apiKey,
+  sessionStore: createMemorySessionStore(), // one replica; use a shared store for several
   authority: new MemAuthorityCache(),   // single process ONLY — see below
 });
 
@@ -1531,6 +1534,8 @@ role, their permissions), stash the user's verified access JWT on the context an
 the Go SDK forwards it as `X-User-Token` alongside your platform bearer:
 
 ```go
+// cfg sets RealmID, APIKey and SessionStore: realmid.NewMemorySessionStore()
+// for one replica, a shared store for several.
 realm, _ := realmid.NewRealm(cfg)             // the SDK handle
 
 ctx = realmid.WithUserToken(ctx, userAccessJWT)
@@ -2375,41 +2380,53 @@ GCP metadata server). Or pin a source explicitly.
 
 ```go
 // Go SDK
+// SessionStore is required. In-memory serves one replica; use a shared store
+// for several.
+store := realmid.NewMemorySessionStore()
+
 // Zero-config: omit APIKey + Credential, the SDK auto-detects.
-realm, _ := realmid.New(realmid.Config{RealmID: realmID})
+realm, _ := realmid.NewRealm(realmid.Config{RealmID: realmID, SessionStore: store})
 
 // Explicit GCP workload identity:
-realm, _ = realmid.New(realmid.Config{
-    RealmID:    realmID,
-    Credential: realmid.GoogleWorkloadIdentity("", nil), // "" → default RI audience
+realm, _ = realmid.NewRealm(realmid.Config{
+    RealmID:      realmID,
+    SessionStore: store,
+    Credential:   realmid.GoogleWorkloadIdentity("", nil), // "" → default RI audience
 })
 
 // Explicit GitHub Actions OIDC:
-realm, _ = realmid.New(realmid.Config{
-    RealmID:    realmID,
-    Credential: realmid.GitHubActionsOIDC("", nil),
+realm, _ = realmid.NewRealm(realmid.Config{
+    RealmID:      realmID,
+    SessionStore: store,
+    Credential:   realmid.GitHubActionsOIDC("", nil),
 })
 
 // Static API key (the classic path):
-realm, _ = realmid.New(realmid.Config{
-    RealmID:    realmID,
-    Credential: realmid.StaticAPIKey("rk_live_…"), // or just Config{APIKey: "rk_live_…"}
+realm, _ = realmid.NewRealm(realmid.Config{
+    RealmID:      realmID,
+    SessionStore: store,
+    Credential:   realmid.StaticAPIKey("rk_live_…"), // or just Config{APIKey: "rk_live_…"}
 })
 ```
 
 ```ts
 // TS SDK
 import {
-  Realm, staticApiKey, googleWorkloadIdentity, githubActionsOidc,
+  createRealm, createMemorySessionStore,
+  staticApiKey, googleWorkloadIdentity, githubActionsOidc,
 } from "@realm-id/sdk";
 
+// sessionStore is required. In-memory serves one replica; use a shared store
+// for several.
+const sessionStore = createMemorySessionStore();
+
 // Zero-config auto-detect:
-const realm = new Realm({ realmId });
+const realm = createRealm({ realmId, sessionStore });
 
 // Or pin a source:
-new Realm({ realmId, credential: googleWorkloadIdentity() });
-new Realm({ realmId, credential: githubActionsOidc() });
-new Realm({ realmId, credential: staticApiKey("rk_live_…") }); // or { realmId, apiKey: "rk_live_…" }
+createRealm({ realmId, sessionStore, credential: googleWorkloadIdentity() });
+createRealm({ realmId, sessionStore, credential: githubActionsOidc() });
+createRealm({ realmId, sessionStore, credential: staticApiKey("rk_live_…") }); // or { realmId, sessionStore, apiKey: "rk_live_…" }
 ```
 
 (Java mirrors these as `CredentialSources.staticApiKey` /
@@ -2683,7 +2700,7 @@ SDK `SPEC.md` §10 is the full text of these rules.
 > step 4a). The session store is REQUIRED from v0.63.0 (SPEC §6.7.5): pass
 > `NewMemorySessionStore()` for one replica and a shared store for several —
 > the in-memory one serializes within one process only. **Upgrade
-> `@realm-id/web` to v0.63 BEFORE the backend SDK** (SPEC header, *Upgrade
+> `@realm-id/web` to 0.9.0 or later BEFORE the backend SDK** (SPEC header, *Upgrade
 > order*): with an older browser SDK, two tabs in one org keep invalidating
 > each other's tokens — a `401` and an extra refresh on every tab switch,
 > though nobody is logged out. The rest

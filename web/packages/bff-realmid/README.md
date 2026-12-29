@@ -59,22 +59,30 @@ try {
 
 ## Sign in with an organization code
 
-Since 0.12.0, `login` can name the organization by its short code instead of
-its id. Pass `tenantCode`; the preset sends it as `tenant_code`:
+Not released yet: this comes with version 0.12.0 of this package.
+
+**The hosted BFF at `api.realmid.dev` does not accept `tenant_code` yet.** It
+ignores the field, so a username sign-in cannot name the organization this way
+there. A BFF of your own has to read `tenant_code` and send it on as the
+company code.
+
+A company code is the short, permanent name of one organization, which a person
+can type. `login` can send it in place of the organization's id. Pass
+`tenantCode`; the preset sends it as `tenant_code`:
 
 ```ts
 await realm.login({
   method: "password",
-  identifier: handle,
+  identifier: username,
   presented: password,
-  tenantCode: code,
+  tenantCode: companyCode,
 });
 ```
 
-The value is sent as given: the preset does not trim it or change its case. An
-empty or missing `tenantCode` sends no `tenant_code` key. If you pass both
-`tenantId` and `tenantCode`, both are sent and the server decides. Your BFF has
-to accept `tenant_code`, and the server accepts it with a password sign-in only.
+The preset sends the value as given: it does not trim it or change its case. An
+empty or missing `tenantCode` sends no `tenant_code` key. Pass `tenantId` or
+`tenantCode`, not both: a sign-in that reaches RealmID with both answers
+`400 ambiguous_tenant`. A company code works with a password sign-in only.
 
 ## What the preset configures
 

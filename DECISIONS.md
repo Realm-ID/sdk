@@ -12,6 +12,7 @@ Newest first.
 
 241 entries total — 186 here, 55 in [`DECISIONS-ARCHIVE.md`](DECISIONS-ARCHIVE.md). Newest first; archived entries link across to that file.
 
+- [2026-12-29 — Public samples that start, and a login proxy that keeps the refresh token in its cookie](#2026-12-29--public-samples-that-start-and-a-login-proxy-that-keeps-the-refresh-token-in-its-cookie)
 - [2026-12-29 — Company code at sign-in, and the end user's address (go, web-bff-realmid 0.12.0)](#2026-12-29--company-code-at-sign-in-and-the-end-users-address-go-web-bff-realmid-0120)
 - [2026-12-25 — Who can open: no invented token time, and every other domain named (RCA)](#2026-12-25--who-can-open-no-invented-token-time-and-every-other-domain-named-rca)
 - [2026-12-25 — Who can open: the card in a dark page, the platform's words, buttons in sight (RCA)](#2026-12-25--who-can-open-the-card-in-a-dark-page-the-platforms-words-buttons-in-sight-rca)
@@ -252,6 +253,12 @@ Newest first.
 - [2026-07-04 — Purge partner identifiers + private-repo references from the public SDK repo (working tree + history)](DECISIONS-ARCHIVE.md#2026-07-04--purge-partner-identifiers--private-repo-references-from-the-public-sdk-repo-working-tree--history)
 - [2026-07-01 — `restore()` must send the session bearer; tokenless sessions outlive the access-TTL (web/v0.4.4)](DECISIONS-ARCHIVE.md#2026-07-01--restore-must-send-the-session-bearer-tokenless-sessions-outlive-the-access-ttl-webv044)
 - [2026-06 — session-limit 412 gate: collect the issuer's nested-error siblings](DECISIONS-ARCHIVE.md#2026-06--session-limit-412-gate-collect-the-issuers-nested-error-siblings)
+
+## 2026-12-29 — Public samples that start, and a login proxy that keeps the refresh token in its cookie
+
+**What.** Documentation only. Samples that build a realm handle pass the required session store; two called constructors that do not exist. The hand-written BFF login proxy keeps the refresh token in the middleware's cookie instead of returning it. The company code and end-user address fields are marked as not released, with a compiled sample. The browser quick start no longer applies the preset for the hosted backend.
+
+**RCA.** Symptom: a copied sample failed at start, did not compile, or handed the refresh token to page scripts. Root cause: the samples were written before the session store became required, and only `docs/quickstart.md` is compiled. Why it wasn't caught: `quickstart-*` reads that one page. Fix: the samples were corrected and compiled once by hand. Prevention: open; compiling every public sample is not built.
 
 ## 2026-12-29 — Company code at sign-in, and the end user's address (go, web-bff-realmid 0.12.0)
 

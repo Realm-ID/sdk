@@ -65,14 +65,19 @@ is the separate admin-console SDK (see "Admin SDK" below).
 
 ## Quick start (vanilla JS)
 
+Your backend must serve the routes and camelCase answers in
+[`BFF-SPEC.md`](BFF-SPEC.md). The Go and TypeScript server middleware do not do
+all of this: they answer in snake_case (`access_token`, `expires_in`) and have no
+`/providers`, `/me` or `/switch-tenant` route. So this sample does not work
+against the middleware alone. Do not add `realmidBffPreset()` to fix that: it is
+made for RealmID's own backend at `api.realmid.dev`.
+
 ```ts
 import { createRealm, localStorageAdapter } from "@realm-id/web";
-import { realmidBffPreset } from "@realm-id/web-bff-realmid";
 
 const realm = createRealm({
-  baseUrl: "https://api.partner.com",
+  baseUrl: "https://api.partner.com",  // your own backend
   storage: localStorageAdapter(),  // optional; default is memoryStorage()
-  ...realmidBffPreset(),
 });
 await realm.ready();
 

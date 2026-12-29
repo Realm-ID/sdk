@@ -365,6 +365,14 @@ Some items for this repo are tracked in a private tracker.
 
 - [ ] `ts/src/` — the public `globMatch` export is deprecated (S6 canonicalMatch replaces it); remove it in the next minor and drop it from the docs.
 
+## Documentation faults still open (2026-12-29)
+
+- [ ] `docs/integration-guide.md` agent sample (`NewTokenManager` with no API key): `Auth.Token` always fetches a platform token first, so the sample cannot work as written. Needs a design.
+- [ ] `docs/integration-guide.md` §1.2 says the backend returns the refresh response verbatim to agents; this conflicts with the cookie routes in §3.5.
+- [ ] `web/packages/admin/README.md` quickstart uses `realmidBffPreset()` against a partner's own backend.
+- [ ] `web/`: `@realm-id/web` defaults do not match the Go/TS middleware (snake_case answers; no `/providers`, `/me`, `/switch-tenant`).
+- [ ] `docs/partner-integration-guide.md` credential sign-in section does not mention the company code.
+
 ## Go SDK only
 
 - [ ] `go/invitations.go`: `InspectInvitation(ctx, token)` has no place for the end user's address, so its calls are counted against the caller's server; adding one changes the signature or needs a second method. (2026-12-29)

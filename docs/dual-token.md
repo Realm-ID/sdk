@@ -76,6 +76,7 @@ will surface `unauthorized` from the next platform-token mint call
 const realm = createRealm({
   realmId: "01HXYZREALM",
   apiKey: "rk_live_...",
+  sessionStore: createMemorySessionStore(), // one replica; use a shared store for several
 });
 
 // Behind the scenes the SDK mints a platform token, then logs the
